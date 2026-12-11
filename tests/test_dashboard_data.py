@@ -224,3 +224,34 @@ class TestMain:
         out = tmp_path / "out"
         assert main(["--data-dir", str(data), "--output", str(out)]) == 1
         assert not out.exists()
+
+
+class TestClangTidyMetrics:
+    """#123: the dashboard links a project's clang-tidy metrics only when
+    its entry has clangTidyMetrics set."""
+
+    def test_flag_set_when_cdash_publishes_them(self):
+        entry = build_repos_info({"hdf5": _package(cdash="https://cdash/x", clang_tidy_metrics=True)})
+        assert entry["data"]["Org/hdf5"]["clangTidyMetrics"] is True
+
+    def test_flag_left_out_when_false_or_unknown(self):
+        for metadata in ({"clang_tidy_metrics": False}, {}):
+            entry = build_repos_info({"hdf5": _package(cdash="https://cdash/x", **metadata)})
+            assert "clangTidyMetrics" not in entry["data"]["Org/hdf5"]
+
+    def test_flag_needs_a_cdash_url(self):
+        entry = build_repos_info({"hdf5": _package(clang_tidy_metrics=True)})
+        assert "clangTidyMetrics" not in entry["data"]["Org/hdf5"]
+
+    def test_unknown_today_keeps_an_older_answer(self, tmp_path):
+        _write(tmp_path, "20261025", "hdf5", {"cdash": "https://cdash/x", "clang_tidy_metrics": True})
+        _write(tmp_path, "20261026", "hdf5", {"cdash": "https://cdash/x"})
+        packages = load_packages(tmp_path, today=TODAY)
+        assert packages["hdf5"]["metadata"]["clang_tidy_metrics"] is True
+        assert build_repos_info(packages)["data"]["Org/hdf5"]["clangTidyMetrics"] is True
+
+    def test_newest_false_wins_over_an_older_true(self, tmp_path):
+        _write(tmp_path, "20261025", "hdf5", {"cdash": "https://cdash/x", "clang_tidy_metrics": True})
+        _write(tmp_path, "20261026", "hdf5", {"cdash": "https://cdash/x", "clang_tidy_metrics": False})
+        packages = load_packages(tmp_path, today=TODAY)
+        assert "clangTidyMetrics" not in build_repos_info(packages)["data"]["Org/hdf5"]
