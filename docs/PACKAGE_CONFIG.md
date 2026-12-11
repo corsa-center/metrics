@@ -49,6 +49,12 @@ documentation: "https://support.hdfgroup.org/documentation/"
 homepage: "https://www.hdfgroup.org"
 ```
 
+For a package with a `cdash` URL, collection also asks that CDash instance (its GraphQL API, for the
+project named in `?project=`) whether any of the project's 200 most recent builds has a file attached,
+and records the answer as `clang_tidy_metrics: true|false` in the `metrics.json` metadata. The key is
+left out when CDash couldn't be reached or doesn't know the project, and the dashboard data then keeps
+an earlier day's answer. When it is `true`, the dashboard shows the package's Code Complexity Metrics link.
+
 A tracked package can also narrow which sub-collectors run against its own repo using
 a `collectors` and/or `overrides` sections.
 

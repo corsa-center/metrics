@@ -241,3 +241,35 @@ class TestCollectAllMetricsSkipsMissingRepo:
                 return result
 
         assert asyncio.run(go())["dimensions"]["impact"]["score"] == 42.0
+
+
+class TestClangTidyMetricsOnThePackage:
+    """#123: a package with a cdash URL gets clang_tidy_metrics when the
+    CDash check answers, and no key when it couldn't tell."""
+
+    def _update(self, orchestrator, answer, **package_extra):
+        package = {"name": "P", "repo_type": "github", "repo_url": "https://github.com/o/r",
+                   **package_extra}
+        check = AsyncMock(side_effect=answer) if isinstance(answer, Exception) \
+            else AsyncMock(return_value=answer)
+        with patch.object(orchestrator, "_get_repo_info", new=AsyncMock(return_value=get_default_repo_info())), \
+             patch.object(orchestrator, "_get_repo_activity", new=AsyncMock(return_value={})), \
+             patch("orchestrator.clang_tidy_metrics", new=check):
+            asyncio.run(orchestrator._update_repo_info(package))
+        self.checked = check.called
+        return package
+
+    @pytest.mark.parametrize("answer", [True, False])
+    def test_answer_is_recorded(self, orchestrator, answer):
+        package = self._update(orchestrator, answer, cdash="https://my.cdash.org/index.php?project=P")
+        assert package["clang_tidy_metrics"] is answer
+
+    @pytest.mark.parametrize("answer", [None, RuntimeError("boom")])
+    def test_unknown_leaves_the_key_out(self, orchestrator, answer):
+        package = self._update(orchestrator, answer, cdash="https://my.cdash.org/index.php?project=P")
+        assert "clang_tidy_metrics" not in package
+
+    def test_no_cdash_url_no_check(self, orchestrator):
+        package = self._update(orchestrator, True)
+        assert not self.checked
+        assert "clang_tidy_metrics" not in package
