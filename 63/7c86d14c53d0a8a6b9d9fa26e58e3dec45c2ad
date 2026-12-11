@@ -1,0 +1,28 @@
+collectors/dependencies.py
+  s_364807562e0344::t_dd26ab63ae2063 16-17,21
+  s_364807562e0344::t_bcc04b8ad9bf58 33-38,40-56
+  s_364807562e0344::t_45de0ff2865d61 39
+  s_364807562e0344::t_54110b27c935bc 103,105
+  s_364807562e0344::t_69e0f627bb1860 128-136,139-164,166-180
+tests/test_dependencies.py
+  s_364807562e0344::t_40f45fd9e2c034 78-79,93-97,101,103-120,122-134,138,140,143-159
+  s_364807562e0344::t_9144d7584e7300 160
+docs/PACKAGE_CONFIG.md
+  s_364807562e0344::t_84090ba1b3c964 100-104,110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "637c86d14c53d0a8a6b9d9fa26e58e3dec45c2ad",
+  "prompts": {},
+  "sessions": {
+    "s_364807562e0344": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a6165f67-06b2-4f0d-9e6d-dcca48b70c00",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
