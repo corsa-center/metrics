@@ -78,17 +78,17 @@ def _citation_evidence(declared: Dict[str, Any], trace: Dict[str, Any],
 
 
 def _mentions_evidence(mentions: Optional[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
-    """The search behind Informal Mentions: it counts search results, at
-    most 100, so a reader should see the query to judge them."""
+    """The search behind Informal Mentions: papers whose title or abstract
+    names the software, with the query so a reader can check them."""
     if not mentions:
         return {}
     return {
-        "found": [{"text": f"{mentions['count']:,} papers returned by a search for "
+        "found": [{"text": f"{mentions['count']:,} papers whose title or abstract contains "
                            f"{mentions['query']}",
                    "path": "Semantic Scholar",
                    "url": "https://www.semanticscholar.org/search?q=" + quote(mentions["query"])}],
-        "notes": [{"text": "A search result can mention the name without using the software; "
-                           "at most 100 results are counted."}],
+        "notes": [{"text": "A paper can name the software without using it, and "
+                           "a common word as a name can match unrelated papers."}],
     }
 
 
@@ -421,8 +421,8 @@ class CitationMetricCollector:
     async def _get_informal_mentions(
         self, package: Dict[str, Any], trace: Optional[Dict[str, Any]] = None
     ) -> Optional[int]:
-        """Papers a Semantic Scholar search for the software's name returns
-        (at most 100), or None if the search failed."""
+        """Papers in Semantic Scholar whose title or abstract names the
+        software, or None if the search failed."""
         name = package.get("name")
 
         if not name:
@@ -437,7 +437,7 @@ class CitationMetricCollector:
             self.logger.warning(f"Error fetching informal mentions: {e}")
             count = None
         if trace is not None and count is not None:
-            trace["mentions"] = {"query": f'"{name}" software', "count": count}
+            trace["mentions"] = {"query": f'"{name}"', "count": count}
         return count
 
     async def _get_dependent_packages(
