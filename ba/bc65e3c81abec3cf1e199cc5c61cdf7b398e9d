@@ -1,0 +1,33 @@
+tests/test_dashboard_data.py
+  s_d94cbc3d07a552::t_c5e2eeec7b8e53 227-257
+tests/test_orchestrator_repo_validation.py
+  s_d94cbc3d07a552::t_ec9c81c339a183 244-275
+collectors/cdash.py
+  s_d94cbc3d07a552::t_9be8070f751c9c 1-83
+docs/PACKAGE_CONFIG.md
+  s_d94cbc3d07a552::t_3235d2e4c49ecc 52-57
+tests/test_cdash.py
+  s_d94cbc3d07a552::t_c5e2eeec7b8e53 1-85
+tools/dashboard_data.py
+  s_d94cbc3d07a552::t_6f661e4508c0e4 10-11
+  s_d94cbc3d07a552::t_096ff85fdfcd1c 71-72,172-176
+orchestrator.py
+  s_d94cbc3d07a552::t_096ff85fdfcd1c 31,302-312
+  s_d94cbc3d07a552::t_9468e01e5d7d1d 313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "babc65e3c81abec3cf1e199cc5c61cdf7b398e9d",
+  "prompts": {},
+  "sessions": {
+    "s_d94cbc3d07a552": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4713d4c6-d82f-4afb-bfb5-0f5ff43e1dab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
