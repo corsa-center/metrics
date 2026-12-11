@@ -597,7 +597,8 @@ class CollaborationCollector:
             ("interoperability", "Interoperability Assessment"),
             ("standards_compliance", "Standards Compliance Tracking"),
         ]:
-            sub[key] = {"label": label, "value": None, "passing": False, "not_collected": True}
+            sub[key] = {"label": label, "value": None, "passing": False,
+                        "not_collected": True, "not_implemented": True}
 
         # Consumed by CASS 4.3.4, which rests on the same registry data:
         # how many ways a user can install the software without building it.
