@@ -1,0 +1,41 @@
+collectors/ecosystem/collaboration.py
+  s_d94cbc3d07a552::t_b9512b8f5bc85e 600-601
+collectors/ecosystem/openssf_scorecard.py
+  s_d94cbc3d07a552::t_8f976131c27477 123-124,130
+collectors/quality/usability.py
+  s_d94cbc3d07a552::t_b9512b8f5bc85e 267-268
+collectors/ecosystem/welcomeness.py
+  s_d94cbc3d07a552::t_b9512b8f5bc85e 272-273
+docs/METRICS_CATALOG.md
+  s_d94cbc3d07a552::t_303914eaef3c5c 25-39
+  s_d94cbc3d07a552::t_861f2f83e465f4 133
+collectors/ecosystem/funding.py
+  s_d94cbc3d07a552::t_b9512b8f5bc85e 552
+collectors/ecosystem/outreach.py
+  s_d94cbc3d07a552::t_b9512b8f5bc85e 509-510
+collectors/quality/supply_chain.py
+  s_d94cbc3d07a552::t_b9512b8f5bc85e 277,580
+formatters/dashboard/ecosystem.py
+  s_d94cbc3d07a552::t_72863c05b20314 17,97-108,110-111
+  s_d94cbc3d07a552::t_8f976131c27477 109,112-114
+tests/test_orchestrator_dashboard_transform.py
+  s_d94cbc3d07a552::t_ec94d5d554a847 544-595
+formatters/dashboard/common.py
+  s_d94cbc3d07a552::t_8f976131c27477 34-37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7123ddb930dff3b8f6748e1723a98d51a55205b2",
+  "prompts": {},
+  "sessions": {
+    "s_d94cbc3d07a552": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4713d4c6-d82f-4afb-bfb5-0f5ff43e1dab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
