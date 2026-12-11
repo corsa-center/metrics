@@ -42,7 +42,13 @@ _SECRET_ENV = re.compile(r"TOKEN|SECRET|PASSW|CREDENTIAL|API_?KEY|_KEY$|^KEY$|AU
 def _subprocess_env() -> Dict[str, str]:
     """The environment for git and `spack python`: this process's, without
     anything that looks like a credential (GITHUB_TOKEN, GITLAB_TOKEN,
-    SEMANTIC_SCHOLAR_KEY, ...), and with git never prompting."""
+    SEMANTIC_SCHOLAR_KEY, ...), and with git never prompting.
+
+    This only keeps credentials out of the children's environment. Code
+    running as the same user can still read this process's environment
+    and files, so a run that holds credentials should not load recipes it
+    doesn't trust: the collect workflow runs Spack in a job of its own,
+    without them (tools/spack_batch.py, orchestrator.py --spack-data)."""
     env = {k: v for k, v in os.environ.items() if not _SECRET_ENV.search(k)}
     env["GIT_TERMINAL_PROMPT"] = "0"
     return env
@@ -232,6 +238,39 @@ class SpackDependencyCollector:
             if url in result and (entry or {}).get("name") != name:
                 logger.warning(f"{short(url)}: spack_package {name!r} is not a Spack package; "
                                f"matched {entry['name'] if entry else 'none'} instead")
+
+
+def spack_request(catalog_packages) -> Dict[str, Any]:
+    """What SpackDependencyCollector.collect needs for these catalog
+    entries, as JSON for tools/spack_batch.py: each one's repo_url and
+    spack_package, and the package repositories the entries name."""
+    catalog_packages = list(catalog_packages)
+    return {
+        "packages": [
+            {"repo_url": p["repo_url"], "spack_package": p.get("spack_package")}
+            for p in catalog_packages if isinstance(p.get("repo_url"), str) and p["repo_url"]
+        ],
+        "spack_repos": SpackDependencyCollector.spack_repos(catalog_packages),
+    }
+
+
+def read_spack_data(path: Path) -> Optional[Dict[str, Optional[Dict]]]:
+    """The Spack data tools/spack_batch.py wrote to `path`, in
+    SpackDependencyCollector.collect's form, or None (a gap) if the file
+    is missing, malformed, or records that the analysis failed."""
+    try:
+        data = json.loads(Path(path).read_text()).get("spack")
+    except (OSError, ValueError, AttributeError) as e:
+        logger.warning(f"Could not read Spack data from {path}: {e!r}")
+        return None
+    if data is None:
+        logger.warning(f"{path} records no Spack data; skipping it this run")
+        return None
+    if not (isinstance(data, dict) and all(
+            isinstance(k, str) and (v is None or isinstance(v, dict)) for k, v in data.items())):
+        logger.warning(f"Ignoring {path}: not a mapping of repository URL to Spack entry")
+        return None
+    return data
 
 
 def with_spack_match(package: Dict, spack_data: Optional[Dict[str, Optional[Dict]]]) -> Dict:

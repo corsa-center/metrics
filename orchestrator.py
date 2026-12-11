@@ -29,7 +29,9 @@ import yaml
 
 from catalog.catalog import Catalog
 from collectors.common import configure_threshold_overrides
-from collectors.dependencies import DependencyCollector, SpackDependencyCollector, with_spack_match
+from collectors.dependencies import (
+    DependencyCollector, SpackDependencyCollector, read_spack_data, spack_request, with_spack_match,
+)
 from collectors.ecosystem.dimension import EcosystemDimensionCollector
 from collectors.impact.dimension import ImpactDimensionCollector
 from collectors.quality.dimension import QualityDimensionCollector
@@ -87,6 +89,9 @@ class MetricsOrchestrator:
         # SpackDependencyCollector.collect), or None until a batch has been
         # analyzed (or when Spack isn't available).
         self.spack_data: Optional[Dict[str, Optional[Dict]]] = None
+        # tools/spack_batch.py's output, to use instead of running Spack
+        # here (--spack-data); None runs Spack in this process.
+        self.spack_data_file: Optional[Path] = None
 
     def _configure_logging(self) -> None:
         """Wire up config/orchestrator.yaml's `logging:` block.
@@ -447,10 +452,13 @@ class MetricsOrchestrator:
             return {}
 
         all_metrics = {}
-        # Repositories named anywhere in the catalog, not just this batch,
-        # so a package's dependents don't depend on which batch it is in.
-        self.spack_data = await self.spack_collector.collect(
-            [catalog[p] for p in software_list], SpackDependencyCollector.spack_repos(catalog.values()))
+        if self.spack_data_file is not None:
+            self.spack_data = read_spack_data(self.spack_data_file)
+        else:
+            # Repositories named anywhere in the catalog, not just this batch,
+            # so a package's dependents don't depend on which batch it is in.
+            self.spack_data = await self.spack_collector.collect(
+                [catalog[p] for p in software_list], SpackDependencyCollector.spack_repos(catalog.values()))
 
         # Packages are independent, and each one spends nearly all its time
         # waiting on the GitHub API, so they are processed in a small pool
@@ -712,6 +720,16 @@ async def main():
              "otherwise the summary file will be updated with the new packages."
     )
 
+    parser.add_argument(
+        "--spack-request", type=Path, default=None, metavar="FILE",
+        help="Write what tools/spack_batch.py needs for the whole catalog to FILE, and exit",
+    )
+    parser.add_argument(
+        "--spack-data", type=Path, default=None, metavar="FILE",
+        help="Use tools/spack_batch.py's output in FILE instead of running Spack here "
+             "(a missing or failed one is a gap)",
+    )
+
     args = parser.parse_args()
 
     if args.repo:
@@ -725,6 +743,13 @@ async def main():
 
     try:
         orchestrator = MetricsOrchestrator(args.config)
+
+        if args.spack_request:
+            catalog = await orchestrator.catalog.load()
+            args.spack_request.write_text(json.dumps(spack_request(catalog.values()), indent=2))
+            logger.info(f"Spack request for {len(catalog)} catalog packages written to {args.spack_request}")
+            return
+        orchestrator.spack_data_file = args.spack_data
 
         output_path = Path(
             args.output_path or orchestrator.config.get("output_path") or "./output"
