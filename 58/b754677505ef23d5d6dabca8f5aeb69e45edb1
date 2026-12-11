@@ -1,0 +1,29 @@
+docs/ORCHESTRATOR_GUIDE.md
+  s_364807562e0344::t_16b8d7e4f611a6 292-304
+orchestrator.py
+  s_364807562e0344::t_4a92570b065fca 32-34,92-94,455-461,723-732,747-752
+  s_364807562e0344::t_2e5ae99b0f41b5 753
+tests/test_dependencies.py
+  s_364807562e0344::t_ff030a41e2c3bc 220-286
+tools/spack_batch.py
+  s_364807562e0344::t_4a92570b065fca 1-43
+collectors/dependencies.py
+  s_364807562e0344::t_4a92570b065fca 45-51,243-273
+  s_364807562e0344::t_17399af6b585e3 274-275
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "58b754677505ef23d5d6dabca8f5aeb69e45edb1",
+  "prompts": {},
+  "sessions": {
+    "s_364807562e0344": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a6165f67-06b2-4f0d-9e6d-dcca48b70c00",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
