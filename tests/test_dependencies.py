@@ -75,6 +75,8 @@ class TestSpackDependencies:
             "urls = [a for a in args if a.startswith('https://')]\n"
             "open(out, 'w').write(json.dumps({u: None for u in urls}))\n"
             "open(sys.argv[0] + '.log', 'a').write(' '.join(args) + '\\n')\n"
+            "import os\n"
+            "open(sys.argv[0] + '.env', 'w').write('\\n'.join(sorted(os.environ)))\n"
         )
         fake.chmod(0o755)
         monkeypatch.setattr("collectors.dependencies.shutil.which", lambda _: str(fake))
@@ -88,24 +90,73 @@ class TestSpackDependencies:
         assert log.read_text().count("\n") == 1
         assert "--repo" not in log.read_text()
 
-    def test_spack_repos_are_cloned_and_passed(self, monkeypatch, tmp_path):
-        log = self._fake_spack(monkeypatch, tmp_path)
+    @staticmethod
+    def _git_source(tmp_path, monkeypatch):
+        """A local package repository with two commits, served to git as
+        https://example.invalid/scorec (url.<base>.insteadOf), since
+        spack_repo takes https URLs only. Returns (first sha, last sha)."""
         source = tmp_path / "scorec"
         (source / "spack_repo" / "scorec").mkdir(parents=True)
         (source / "spack_repo" / "scorec" / "repo.yaml").write_text("repo:\n  namespace: scorec\n")
+        git = ["git", "-C", str(source), "-c", "user.name=t", "-c", "user.email=t@t"]
         subprocess.run(["git", "init", "-q", str(source)], check=True)
-        subprocess.run(["git", "-C", str(source), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(source), "-c", "user.name=t", "-c", "user.email=t@t",
-                        "commit", "-q", "-m", "x"], check=True)
-        assert self._run([{"repo_url": "https://github.com/SCOREC/pcms"}], [f"file://{source}"]) == {
+        subprocess.run([*git, "add", "."], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "x"], check=True)
+        first = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        # The later commit drops repo.yaml, so a clone of it has no package repository.
+        subprocess.run([*git, "rm", "-q", "-r", "spack_repo"], check=True)
+        subprocess.run([*git, "commit", "-q", "-m", "y"], check=True)
+        subprocess.run([*git, "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)
+        last = subprocess.run([*git, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        monkeypatch.setenv("GIT_CONFIG_COUNT", "1")
+        monkeypatch.setenv("GIT_CONFIG_KEY_0", f"url.file://{tmp_path}/.insteadOf")
+        monkeypatch.setenv("GIT_CONFIG_VALUE_0", "https://example.invalid/")
+        return first, last
+
+    def test_a_pinned_spack_repo_is_checked_out_at_its_commit(self, monkeypatch, tmp_path):
+        log = self._fake_spack(monkeypatch, tmp_path)
+        first, _ = self._git_source(tmp_path, monkeypatch)
+        assert self._run([{"repo_url": "https://github.com/SCOREC/pcms"}],
+                         [f"https://example.invalid/scorec#{first}"]) == {
             "https://github.com/SCOREC/pcms": None}
-        assert re.search(r"--repo \S+/repo0/spack_repo/scorec https://github.com/SCOREC/pcms", log.read_text())
+        assert re.search(r"--repo \S+/repo0/spack_repo/scorec -- https://github.com/SCOREC/pcms",
+                         log.read_text())
+
+    def test_an_unpinned_spack_repo_follows_its_default_branch(self, monkeypatch, tmp_path, caplog):
+        import logging
+        log = self._fake_spack(monkeypatch, tmp_path)
+        self._git_source(tmp_path, monkeypatch)
+        with caplog.at_level(logging.WARNING, logger="collectors.dependencies"):
+            # The default branch's head has no repo.yaml.
+            assert self._run([{"repo_url": "https://github.com/SCOREC/pcms"}],
+                             ["https://example.invalid/scorec"]) is None
+        assert "is not pinned to a commit" in caplog.text
+        assert not log.exists()
 
     def test_a_failed_clone_is_a_gap(self, monkeypatch, tmp_path):
         log = self._fake_spack(monkeypatch, tmp_path)
+        self._git_source(tmp_path, monkeypatch)
         assert self._run([{"repo_url": "https://github.com/SCOREC/pcms"}],
-                         [f"file://{tmp_path}/missing"]) is None
+                         [f"https://example.invalid/missing#{'0' * 40}"]) is None
         assert not log.exists()
+
+    def test_a_spack_repo_that_is_not_https_is_refused(self, monkeypatch, tmp_path):
+        log = self._fake_spack(monkeypatch, tmp_path)
+        for entry in (f"file://{tmp_path}/scorec", "http://example.invalid/scorec",
+                      "--upload-pack=touch x", "https://example.invalid/scorec#main",
+                      "https://example.invalid/scorec#abc123"):
+            assert self._run([{"repo_url": "https://github.com/SCOREC/pcms"}], [entry]) is None, entry
+        assert not log.exists()
+
+    def test_credentials_are_kept_out_of_spack(self, monkeypatch, tmp_path):
+        self._fake_spack(monkeypatch, tmp_path)
+        for name in ("GITHUB_TOKEN", "GITLAB_KITWARE_TOKEN", "SEMANTIC_SCHOLAR_KEY", "OPENAI_API_KEY"):
+            monkeypatch.setenv(name, "secret")
+        monkeypatch.setenv("SPACK_ROOT", "/opt/spack")
+        self._run([{"repo_url": "https://github.com/o/r"}])
+        seen = (tmp_path / "spack.env").read_text().split("\n")
+        assert "SPACK_ROOT" in seen and "PATH" in seen
+        assert not {"GITHUB_TOKEN", "GITLAB_KITWARE_TOKEN", "SEMANTIC_SCHOLAR_KEY", "OPENAI_API_KEY"} & set(seen)
 
     def test_matches_and_misses_are_logged(self, caplog):
         import logging
@@ -166,3 +217,70 @@ class TestSpackDependencies:
         fake.chmod(0o755)
         monkeypatch.setattr("collectors.dependencies.shutil.which", lambda _: str(fake))
         assert self._run([{"repo_url": "https://github.com/o/r"}]) is None
+
+
+class TestSpackInItsOwnJob:
+    """orchestrator.py --spack-request -> tools/spack_batch.py ->
+    orchestrator.py --spack-data: Spack runs where no credentials are."""
+
+    def test_the_request_covers_the_catalog(self):
+        from collectors.dependencies import spack_request
+        pin = "https://github.com/SCOREC/scorec-spack-packages.git#" + "a" * 40
+        request = spack_request([
+            {"name": "pcms", "repo_url": "https://github.com/SCOREC/pcms", "spack_repo": pin, "password_sha256": "x"},
+            {"name": "darshan", "repo_url": "https://github.com/darshan-hpc/darshan", "spack_package": "darshan-runtime"},
+            {"name": "no url"},
+        ])
+        assert request == {
+            "packages": [
+                {"repo_url": "https://github.com/SCOREC/pcms", "spack_package": None},
+                {"repo_url": "https://github.com/darshan-hpc/darshan", "spack_package": "darshan-runtime"},
+            ],
+            "spack_repos": [pin],
+        }
+
+    def test_spack_batch_writes_the_collected_data(self, monkeypatch, tmp_path):
+        from tools import spack_batch
+        TestSpackDependencies()._fake_spack(monkeypatch, tmp_path)
+        request = tmp_path / "request.json"
+        request.write_text('{"packages": [{"repo_url": "https://github.com/o/r"}], "spack_repos": []}')
+        assert spack_batch.main([str(request), str(tmp_path / "out.json")]) == 0
+        assert (tmp_path / "out.json").read_text() == '{"spack": {"https://github.com/o/r": null}}'
+
+    def test_spack_batch_records_a_gap_as_null(self, monkeypatch, tmp_path):
+        from tools import spack_batch
+        monkeypatch.setattr("collectors.dependencies.shutil.which", lambda _: None)
+        request = tmp_path / "request.json"
+        request.write_text('{"packages": [{"repo_url": "https://github.com/o/r"}], "spack_repos": []}')
+        spack_batch.main([str(request), str(tmp_path / "out.json")])
+        assert (tmp_path / "out.json").read_text() == '{"spack": null}'
+
+    def test_reading_the_data(self, tmp_path):
+        from collectors.dependencies import read_spack_data
+        path = tmp_path / "spack.json"
+        entry = {"name": "pumi", "dependencies": {}, "dependents": {}}
+        path.write_text('{"spack": {"https://github.com/SCOREC/core": %s, "https://github.com/o/r": null}}'
+                        % __import__("json").dumps(entry))
+        assert read_spack_data(path) == {"https://github.com/SCOREC/core": entry, "https://github.com/o/r": None}
+        for bad in ('{"spack": null}', '{"spack": ["x"]}', '{"spack": {"u": 1}}', "[]", "not json"):
+            path.write_text(bad)
+            assert read_spack_data(path) is None, bad
+        assert read_spack_data(tmp_path / "missing.json") is None
+
+    def test_the_orchestrator_uses_the_data_instead_of_running_spack(self, tmp_path):
+        from orchestrator import MetricsOrchestrator
+        path = tmp_path / "spack.json"
+        path.write_text('{"spack": {"https://github.com/o/r": null}}')
+        orchestrator = MetricsOrchestrator("config/orchestrator.yaml")
+        orchestrator.spack_data_file = path
+
+        async def no_spack(*_):
+            raise AssertionError("ran Spack")
+
+        async def collect(package):
+            return {"overall_score": 0}
+
+        orchestrator.spack_collector.collect = no_spack
+        orchestrator.collect_all_metrics = collect
+        asyncio.run(orchestrator.process_all_software({"r": {"name": "r", "repo_url": "https://github.com/o/r"}}, ["r"]))
+        assert orchestrator.spack_data == {"https://github.com/o/r": None}

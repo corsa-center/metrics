@@ -3,9 +3,27 @@ builder reads, the row helpers, per-package overrides, stub sections for
 sub-metrics nothing collects yet, and the one scoring rule applied to
 every section."""
 
+import html
 import re
 from dataclasses import dataclass, field
 from typing import Dict, Optional, Sequence
+
+
+def escape_data(obj):
+    """A copy of collected results with every string, dict keys included,
+    HTML-escaped. The section builders interpolate collected values into
+    HTML, and much of it is text outside parties write (file paths, tag
+    names, commit subjects, contributors' profile fields); the dashboard
+    sets that HTML as innerHTML. Escaping here, before any builder runs,
+    covers every builder. Fixed strings the builders compare against
+    contain nothing that escaping changes."""
+    if isinstance(obj, str):
+        return html.escape(obj)
+    if isinstance(obj, dict):
+        return {escape_data(k): escape_data(v) for k, v in obj.items()}
+    if isinstance(obj, (list, tuple)):
+        return [escape_data(v) for v in obj]
+    return obj
 
 
 @dataclass
@@ -92,21 +110,21 @@ def citation_repo_stats(impact_sub: Dict) -> Dict:
     return impact_sub.get("repo_stats") or impact_sub.get("github_stats") or {}
 
 
-def apply_section_overrides(html: Optional[str], section_overrides: Dict[str, str]) -> Optional[str]:
+def apply_section_overrides(section_html: Optional[str], section_overrides: Dict[str, str]) -> Optional[str]:
     """Replace sub-metric lines in a section's HTML with config-supplied values.
 
     Any <p><strong>Label:</strong> ...> line whose label appears in section_overrides
     is replaced with the configured value. The Score line is then recalculated from
     the updated HTML so blade counts remain correct.
     """
-    if not html or not section_overrides:
-        return html
+    if not section_html or not section_overrides:
+        return section_html
 
-    lines = html.split('\n')
+    overrides = {html.escape(label): html.escape(value) for label, value in section_overrides.items()}
     new_lines = []
-    for line in lines:
+    for line in section_html.split('\n'):
         matched = False
-        for label, value in section_overrides.items():
+        for label, value in overrides.items():
             if re.match(rf'<p(?! class)[^>]*><strong>{re.escape(label)}:</strong>', line.strip()):
                 new_lines.append(f'<p><strong>{label}:</strong> {value}</p>')
                 matched = True
@@ -125,7 +143,7 @@ def build_stub_section(submetrics: Sequence[str], overrides: Dict[str, str]) -> 
     total = len(submetrics)
     lines = []
     for sm in submetrics:
-        value = overrides.get(sm, "Not yet implemented")
-        lines.append(f"<p><strong>{sm}:</strong> {value}</p>")
+        value = html.escape(overrides.get(sm, "Not yet implemented"))
+        lines.append(f"<p><strong>{html.escape(sm)}:</strong> {value}</p>")
     lines.append(f"<p><strong>Score:</strong> 0/{total}</p>")
     return "\n".join(lines)

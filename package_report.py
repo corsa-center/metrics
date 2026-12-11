@@ -438,8 +438,10 @@ nav ol { columns: 2 16rem; padding-left: 1.25rem; margin: .5rem 0; }
 
 
 def _h(segs: Segments) -> str:
+    """Segments as HTML. Only http(s) URLs become links, so no collected
+    link can carry a javascript: or data: URL."""
     return "".join(
-        f'<a href="{html.escape(url)}">{html.escape(text)}</a>' if url else html.escape(text)
+        f'<a href="{html.escape(url)}">{html.escape(text)}</a>' if _is_web_url(url) else html.escape(text)
         for text, url in segs
     )
 

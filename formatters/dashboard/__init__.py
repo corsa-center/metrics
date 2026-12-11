@@ -20,7 +20,7 @@ from typing import Callable, Dict, Optional, Tuple
 from formatters.base import Formatter
 from formatters.dashboard import ecosystem, impact, quality
 from formatters.dashboard.common import (
-    Context, apply_section_overrides, build_stub_section, rescore_section,
+    Context, apply_section_overrides, build_stub_section, escape_data, rescore_section,
 )
 
 
@@ -162,7 +162,7 @@ class DashboardFormatter(Formatter):
     """
 
     def format(self, metrics: Dict, overrides: Dict[str, Dict[str, str]]) -> Dict:
-        dims = metrics.get("dimensions", {})
+        dims = escape_data(metrics.get("dimensions", {}))
         ctx = Context(dims)
         result: Dict = {
             # Sub-collector keys turned off by package_config/ or the
