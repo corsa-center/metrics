@@ -97,14 +97,17 @@ Two fields tell the Spack lookup where to find the package's recipe. The
 lookup matches a repository to the recipe whose homepage or download URLs point
 at it (SCOREC/core is `pumi`), searching Spack's builtin recipes.
 
-- **`spack_repo`** -- a package repository (a git URL, or a list of them) to
-  also search, for a recipe that isn't in Spack's builtin repository.
+- **`spack_repo`** -- a package repository (an `https://` git URL, or a list
+  of them) to also search, for a recipe that isn't in Spack's builtin
+  repository. Spack runs recipes as Python, so pin each one to the commit
+  that was reviewed by adding `#<full 40-character commit sha>`. An unpinned
+  URL follows the repository's default branch and is logged as a warning.
 - **`spack_package`** -- the Spack package to use, for a repository several
   recipes build from. Without it, the lookup picks the recipe most packages
   depend on. A name Spack has no recipe for is logged and ignored.
 
 ```yaml
-spack_repo: "https://github.com/SCOREC/scorec-spack-packages.git"
+spack_repo: "https://github.com/SCOREC/scorec-spack-packages.git#0123456789abcdef0123456789abcdef01234567"
 spack_package: "darshan-runtime"
 ```
 

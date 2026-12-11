@@ -13,10 +13,12 @@ package and adds that batch's Spack entry to the forge's dependency graph.
 import asyncio
 import json
 import logging
+import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlparse
 
 import httpx
@@ -27,6 +29,30 @@ from forge.interface import Forge
 logger = logging.getLogger(__name__)
 
 _SPACK_SCRIPT = Path(__file__).resolve().parent.parent / "tools" / "spack_dependencies.py"
+
+# A spack_repo entry: an https git URL, optionally pinned to a commit as
+# "<url>#<40-hex sha>".
+_SPACK_REPO = re.compile(r"^(?P<url>https://[^\s#]+)(?:#(?P<commit>[0-9a-f]{40}))?$")
+
+# Environment variables kept from the subprocesses that load package
+# repositories' recipes, which are Python run as code.
+_SECRET_ENV = re.compile(r"TOKEN|SECRET|PASSW|CREDENTIAL|API_?KEY|_KEY$|^KEY$|AUTH|COOKIE|SESSION", re.I)
+
+
+def _subprocess_env() -> Dict[str, str]:
+    """The environment for git and `spack python`: this process's, without
+    anything that looks like a credential (GITHUB_TOKEN, GITLAB_TOKEN,
+    SEMANTIC_SCHOLAR_KEY, ...), and with git never prompting."""
+    env = {k: v for k, v in os.environ.items() if not _SECRET_ENV.search(k)}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
+
+def parse_spack_repo(value: str) -> Optional[Tuple[str, Optional[str]]]:
+    """(url, commit or None) for a spack_repo entry, or None if it isn't
+    an https URL, optionally followed by #<full commit sha>."""
+    m = _SPACK_REPO.match(value)
+    return (m.group("url"), m.group("commit")) if m else None
 
 
 class SpackDependencyCollector:
@@ -74,8 +100,9 @@ class SpackDependencyCollector:
                     spack, "python", str(_SPACK_SCRIPT), "--output", str(output),
                     *(arg for path in extra for arg in ("--repo", path)),
                     *(arg for url, name in sorted(chosen.items()) for arg in ("--package", f"{name}={url}")),
-                    *repo_urls,
+                    "--", *repo_urls,
                     stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+                    env=_subprocess_env(),
                 )
                 try:
                     _, stderr = await asyncio.wait_for(proc.communicate(), timeout)
@@ -98,23 +125,59 @@ class SpackDependencyCollector:
                 return None
 
     @staticmethod
-    async def _clone_repos(urls: List[str], into: Path, timeout: float) -> Optional[List[str]]:
-        """Shallow clones of the package repositories at `urls`, as the
-        directories holding their repo.yaml, or None if any clone failed."""
-        paths = []
-        for i, url in enumerate(urls):
-            dest = into / f"repo{i}"
+    async def _git(*args: str, timeout: float) -> Optional[str]:
+        """Run git without credentials in its environment; None on success,
+        else why it failed."""
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                "git", *args,
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
+                env=_subprocess_env(),
+            )
             try:
-                proc = await asyncio.create_subprocess_exec(
-                    "git", "clone", "--quiet", "--depth", "1", url, str(dest),
-                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE,
-                )
                 _, stderr = await asyncio.wait_for(proc.communicate(), timeout)
-            except (OSError, asyncio.TimeoutError) as e:
-                logger.warning(f"Cloning Spack repository {url} failed: {e!r}")
+            except asyncio.TimeoutError:
+                proc.kill()
+                await proc.wait()
+                return f"timed out after {timeout:.0f}s"
+        except OSError as e:
+            return repr(e)
+        return None if proc.returncode == 0 else stderr.decode(errors="replace")[-500:]
+
+    @classmethod
+    async def _clone_repos(cls, entries: List[str], into: Path, timeout: float) -> Optional[List[str]]:
+        """Shallow clones of the package repositories named by `entries`
+        (spack_repo values, see parse_spack_repo), as the directories
+        holding their repo.yaml, or None if any entry is invalid or its
+        clone failed.
+
+        Spack runs these repositories' recipes as Python, so an entry pinned
+        to a commit is checked out at exactly that commit; an unpinned one
+        follows its default branch, and whoever controls it controls code
+        run here.
+        """
+        paths = []
+        for i, entry in enumerate(entries):
+            parsed = parse_spack_repo(entry)
+            if parsed is None:
+                logger.warning(f"Spack repository {entry!r} is not an https URL, "
+                               f"optionally followed by #<full commit sha>")
                 return None
-            if proc.returncode != 0:
-                logger.warning(f"Cloning Spack repository {url} failed: {stderr.decode(errors='replace')[-500:]}")
+            url, commit = parsed
+            dest = into / f"repo{i}"
+            if commit:
+                error = (await cls._git("init", "--quiet", str(dest), timeout=timeout)
+                         or await cls._git("-C", str(dest), "fetch", "--quiet", "--depth", "1",
+                                           "--", url, commit, timeout=timeout)
+                         or await cls._git("-C", str(dest), "checkout", "--quiet", "FETCH_HEAD",
+                                           timeout=timeout))
+            else:
+                logger.warning(f"Spack repository {url} is not pinned to a commit; "
+                               f"its recipes are loaded from its default branch")
+                error = await cls._git("clone", "--quiet", "--depth", "1", "--", url, str(dest),
+                                       timeout=timeout)
+            if error:
+                logger.warning(f"Cloning Spack repository {entry} failed: {error}")
                 return None
             # repo.yaml sits at the root, or under spack_repo/<namespace>/.
             found = sorted(dest.glob("repo.yaml")) or sorted(dest.glob("spack_repo/*/repo.yaml"))
