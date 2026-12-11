@@ -1,0 +1,19 @@
+requirements.txt
+  s_364807562e0344::t_33af5bbf8cfe1f 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "911a9aed612622c0a22d5522e95f904923d971eb",
+  "prompts": {},
+  "sessions": {
+    "s_364807562e0344": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a6165f67-06b2-4f0d-9e6d-dcca48b70c00",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
