@@ -22,9 +22,21 @@ whose collector records it, what was found and in which file, and where the
 collector looked when it found nothing.
 
 **Legend:** ✅ collected · 🔲 rendered as "Not yet implemented" · ⬜ whole section
-is a stub. A collected sub-metric whose lookup failed in a run, or whose
-collector is turned off, renders "Unavailable this run"; one that was looked
-up and found nothing shows 0 or ✗.
+is a stub.
+
+**What a row without a value means.** A row on the dashboard or in
+`report.html` shows one of:
+
+| Shown | Meaning | Counts toward the score? |
+|---|---|---|
+| a value with ✓ | Measured, and meets its threshold. | Yes, as a pass |
+| a value with ✗, or 0 | Measured, and below its threshold -- including a lookup that succeeded and found nothing (no Code of Conduct file, no OpenSSF Scorecard published for the repository). | Yes, as a miss |
+| "Not yet implemented" | The framework has no collector for this sub-metric yet. It reads the same for every package and every run. | No |
+| "Unavailable this run" | A collector exists, but this run couldn't get an answer: an API call failed or was rate-limited, or the collector is turned off in the config. The next run may fill it in. | No |
+| "Not applicable", "Unavailable", or a short note (e.g. a sample too small to judge) | Measured, but the result can't fairly be called a pass or a miss; the row says why. | No |
+
+A section's "Score: X/Y" counts only the ✓ and ✗ rows, so neither "Not yet
+implemented" nor "Unavailable this run" lowers it.
 
 Each collected sub-metric below now lists a **Meets threshold when** column —
 the value it's checked against today. Framed as a threshold rather than
@@ -118,7 +130,7 @@ literature plus facility web scraping; see the "Hard" tier in
 |---|---|---|---|
 | Enhanced Document Detection | ✅ | ≥2 of CoC / Governance / Contributing found | CODE_OF_CONDUCT / GOVERNANCE / CONTRIBUTING files at the root, `../.github`, `docs/`, or deeper in the project's own top-level documentation tree (`docs/source/…`, `src/docs/…`); contributor guidelines may also be a README "Contributing" section that describes a process (fork/branch/pull request/issues/style/tests/review) |
 | Governance Keyword Analysis | ✅ | ≥2 of 4 concept groups (decision process, defined roles, membership lifecycle, conflict resolution) found in the text | read from the full governance/CoC/contributing documents |
-| OpenSSF Badge Integration | ✅ | badge progress ≥100%; or, when **substituted** by an *OpenSSF Scorecard* row, each individual check scores ≥7/10 | `bestpractices.dev`, level + percentage. Scorecard (`api.securityscorecards.dev`) substitutes in with a per-check breakdown of failing checks whenever scorecard data exists, so the section is always 5 rows |
+| OpenSSF Badge Integration | ✅ | badge progress ≥100%; or, when **substituted** by an *OpenSSF Scorecard* row, each individual check scores ≥7/10 | `bestpractices.dev`, level + percentage. Scorecard (`api.securityscorecards.dev`) substitutes in with a per-check breakdown of failing checks whenever scorecard data exists, so the section is always 5 rows. With neither a Scorecard nor a badge entry the row reads "No OpenSSF Scorecard found ✗"; only a failed lookup reads "Unavailable this run" |
 | CHAOSS Governance Metrics | ✅ | weighted score ≥60/100 | [`chaoss_governance.py`](../collectors/ecosystem/chaoss_governance.py) — weighted 0–100 health score, with a per-category breakdown (popularity 15%, docs 20%, time-to-close 15%, issue age 10%, PR closure ratio 15%, release frequency 15%, issue inclusivity 10%). A category that couldn't be measured is dropped from both the score and its weight, not counted as 0 |
 | Governance Effectiveness Assessment | ✅ | CODEOWNERS present **and** governance docs touched within 1,095 days (3 years) | |
 

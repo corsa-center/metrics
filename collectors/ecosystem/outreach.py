@@ -506,7 +506,8 @@ class OutreachCollector:
             ("external_event_participation", "External Event Participation"),
             ("training_material_integration", "Training Material Integration"),
         ]:
-            sub[key] = {"label": label, "value": None, "passing": False, "not_collected": True}
+            sub[key] = {"label": label, "value": None, "passing": False,
+                        "not_collected": True, "not_implemented": True}
 
         scorable = {k: v for k, v in sub.items()
                     if not (v.get("not_collected") or v.get("unmeasured") or v.get("insufficient_sample"))}

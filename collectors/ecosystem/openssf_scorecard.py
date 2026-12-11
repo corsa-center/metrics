@@ -120,11 +120,14 @@ class OpenSSFScorecardCollector:
         }
 
     def _empty_result(self, repo_name: str) -> Dict[str, Any]:
+        # The lookup failed, so whether a Scorecard exists is unknown --
+        # unlike _no_scorecard_result, where the API said there is none.
         return {
             "package_name": repo_name,
             "repository": "unknown",
             "timestamp": self.forge.get_timestamp(),
             "scorecard_exists": False,
+            "not_collected": True,
             "score": None,
             "max_score": 10.0,
             "percentage": None,
