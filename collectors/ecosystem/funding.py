@@ -549,7 +549,7 @@ class FundingCollector:
 
         sub["nih_r50"] = {
             "label": "NIH R50 Award Tracking",
-            "value": None, "passing": False, "not_collected": True,
+            "value": None, "passing": False, "not_collected": True, "not_implemented": True,
         }
 
         # 4.2.9 shares the affiliation pass.

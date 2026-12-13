@@ -31,6 +31,10 @@ def sub_row(sub: Dict, key: str) -> str:
     if info.get("not_applicable") or info.get("insufficient_sample") or info.get("unmeasured"):
         # Reported, but neither a pass nor a fail -- no mark.
         return f'<p><strong>{label}:</strong> {info.get("value", "Not applicable")}</p>'
+    if info.get("not_implemented"):
+        # Nothing measures it yet; "Unavailable this run" would read as a
+        # transient failure.
+        return f'<p><strong>{label}:</strong> Not yet implemented</p>'
     if not info or info.get("not_collected"):
         return f'<p><strong>{label}:</strong> Unavailable this run</p>'
     mark = "✓" if info.get("passing") else "✗"

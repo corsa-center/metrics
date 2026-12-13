@@ -274,7 +274,7 @@ class SupplyChainCollector:
             "dependency_vulnerability_posture": dep_vulns,
             "dependency_freshness": {
                 "label": "Dependency Freshness",
-                "value": None, "passing": False, "not_collected": True,
+                "value": None, "passing": False, "not_collected": True, "not_implemented": True,
             },
         }
 
@@ -577,7 +577,7 @@ class SupplyChainCollector:
             },
             "dependency_freshness": {
                 "label": "Dependency Freshness",
-                "value": None, "passing": False, "not_collected": True,
+                "value": None, "passing": False, "not_collected": True, "not_implemented": True,
             },
         }
         return {

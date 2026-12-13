@@ -14,6 +14,7 @@ def format_governance(ctx: Context) -> Optional[str]:
     # 5. Governance Effectiveness Assessment
     governance = eco.get("governance", {})
     scorecard  = eco.get("openssf_scorecard", {})
+    badge      = eco.get("openssf_badge", {})
     chaoss     = eco.get("chaoss_activity", {})
     gov_lines  = []
     gov_pts    = 0
@@ -93,6 +94,24 @@ def format_governance(ctx: Context) -> Optional[str]:
                     f'<p class="sub-detail">{check_label}: {info.get("score", 0)}/10'
                     f'{" — " + reason if reason else ""}</p>'
                 )
+        elif badge.get("badge_exists"):
+            # No Scorecard, but a Best Practices badge entry: judge on that.
+            status = badge.get("badge_status", {})
+            pct = status.get("progress_percentage", 0)
+            passing = pct >= 100
+            gov_pts += 1 if passing else 0
+            url = status.get("url")
+            text = f'{status.get("level", "in progress")} ({pct}%)'
+            link = f'<a href="{url}">{text}</a>' if url else text
+            gov_lines.append(
+                f'<p><strong>OpenSSF Best Practices Badge:</strong> {link} {"✓" if passing else "✗"}</p>'
+            )
+        elif scorecard and not scorecard.get("not_collected"):
+            # The Scorecard API answered: this repository has no Scorecard
+            # (and there's no Best Practices badge entry either).
+            gov_lines.append('<p><strong>OpenSSF Badge Integration:</strong> No OpenSSF Scorecard found ✗</p>')
+            if scorecard.get("recommendation"):
+                gov_lines.append(f'<p class="sub-detail">{scorecard["recommendation"]}</p>')
         else:
             gov_lines.append('<p><strong>OpenSSF Badge Integration:</strong> Unavailable this run</p>')
 

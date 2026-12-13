@@ -269,7 +269,8 @@ class WelcomenessCollector:
             ("language_communication", "Language and Communication Review"),
             ("leadership_representation", "Leadership Role Representation"),
         ]:
-            sub[key] = {"label": label, "value": None, "passing": False, "not_collected": True}
+            sub[key] = {"label": label, "value": None, "passing": False,
+                        "not_collected": True, "not_implemented": True}
 
         scorable = {k: v for k, v in sub.items() if not v.get("not_collected")}
         score = sum(1 for s in scorable.values() if s.get("passing"))

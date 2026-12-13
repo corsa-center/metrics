@@ -541,3 +541,55 @@ class TestMaintainabilityWithoutMaintenanceData:
     def test_neither_source_leaves_the_section_empty(self, orchestrator):
         data = DashboardFormatter().format(_base_metrics(), {})["quality"]["maintainability"]["data"]
         assert "Advanced Complexity Analysis" not in (data or "")
+
+
+class TestNotImplementedVersusUnavailable:
+    """#121: a sub-metric nothing measures reads "Not yet implemented", not
+    "Unavailable this run", which is kept for a lookup that failed."""
+
+    def test_welcomeness_placeholders_read_not_yet_implemented(self, orchestrator):
+        from collectors.ecosystem.welcomeness import WelcomenessCollector
+        collector = WelcomenessCollector(FakeForge())
+        overall = collector._calculate_score([], {"found": [], "not_collected": ["Roadmap"]},
+                                             channels_gap=True)
+        metrics = _base_metrics(ecosystem_sub={"welcomeness": {"overall_score": overall}})
+        data = DashboardFormatter().format(metrics, {})["ecosystem"]["welcomeness"]["data"]
+        assert "Leadership Role Representation:</strong> Not yet implemented" in data
+        assert data.count("Not yet implemented") == 6
+        # Decision-Making Visibility is implemented; its lookup gapped.
+        assert "Decision-Making Visibility:</strong> Unavailable this run" in data
+
+    def test_placeholder_flag_wins_over_not_collected(self):
+        from formatters.dashboard.common import sub_row
+        row = sub_row({"k": {"label": "X", "not_collected": True, "not_implemented": True}}, "k")
+        assert row == "<p><strong>X:</strong> Not yet implemented</p>"
+
+
+class TestOpenSSFRowInGovernance:
+    def _governance(self, scorecard=None, badge=None):
+        sub = {"governance": {"overall_score": {"max_score": 3}}}
+        if scorecard is not None:
+            sub["openssf_scorecard"] = scorecard
+        if badge is not None:
+            sub["openssf_badge"] = badge
+        return DashboardFormatter().format(_base_metrics(ecosystem_sub=sub), {})[
+            "ecosystem"]["governance"]["data"]
+
+    def test_no_scorecard_published_is_a_miss(self, orchestrator):
+        data = self._governance(scorecard={"scorecard_exists": False, "score": None,
+                                           "recommendation": "Run Scorecard via: u"})
+        assert "OpenSSF Badge Integration:</strong> No OpenSSF Scorecard found ✗" in data
+        assert "Run Scorecard via: u" in data
+
+    def test_failed_scorecard_lookup_is_unavailable(self, orchestrator):
+        data = self._governance(scorecard={"scorecard_exists": False, "not_collected": True})
+        assert "OpenSSF Badge Integration:</strong> Unavailable this run" in data
+
+    def test_best_practices_badge_stands_in_without_a_scorecard(self, orchestrator):
+        badge = {"badge_exists": True, "badge_status": {
+            "level": "passing", "url": "https://www.bestpractices.dev/projects/1",
+            "progress_percentage": 100}}
+        data = self._governance(scorecard={"scorecard_exists": False}, badge=badge)
+        assert "OpenSSF Best Practices Badge:</strong>" in data
+        assert "passing (100%)</a> ✓" in data
+        assert "No OpenSSF Scorecard found" not in data
