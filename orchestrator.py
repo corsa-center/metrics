@@ -28,6 +28,7 @@ import re
 import yaml
 
 from catalog.catalog import Catalog
+from collectors.cdash import clang_tidy_metrics
 from collectors.common import configure_threshold_overrides
 from collectors.dependencies import DependencyCollector, SpackDependencyCollector, with_spack_match
 from collectors.ecosystem.dimension import EcosystemDimensionCollector
@@ -297,6 +298,18 @@ class MetricsOrchestrator:
 
         if repo_info is not COLLECTION_GAP and not repo_info:
             return False, f"unable to access {package['repo_url']}"
+
+        if package.get("cdash"):
+            # Whether the dashboard links the project's clang-tidy metrics.
+            # Left out when unknown, so dashboard_data.py keeps an earlier
+            # day's answer.
+            try:
+                published = await clang_tidy_metrics(package["cdash"])
+            except Exception as e:
+                logger.warning(f"CDash check failed for {package['cdash']}: {e!r}")
+                published = None
+            if published is not None:
+                package["clang_tidy_metrics"] = published
 
         return True, ""
 

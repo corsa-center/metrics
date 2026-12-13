@@ -7,7 +7,8 @@ intRepos_Dependencies.json, dependencyInfo.json,
 spackPackageDependencies.json and spackPackageDependents.json from the
 per-package metrics.json files the orchestrator commits to the
 metrics_data repository (data/YYYYMMDD/<repo>-metrics/metrics.json). No API
-calls: everything comes from the `metadata`, `dependencies` and `spack` the collector already wrote. All the
+calls: everything comes from the `metadata`, `dependencies` and `spack` the
+collector already wrote, the CDash clang-tidy check included. All the
 dashboard-specific shaping lives here, so the metrics files stay neutral
 about which frontend reads them.
 
@@ -67,7 +68,8 @@ _REPO_KEYS = (
     "archived", "disabled", "size_kb", "topics", "stars", "forks",
 )
 # Metadata keys the collector leaves out when their lookup was a gap.
-_COUNT_KEYS = ("stars", "forks", "pull_requests", "issues", "mentionable_users")
+_COUNT_KEYS = ("stars", "forks", "pull_requests", "issues", "mentionable_users",
+               "clang_tidy_metrics")
 # Top-level metrics.json keys likewise left out on a gap.
 _COLLECTED_KEYS = ("dependencies", "spack")
 
@@ -167,6 +169,11 @@ def repo_entry(package: Dict) -> Optional[Dict]:
     }
     if metadata.get("cdash"):
         entry["cdash"] = metadata["cdash"]
+        # The dashboard shows the Code Complexity Metrics link, and loads
+        # the CDash builds, only when this is set; it checks truthiness, so
+        # False is left out.
+        if metadata.get("clang_tidy_metrics"):
+            entry["clangTidyMetrics"] = True
     if "spack" in package:
         # The Spack package built from this repository, which the dashboard
         # links to; often not the repository's name (SCOREC/core -> pumi).
