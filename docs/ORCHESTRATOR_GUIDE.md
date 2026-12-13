@@ -289,6 +289,19 @@ the repository: description, homepage, language, license, dates, `topics`,
   those without one -- where to look for a recipe that needs `spack_repo`.
   A `spack_package` Spack has no recipe for is logged as a warning.
 
+  Spack runs recipes as Python, so a run holding credentials shouldn't load
+  recipes it doesn't trust. The collect workflow runs Spack in a job of
+  its own without them, in three steps:
+
+  ```bash
+  python orchestrator.py --spack-request spack-request.json  # catalog -> what Spack needs (token, no Spack)
+  python tools/spack_batch.py spack-request.json spack.json  # clones and runs Spack (no credentials)
+  python orchestrator.py --spack-data spack.json ...         # collects, using that result
+  ```
+
+  `--spack-data` with a missing or failed result is a gap, as when Spack
+  isn't on `PATH`. Without either flag the orchestrator runs Spack itself.
+
 A key is left out when its lookup failed, rather than written empty. Both
 are collected by `collectors/dependencies.py`, outside the three dimensions.
 
