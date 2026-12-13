@@ -6,9 +6,21 @@ Provides access to academic citation data from Semantic Scholar's API.
 
 import asyncio
 import logging
+import re
 from typing import Dict, Any, Optional
 import httpx
 from integrations.base import BaseAPIClient
+
+
+def names(name: str, text: Optional[str]) -> bool:
+    """Whether `text` contains `name` as a whole phrase, case ignored, with
+    any run of spaces, hyphens or underscores between its words. Semantic
+    Scholar's searches rank by relevance, so a hit is only a candidate."""
+    words = re.split(r"[\s\-_]+", name.strip())
+    if not text or not any(words):
+        return False
+    phrase = r"[\s\-_]+".join(re.escape(w) for w in words if w)
+    return re.search(rf"(?<!\w){phrase}(?!\w)", text, re.IGNORECASE) is not None
 
 
 class SemanticScholarClient(BaseAPIClient):
@@ -19,6 +31,10 @@ class SemanticScholarClient(BaseAPIClient):
     """
 
     BASE_URL = "https://api.semanticscholar.org/graph/v1"
+    # Top title-search results checked for one whose title names the package.
+    TITLE_CANDIDATES = 10
+    # Bulk-search pages (up to 1,000 papers each) read for mentions.
+    MENTION_PAGES = 10
 
     def __init__(self, credentials: Dict[str, Any]):
         """
@@ -82,13 +98,15 @@ class SemanticScholarClient(BaseAPIClient):
                             f"Semantic Scholar API error: {response.status_code}"
                         )
 
-                # Fallback to title search
+                # Fallback to title search: the first of the top results
+                # whose title names the package, since relevance search
+                # returns a top hit for any query.
                 if title:
                     search_url = f"{self.BASE_URL}/paper/search"
                     params = {
                         "query": title,
                         "fields": "citationCount,title,year",
-                        "limit": 1,
+                        "limit": self.TITLE_CANDIDATES,
                     }
 
                     response = await client.get(
@@ -97,7 +115,8 @@ class SemanticScholarClient(BaseAPIClient):
 
                     if response.status_code == 200:
                         data = response.json()
-                        papers = data.get("data", [])
+                        papers = [p for p in data.get("data") or []
+                                  if names(title, p.get("title"))]
 
                         if papers:
                             paper = papers[0]
@@ -122,49 +141,53 @@ class SemanticScholarClient(BaseAPIClient):
 
     async def get_mentions(self, title: str, include_informal: bool = False) -> Optional[int]:
         """
-        Get mention count for a software/package
+        Count papers whose title or abstract names the software.
 
-        Note: Semantic Scholar primarily tracks formal citations.
-        For informal mentions, we search for papers mentioning the software.
+        Uses the bulk search, which supports exact-phrase queries, then keeps
+        only papers whose title or abstract contains the name as a whole
+        phrase (see `names`). Reads at most MENTION_PAGES pages.
 
         Args:
             title: Name/title of the software
-            include_informal: Whether to include informal mentions
+            include_informal: Unused; kept for callers
 
         Returns:
-            Count of papers mentioning the software
+            Count of papers naming the software, or None if the search failed
         """
-        await self._check_rate_limit()
+        phrase = title.replace('"', " ").strip()
+        if not phrase:
+            return 0
+        search_url = f"{self.BASE_URL}/paper/search/bulk"
+        params = {"query": f'"{phrase}"', "fields": "title,abstract"}
+        count = 0
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
-                # Search for papers mentioning the software
-                search_url = f"{self.BASE_URL}/paper/search"
-                params = {
-                    "query": f'"{title}" software',
-                    "fields": "citationCount",
-                    "limit": 100,
-                }
-
-                response = await client.get(
-                    search_url, headers=self.headers, params=params
-                )
-
-                if response.status_code == 200:
-                    data = response.json()
-                    papers = data.get("data", [])
-
-                    # Count papers that mention this software
-                    mention_count = len(papers)
-
-                    self.logger.info(
-                        f"Found {mention_count} papers mentioning '{title}'"
+                for _ in range(self.MENTION_PAGES):
+                    await self._check_rate_limit()
+                    response = await client.get(
+                        search_url, headers=self.headers, params=params
                     )
-                    return mention_count
+                    if response.status_code != 200:
+                        # None, not 0: no answer isn't "no mentions".
+                        self.logger.warning(f"Search failed: {response.status_code}")
+                        return None
+                    data = response.json()
+                    count += sum(
+                        1 for p in data.get("data") or []
+                        if names(phrase, p.get("title")) or names(phrase, p.get("abstract"))
+                    )
+                    token = data.get("token")
+                    if not token:
+                        break
+                    params = {**params, "token": token}
                 else:
-                    # None, not 0: no answer isn't "no mentions".
-                    self.logger.warning(f"Search failed: {response.status_code}")
-                    return None
+                    self.logger.warning(
+                        f"Stopped after {self.MENTION_PAGES} pages of mentions of '{title}'"
+                    )
+
+            self.logger.info(f"Found {count} papers mentioning '{title}'")
+            return count
 
         except Exception as e:
             self.logger.error(f"Error searching for mentions: {e}")

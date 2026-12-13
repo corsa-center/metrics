@@ -244,9 +244,9 @@ class TestMentionsAndDoiResolutions:
 
     def test_mentions_evidence_links_the_search(self):
         from collectors.impact.citation import _mentions_evidence
-        ev = _mentions_evidence({"query": '"AMReX" software', "count": 42})
-        assert ev["found"][0]["text"] == '42 papers returned by a search for "AMReX" software'
-        assert ev["found"][0]["url"] == "https://www.semanticscholar.org/search?q=%22AMReX%22%20software"
+        ev = _mentions_evidence({"query": '"AMReX"', "count": 42})
+        assert ev["found"][0]["text"] == '42 papers whose title or abstract contains "AMReX"'
+        assert ev["found"][0]["url"] == "https://www.semanticscholar.org/search?q=%22AMReX%22"
 
     def test_zenodo_evidence_names_the_record_or_its_absence(self):
         from collectors.impact.citation import _zenodo_evidence
