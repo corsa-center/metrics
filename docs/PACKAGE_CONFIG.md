@@ -117,17 +117,16 @@ spack_repo: "https://github.com/SCOREC/scorec-spack-packages.git#0123456789abcde
 spack_package: "darshan-runtime"
 ```
 
-A package that isn't ready to be shown publicly can set `published: false`. The
-dashboard then asks for a password before showing that package's page, checked
-against `password_sha256`, the hex SHA-256 of the password:
+A package that isn't ready to be shown publicly can set `published: false`.
+Its metrics are still collected, but the dashboard hides the package from the
+catalog by default and shows its metrics only to someone with the package's
+password:
 
 ```yaml
 published: false
-password_sha256: "<output of: printf %s 'the-password' | sha256sum>"
 ```
 
-This is a courtesy gate, not access control: the dashboard is a static site, so
-the package's `metrics.json` (hash included) can still be fetched directly.
+`metrics.json` leaves `password_sha256` out of `metadata`.
 
 ## Provenance
 

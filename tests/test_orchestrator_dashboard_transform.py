@@ -368,6 +368,14 @@ class TestWriteMetrics:
         orchestrator.write_metrics(tmp_path, {"org/pkg": {}}, metrics)
         assert (tmp_path / "pkg-metrics" / "metrics.json").exists()
 
+    def test_metadata_leaves_out_a_password_hash(self, orchestrator, tmp_path):
+        metrics = {"org/pkg": {**_base_metrics(), "overall_score": 42}}
+        entry = {"name": "pkg", "published": False, "password_sha256": "0" * 64}
+        orchestrator.write_metrics(tmp_path, {"org/pkg": entry}, metrics)
+        written = json.loads((tmp_path / "pkg-metrics" / "metrics.json").read_text())
+        assert written["metadata"] == {"name": "pkg", "published": False}
+        assert "password_sha256" in entry
+
     def test_summary_file_is_created(self, orchestrator, tmp_path):
         summary_file = tmp_path / "orchestrator_summary.json"
         metrics = {"org/pkg": {**_base_metrics(), "overall_score": 42}}
