@@ -1,0 +1,21 @@
+docs/METRICS_ROADMAP.md
+  s_d94cbc3d07a552::t_b49968a4e21d78 3-6,10,14-17,21-50,54-84,86-89,91-114,118-136
+docs/METRICS_CATALOG.md
+  s_d94cbc3d07a552::t_3f4be026ea6084 114-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4a18d48e35fb07d92d27a6a1887077a4913762d8",
+  "prompts": {},
+  "sessions": {
+    "s_d94cbc3d07a552": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4713d4c6-d82f-4afb-bfb5-0f5ff43e1dab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
