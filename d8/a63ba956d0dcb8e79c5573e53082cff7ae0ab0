@@ -1,0 +1,23 @@
+orchestrator.py
+  s_faa3d5fee9f692::t_ce1842e2fcc3ac 630-633
+tests/test_orchestrator_dashboard_transform.py
+  s_faa3d5fee9f692::t_0981be9d4d06dd 371-378
+docs/PACKAGE_CONFIG.md
+  s_faa3d5fee9f692::t_f4b0acdc8562d3 120-123,129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d8a63ba956d0dcb8e79c5573e53082cff7ae0ab0",
+  "prompts": {},
+  "sessions": {
+    "s_faa3d5fee9f692": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58e5a239-1b2f-4c17-b791-2088cfb0d045",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
