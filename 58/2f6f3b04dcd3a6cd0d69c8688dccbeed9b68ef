@@ -1,0 +1,19 @@
+tests/conftest.py
+  s_faa3d5fee9f692::t_33b42bc5e6d147 1-3,54-80
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "582f6f3b04dcd3a6cd0d69c8688dccbeed9b68ef",
+  "prompts": {},
+  "sessions": {
+    "s_faa3d5fee9f692": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58e5a239-1b2f-4c17-b791-2088cfb0d045",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
