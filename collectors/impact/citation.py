@@ -519,8 +519,8 @@ class CitationMetricCollector:
 
         Scale:
         - 0 mentions = 0
-        - 5 mentions = 50
-        - 50+ mentions = 100
+        - 5 mentions = 10
+        - 50+ mentions = 100 (linear, 2 points per mention)
         """
         if count <= 0:
             return 0.0
@@ -551,8 +551,8 @@ class CitationMetricCollector:
 
         Scale:
         - 0 resolutions = 0
-        - 100 resolutions = 50
-        - 1000+ resolutions = 100
+        - 100 resolutions = 67
+        - 1000+ resolutions = 100 (logarithmic)
         """
         if count <= 0:
             return 0.0
