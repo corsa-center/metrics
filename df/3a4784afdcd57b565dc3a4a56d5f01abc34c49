@@ -1,0 +1,19 @@
+docs/METRICS_CATALOG.md
+  s_d94cbc3d07a552::t_96c9f64660487c 413
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "df3a4784afdcd57b565dc3a4a56d5f01abc34c49",
+  "prompts": {},
+  "sessions": {
+    "s_d94cbc3d07a552": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4713d4c6-d82f-4afb-bfb5-0f5ff43e1dab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
