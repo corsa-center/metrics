@@ -1,0 +1,74 @@
+collectors/ecosystem/chaoss_governance.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 23
+collectors/ecosystem/funding.py
+  s_9e96ff248533be::t_dd6a80009c69ae 330,333
+ruff.toml
+  s_9e96ff248533be::t_8a7d64c469ce8f 1-11
+tests/fakes.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 13
+tests/test_reliability.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 11
+integrations/zenodo.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 9
+integrations/base.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 4
+tests/test_prepare_software_list.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 11
+collectors/quality/usability.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 20
+tests/test_orchestrator_repo_validation.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 10
+.github/workflows/lint.yml
+  s_9e96ff248533be::t_57d53b5dc691b7 1-35
+tools/dashboard_data.py
+  s_9e96ff248533be::t_ad6d57e68fdc7c 2,24
+tests/test_collaboration.py
+  s_9e96ff248533be::t_dd6a80009c69ae 283-285
+tests/test_thresholds.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 18
+catalog/catalog.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 122
+formatters/dashboard/ecosystem.py
+  s_9e96ff248533be::t_dd6a80009c69ae 208,210
+collectors/ecosystem/openssf_scorecard.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 12
+tests/test_outreach.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 6
+tests/test_dashboard_escaping.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 35
+tools/spack_dependencies.py
+  s_9e96ff248533be::t_ad6d57e68fdc7c 34
+  s_9e96ff248533be::t_8a7d64c469ce8f 1
+collectors/ecosystem/licensing.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 14
+collectors/ecosystem/outreach.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 23
+tests/test_report_descriptions.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 15
+tests/test_dev_tooling.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 6
+collectors/ecosystem/engagement.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 22
+tests/test_accessibility.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 143-144
+tests/test_usability.py
+  s_9e96ff248533be::t_8a7d64c469ce8f 200-201,247-248
+collectors/ecosystem/welcomeness.py
+  s_9e96ff248533be::t_dd6a80009c69ae 208-209
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "58db4f7250c7e9c49363807895273616439f1518",
+  "prompts": {},
+  "sessions": {
+    "s_9e96ff248533be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "374410c3-6442-4976-a8e3-a78274810557",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
