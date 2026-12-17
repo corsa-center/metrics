@@ -14,7 +14,14 @@ python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 pip install ruff==0.17.8   # the version CI uses
+pip install pre-commit
+pre-commit install
 ```
+
+`pre-commit install` adds a git hook that runs ruff on your staged files at
+each commit and fixes what it safely can. If it changes a file, the commit
+stops so you can review the change: `git add` the file and commit again.
+Findings it can't fix are listed for you to fix by hand.
 
 ## Making a change
 
@@ -47,7 +54,8 @@ read), which must not be reported as a failure.
 ## Code style
 
 - **Lint:** `ruff check .` must pass. The rules are in
-  [`ruff.toml`](../ruff.toml), and `ruff check --fix .` fixes most findings.
+  [`ruff.toml`](../ruff.toml). The pre-commit hook fixes the safe findings
+  for you; without it, run `ruff check --fix .`.
   If you use Trunk, `trunk check` runs the same rules.
 - **Formatting:** match the code around your change. The codebase isn't
   machine-formatted yet, so don't reformat lines your change doesn't touch.
