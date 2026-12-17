@@ -627,7 +627,10 @@ class MetricsOrchestrator:
                 section_data = self.formatter.format(metrics, overrides)
                 dashboard_data = {
                     "package": package_name,
-                    "metadata": catalog[package_name],
+                    # The package file, which the dashboard publishes. An
+                    # old one can still hold a password hash; leave it out.
+                    "metadata": {k: v for k, v in catalog[package_name].items()
+                                 if k != "password_sha256"},
                     "config_exclusions": section_data["config_exclusions"],
                     # The sections the dashboard renders (js/catalog.js).
                     "formatted": {dim: section_data[dim] for dim in self.dimensions},
