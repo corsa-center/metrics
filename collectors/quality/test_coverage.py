@@ -46,6 +46,8 @@ _COVERAGE_IN_CI = re.compile(
 class TestCoverageCollector:
     """Collects test coverage % via the public Codecov API (Section 4.3.1)."""
 
+    __test__ = False  # named Test*, but not a test class for pytest to collect
+
     def __init__(self, forge: Forge):
         self.forge = forge
 
