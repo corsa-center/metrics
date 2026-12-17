@@ -1,0 +1,19 @@
+.github/workflows/tests.yml
+  s_faa3d5fee9f692::t_58fb77a7f6694a 1-43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "4f1cc9c461ab5c848e186704dae5398318305f5b",
+  "prompts": {},
+  "sessions": {
+    "s_faa3d5fee9f692": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58e5a239-1b2f-4c17-b791-2088cfb0d045",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
