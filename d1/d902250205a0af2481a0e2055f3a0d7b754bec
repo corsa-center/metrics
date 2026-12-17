@@ -1,0 +1,20 @@
+docs/CONTRIBUTING.md
+  s_9e96ff248533be::t_756a18f0442fc2 8,10,12-28,30-69
+  s_9e96ff248533be::t_8547d56175afa3 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "d1d902250205a0af2481a0e2055f3a0d7b754bec",
+  "prompts": {},
+  "sessions": {
+    "s_9e96ff248533be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "374410c3-6442-4976-a8e3-a78274810557",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
