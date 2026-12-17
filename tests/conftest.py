@@ -1,3 +1,6 @@
+import logging
+import os
+
 import pytest
 
 from collectors import rate_limit
@@ -48,3 +51,30 @@ def _fresh_tree_cache():
     _clear_tree_cache()
     yield
     _clear_tree_cache()
+
+
+@pytest.fixture(autouse=True)
+def _orchestrator_log_in_tmp(monkeypatch, tmp_path):
+    """MetricsOrchestrator logs to config's logging.file, relative to the
+    working directory, which is the repository when tests run. Put it in the
+    test's tmp_path instead, and close the handler afterwards, so the suite
+    leaves no orchestrator.log behind and later tests don't keep writing to it."""
+    from orchestrator import MetricsOrchestrator
+
+    load = MetricsOrchestrator._load_config
+
+    def load_with_log_in_tmp(self, config_path):
+        config = load(self, config_path)
+        logging_config = config.get("logging") if isinstance(config, dict) else None
+        if isinstance(logging_config, dict) and logging_config.get("file") and not os.path.isabs(logging_config["file"]):
+            logging_config["file"] = str(tmp_path / logging_config["file"])
+        return config
+
+    monkeypatch.setattr(MetricsOrchestrator, "_load_config", load_with_log_in_tmp)
+    root = logging.getLogger()
+    before = list(root.handlers)
+    yield
+    for handler in list(root.handlers):
+        if handler not in before:
+            root.removeHandler(handler)
+            handler.close()
