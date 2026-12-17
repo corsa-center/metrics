@@ -15,7 +15,8 @@ The **orchestrator** is the collection program. It:
 metrics_packages            metrics (this repo)             metrics_data (private)
 package_config/*.yaml ──→  orchestrator.py, collectors ──→  data/YYYYMMDD/{repo}-metrics/
                            tools/dashboard_data.py     ──→  data/YYYYMMDD/intReposInfo.json, ...
-                           tools/spack_dependencies.py            │
+                           tools/spack_dependencies.py,           │
+                           tools/spack_batch.py                   │
                                                                   ↓
                                                     dashboard: pages.yml copies the
                                                     newest data in at each deploy
@@ -29,28 +30,26 @@ repository's `main`; see [Automation](#automation-via-github-actions).
 ### 1. Prerequisites
 
 ```bash
-cd ~/work/metrics
+git clone https://github.com/corsa-center/metrics
+cd metrics
 python -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
-pip install pyyaml  # For config handling
 ```
 
 ### 2. Configuration
 
-Edit `../config/orchestrator.yaml`:
+Edit `config/orchestrator.yaml` (every key is described in
+[CONFIGURATION.md](CONFIGURATION.md)):
 
 ```yaml
-# Enable collectors you want to use
+# Dimensions to collect. A dimension that isn't listed is OFF.
 collectors:
-  citation: true
-  community: true
-  licensing: true
-  openssf_badge: true
-  openssf_scorecard: true
-  ci_cd: true
-  reproducibility: true
-  accessibility: true
+  impact: true
+  ecosystem: true
+  quality: true
+
+# Individual sub-collectors: see ecosystem_collectors / quality_collectors
 
 # Configure API credentials via environment variables
 api_credentials:
@@ -91,9 +90,8 @@ forge that collects it:
   Viskores). A host listed under `api_credentials.gitlab.<host>` in
   `config/orchestrator.yaml` gets that token; any other host is queried
   without one, which works for public projects at a lower rate limit.
-- Anything else -- skipped entirely: all three CASS dimensions render as
-  "not yet collected" for that package, rather than a false negative from
-  querying the wrong API.
+- Anything else -- skipped entirely: the package gets no collected sections,
+  rather than a false negative from querying the wrong API.
 
 A package without `repo_type` falls back to the hostname: github.com is
 GitHub; gitlab.com and hosts listed under `api_credentials.gitlab` are
@@ -105,8 +103,8 @@ Collectors only ever see the platform-neutral `Forge` interface
 concrete forge is chosen.
 
 GitLab-hosted packages get the same 3-dimension coverage as GitHub ones,
-with a few metrics GitLab genuinely cannot supply -- these render as "not
-yet collected", never as a zero or a failing result, so don't mistake them
+with a few metrics GitLab genuinely cannot supply -- these render as
+"Unavailable this run", never as a zero or a failing result, so don't mistake them
 for bugs:
 
 - **Large issue counts** -- GitLab can't OR labels in one query, so label
@@ -129,8 +127,8 @@ for bugs:
   direct file checks (CODE_OF_CONDUCT, GOVERNANCE, CONTRIBUTING), which run
   the same on both platforms.
 - **OpenSSF Scorecard** -- its published dataset skews heavily toward
-  GitHub-hosted projects; a GitLab repo not in that dataset reads as "not
-  yet collected", not a failure.
+  GitHub-hosted projects; a GitLab repo not in that dataset reads "No OpenSSF
+  Scorecard found" (✗) unless it has a Best Practices badge.
 - **Weekly commit/contributor stats** -- GitHub exposes these via
   dedicated `/stats/participation` and `/stats/contributors` endpoints;
   GitLab has no equivalent, so they're derived from paged commit history
@@ -146,20 +144,31 @@ for bugs:
 python orchestrator.py --config config/orchestrator.yaml
 ```
 
+`--config` defaults to `config/orchestrator.yaml`. Every flag is listed by
+`python orchestrator.py --help` and in [QUICK_REFERENCE.md](QUICK_REFERENCE.md).
+
 ### Filter Specific Software
 
 ```bash
 # Test with HDF5 only
 python orchestrator.py --config config/orchestrator.yaml --software HDF5
 
-# Or test with multiple packages
-python orchestrator.py --config config/orchestrator.yaml --software "hdf5|amrex|petsc"
+```
+
+`--software` keeps the catalog packages whose name contains the text, ignoring
+case; it takes one value, not a list or pattern. For a subset of the catalog
+use `--group N --group-count M` (a round-robin slice) or `--max-packages N`.
+
+### A Repository Not in the Catalog
+
+```bash
+python orchestrator.py --repo https://github.com/owner/repo --repo-type github --name MyProject
 ```
 
 ### Dry Run Mode
 
 ```bash
-# Test without writing files
+# Collect without writing any files (no metrics.json, report.html or summary)
 python orchestrator.py --config config/orchestrator.yaml --dry-run
 ```
 
@@ -170,7 +179,7 @@ The orchestrator creates several files:
 ### 1. Per-Package Metrics
 **Location:** `{output_path}/{repo}-metrics/metrics.json` (`./output` by default)
 
-The package's catalog entry (`metadata`), `stars`, `forks`, `generated_at`,
+The catalog name (`package`), the package's catalog entry plus what the forge reports (`metadata`), `generated_at`,
 `config_exclusions`, the dashboard data described in
 [Dashboard Data Files](#5-dashboard-data-files), and:
 
@@ -204,16 +213,18 @@ distinct from `null` (nothing there), and a number with no finite value
 (such as the median close time when most issues are still open) as `null`.
 
 ### 2. Summary Report
-**Location:** `../output/orchestrator_summary.json`
+**Location:** `{output_path}/orchestrator_summary.json`
 
 Contains:
 - Total packages processed
 - Average scores
 - Score distribution
 - Top performing packages
+- `all_packages` and the `*_overall` fields: every package processed so far,
+  across runs, which `--use-summary-as-filter` reads to skip them
 
 ### 3. Log File
-**Location:** `../orchestrator.log`
+**Location:** `orchestrator.log` in the working directory (`logging.file`)
 
 Detailed logs of the collection process
 
@@ -228,9 +239,9 @@ be linked from the package's dashboard page:
   measurement with no threshold (∞, such as 4.1.1's stars and Citation
   Score); and the evidence behind it (file links, counts, failing Scorecard
   checks)
-- under each row, the threshold from `../config/thresholds.yaml` it was judged
+- under each row, the threshold from `config/thresholds.yaml` it was judged
   against, with any `thresholds:` overrides applied
-- rows whose text was set by `overrides` in `../package_config` or the
+- rows whose text was set by `overrides` in the package's metrics_packages file or the
   project's own metrics file, flagged as configured rather than measured
 - how the dimension scores are computed (the average of each collector's
   percentage, listed per collector) and weighted into the overall score, and
@@ -258,7 +269,7 @@ another dimension's section names that metric's path with a `section` key
 beside the label (Installation Success Tracking, from collaboration, in
 `quality/usability`). The dashboard
 ignores evidence and
-`metrics.json` doesn't carry it. See `../package_report.py`.
+`metrics.json` doesn't carry it. See `package_report.py`.
 
 ### 5. Dashboard Data Files
 
@@ -266,7 +277,9 @@ Besides the catalog entry, `metadata` records what the forge reports about
 the repository: description, homepage, language, license, dates, `topics`,
 `owner_avatar_url`, `parent` (the upstream of a fork), and the counts
 `stars`, `forks`, `pull_requests` (`open`/`closed`/`merged`), `issues`
-(`open`/`closed`) and `mentionable_users`. Each `metrics.json` also has:
+(`open`/`closed`) and `mentionable_users`; and, for a package with a `cdash`
+URL, `clang_tidy_metrics` (whether its CDash project publishes clang-tidy
+results). Each `metrics.json` also has:
 
 - `dependencies` -- the GitHub dependency graph (`null` on GitLab, which
   has none), with `repositories`: the primary language and owner of each
@@ -380,7 +393,8 @@ one function per metric (`format_licensing` and so on). Each metric is named
 by a path, `<dimension>/<metric>` (`ecosystem/licensing`), and `SECTIONS` in
 `formatters/dashboard/__init__.py` is the one list of them: its path, title,
 function, sub-metric labels, whether an uncollected metric falls back to
-"Not yet implemented" rows, and its CASS report section number. The path is
+"Not yet implemented" rows when the package overrides any of them, and its
+CASS report section number. The path is
 the key for its thresholds, per-package overrides, `metrics.json`'s
 `formatted` block and its anchor in `report.html`. The number is only shown
 to readers and used to link to the report, so a metric that isn't in the
@@ -393,15 +407,17 @@ presentation of the same results can be added as another `Formatter`.
 
 ```yaml
 metric_weights:
-  citation: 0.4    # 40% of overall score
-  community: 0.4   # 40% of overall score
-  licensing: 0.2   # 20% of overall score
+  impact: 0.33     # weights of the three dimension scores in the overall score
+  ecosystem: 0.34
+  quality: 0.33
 ```
+
+They aren't renormalized: a dimension turned off scores 0 and keeps its weight.
 
 ### Configurable Pass/Fail Thresholds
 
 Every sub-metric's pass/fail decision (the ✓/✗ shown on the dashboard) is
-governed by a value in [`../config/thresholds.yaml`](../config/thresholds.yaml) --
+governed by a value in [`config/thresholds.yaml`](../config/thresholds.yaml) --
 that file **is** the full, current list of every changeable threshold and
 its default, organized by metric path and the exact
 sub-metric label, with an inline comment explaining each one.
@@ -410,7 +426,7 @@ shows the same values in prose, for cross-reference against the report's
 own language.)
 
 To change a default without editing collector code, copy the relevant
-section/label(/param) structure from `../config/thresholds.yaml` into a
+section/label(/param) structure from `config/thresholds.yaml` into a
 `thresholds:` block in `config/orchestrator.yaml`, e.g.:
 
 ```yaml
@@ -430,7 +446,7 @@ thresholds:
 A few things worth knowing before overriding one:
 
 - **Fail-fast, not silent.** An override for a section, label, or param that
-  `../config/thresholds.yaml` doesn't already declare a default for raises an
+  `config/thresholds.yaml` doesn't already declare a default for raises an
   error when the orchestrator starts, rather than being quietly ignored.
 - **Partial overrides merge.** For a sub-metric with several named params
   (like `CI/CD Effectiveness Assessment` above), overriding one param
@@ -438,7 +454,7 @@ A few things worth knowing before overriding one:
   not changing.
 - **Not every sub-metric is configurable.** A pure presence/structural
   check (e.g. "a license was identified at all") has no entry in
-  `../config/thresholds.yaml` and can't be overridden here -- see that file's
+  `config/thresholds.yaml` and can't be overridden here -- see that file's
   header comment for what's deliberately excluded and why.
 - **Thresholds never override a collection gap.** If a sub-metric's data
   couldn't be collected at all (rate limit, API error, etc.), it's excluded
@@ -452,19 +468,14 @@ A few things worth knowing before overriding one:
 
 ```yaml
 rate_limiting:
-  delay_between_packages: 2  # Seconds between API calls
-  api_retry_attempts: 3      # Retry failed calls
-  api_retry_delay: 5         # Seconds between retries
+  concurrent_packages: 1     # packages collected in parallel
+  delay_between_packages: 2  # seconds each worker waits after a package
 ```
 
-### Filters
-
-```yaml
-filters:
-  categories: ["Mathematical Libraries"]  # Only these categories
-  exclude_repos: ["test/repo"]            # Skip these repos
-  min_stars: 10                           # Minimum GitHub stars
-```
+GitHub and GitLab requests that hit a rate limit are retried by a shared
+transport (`RetryingTransport` in `forge/base.py`). The config's
+`api_retry_attempts` and `api_retry_delay`, and its `filters:` and `output:`
+blocks, aren't read by anything.
 
 ## Workflow Examples
 
@@ -482,11 +493,11 @@ python orchestrator.py --config config/orchestrator.yaml
 ### Example 2: Test New Software
 
 ```bash
-# Before adding to CASS catalog, test metrics collection:
-python orchestrator.py --software "newproject/repo" --dry-run
+# Before adding a package file to metrics_packages:
+python orchestrator.py --repo https://github.com/newproject/repo --repo-type github \
+  --name NewProject --output-path /tmp/try
 
-# Review output in terminal
-# Check output/orchestrator_summary.json
+# Review /tmp/try/repo-metrics/report.html
 ```
 
 ### Example 3: Update Single Package
@@ -495,23 +506,22 @@ python orchestrator.py --software "newproject/repo" --dry-run
 # HDF5 just released new version, update its metrics:
 python orchestrator.py --software HDF5
 
-# Only HDF5 metrics updated in dashboard
+# Only HDF5's files under output/ are rewritten
 ```
 
-### Example 4: Bulk Collection with Filters
+### Example 4: Collecting in Batches
 
 ```bash
-# Collect only Mathematical Libraries category:
-# Edit config/orchestrator.yaml:
-filters:
-  categories: ["MATHEMATICAL LIBRARIES"]
+# The catalog in four round-robin slices; this is the first
+python orchestrator.py --group 0 --group-count 4
 
-python orchestrator.py --config config/orchestrator.yaml
+# Or 20 packages not yet in the summary, as the scheduled collection does
+python orchestrator.py --use-summary-as-filter --max-packages 20
 ```
 
 ## Troubleshooting
 
-### Issue: "Catalog not found"
+### Issue: "Could not load the software catalog" or "No valid packages found in the catalog"
 **Solution:** Check that `catalog_url` in config points to the
 `package_config` directory of corsa-center/metrics_packages, and that
 `GITHUB_TOKEN` is set if you are rate limited
@@ -519,7 +529,7 @@ python orchestrator.py --config config/orchestrator.yaml
 ### Issue: API rate limits exceeded
 **Solution:**
 - Add `SEMANTIC_SCHOLAR_KEY` for higher limits
-- Increase `delay_between_packages` in config
+- Lower `concurrent_packages`, or increase `delay_between_packages`, in config
 - Use `--software` filter to process fewer packages
 
 ### Issue: Import errors for collectors
@@ -528,11 +538,10 @@ python orchestrator.py --config config/orchestrator.yaml
 - Set collector to `false` in config if not ready
 - Check Python path and virtual environment
 
-### Issue: GitHub Actions fails to push
-**Solution:**
-- Verify `DASHBOARD_PUSH_TOKEN` secret is set
-- Check token has write permissions
-- Ensure dashboard repository exists and is accessible
+### Issue: Scheduled collection failed
+**Solution:** Collection runs in the metrics_data repository, not here: see
+the "Collect Metrics" (`collect-and-sync.yml`) run there. Nothing is pushed to
+the dashboard repository; its Pages deploy copies the newest data in.
 
 ## Monitoring
 
@@ -551,12 +560,13 @@ ls output/*-metrics/
 
 ### GitHub Actions Monitoring
 
-1. Go to metrics repository → Actions tab
-2. Click on latest "Collect Metrics and Sync to Dashboard" run
-3. Review:
-   - Step logs
-   - Summary report
-   - Artifacts (detailed reports)
+1. Go to the metrics_data repository → Actions tab
+2. Open the latest "Collect Metrics" or "Generate Dashboard Data" run
+3. Review the step logs. The run log lists each package's Spack match and
+   any `COLLECTION-GAP` lines (lookups that failed)
+
+This repository's own workflows are `tests.yml` (the test suite, on pull
+requests and pushes to main) and `portfolio-probe.yml` (weekly).
 
 ## Best Practices
 
@@ -565,17 +575,11 @@ ls output/*-metrics/
 3. **Monitor Logs:** Check logs for API errors or failures
 4. **Set Secrets:** Never commit API keys, use environment variables
 5. **Rate Limiting:** Be respectful of API rate limits
-6. **Regular Updates:** Weekly schedule is good balance between freshness and load
-7. **Review Changes:** Check git diff before pushing to dashboard
+6. **Run the tests:** `python -m pytest -q` before opening a pull request
 
 ## Next Steps
 
-1. **Remaining Metrics:** Implement 4.2.5 Outreach, 4.3.1 Reliability, 4.3.4 Usability, 4.3.6 Maintainability
-2. **Enhanced Scoring:** Refine overall score calculation and dimension weights
-3. **Trend Analysis:** Track metrics over time
-4. **Alerting:** Notify on significant metric changes
-5. **Caching:** Cache API responses to reduce calls
-6. **Parallelization:** Process packages in parallel for speed
+What's left to build, in order, is in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
 
 ## Support
 
