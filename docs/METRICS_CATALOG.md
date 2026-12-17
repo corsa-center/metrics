@@ -59,7 +59,7 @@ up yet.
 
 | Section | Title | Filled |
 |---|---|---|
-| 4.1.1 | Software Citation and Adoption | 7/7 |
+| 4.1.1 | Software Citation and Adoption | 8/8 |
 | 4.1.2 | Field Research Impact | ⬜ 0/3 |
 | 4.2.1 | CoC, Governance, and Contributor Guidelines | 5/5 |
 | 4.2.2 | Open-Source Licensing and FAIR Compliance | 5/5 |
@@ -95,16 +95,37 @@ This section renders its own labels rather than the report's five sub-metric
 names, because the underlying sources return directly comparable counts. None
 of these rows are evaluated against a threshold — they're reported as raw
 counts (or, for Citation Score, a computed composite), not a pass/fail bar.
+Formal Citations is always shown; the other counts are shown only when above
+0. A row whose lookup failed reads "Unavailable this run".
 
-| Rendered metric | Status | Source |
+| Rendered metric | Status | How it's measured | In the Citation Score |
+|---|---|---|---|
+| Formal Citations | ✅ | The larger of two counts: OpenAlex's distinct works citing any of the package's DOIs, and Semantic Scholar's citation count for its first DOI (or, with no DOI, for a title search on the package name). DOIs come from the package file's `doi` and from `CITATION.cff`. | 40% |
+| Informal Mentions | ✅ | Semantic Scholar papers whose title or abstract names the package. | 20% |
+| DOI Resolutions | ✅ | Zenodo views plus downloads for the package's DOI. A package with no DOI counts 0. | 10% |
+| GitHub Stars | ✅ | Star count from the forge's API (GitLab Stars for a GitLab repository). | no |
+| GitHub Forks | ✅ | Fork count from the forge's API. | 30%, as "Dependent Packages": neither GitHub's nor GitLab's API gives a "used by" count, so forks stand in for it |
+| Reverse-Dependency Analysis | ✅ | Packages and repositories that depend on this one, from [ecosyste.ms](https://ecosyste.ms); the largest count among the registries that carry it. The same data as [4.2.7](#427-collaboration)'s Advanced Dependency Analysis. | no |
+| Package-Manager Downloads | ✅ | Downloads reported by each registry that carries the package (ecosyste.ms), with each registry's own period. Evidence of distribution rather than use, and not comparable across registries with different periods. | no |
+| Citation Score | ✅ | Weighted composite (0–100), below. | — |
+
+**Citation Score.** Each of the four weighted counts is first put on a 0–100
+scale, capped at 100:
+
+| Count | Scale | Examples |
 |---|---|---|
-| Formal Citations | ✅ | Semantic Scholar, OpenAlex |
-| Informal Mentions | ✅ | Semantic Scholar |
-| Dependent Packages | ✅ | GitHub API |
-| DOI Resolutions | ✅ | Zenodo |
-| GitHub Stars | ✅ | GitHub API |
-| GitHub Forks | ✅ | GitHub API |
-| Citation Score | ✅ | computed |
+| Formal Citations | 100 × log₁₀(n + 1) / log₁₀(101) | 10 → 52, 100 or more → 100 |
+| Informal Mentions | 2 × n | 5 → 10, 25 → 50, 50 or more → 100 |
+| Forks (Dependent Packages) | 100 × log₁₀(n + 1) / log₁₀(101) | 10 → 52, 100 or more → 100 |
+| DOI Resolutions | 100 × log₁₀(n + 1) / log₁₀(1001) | 100 → 67, 1,000 or more → 100 |
+
+The score is the weighted sum: 0.4 × Formal Citations + 0.2 × Informal
+Mentions + 0.3 × Forks + 0.1 × DOI Resolutions. A count that couldn't be
+collected this run is left out and the remaining weights are scaled up to add
+to 1, so a failed lookup doesn't read as 0. The fork count is the exception: a
+failed lookup reads as 0 forks. The weights can be changed under
+`metric_weights.impact_metrics.citation.sub_metrics` in the configuration
+([`citation.py`](../collectors/impact/citation.py)).
 
 ### 4.1.2 Field Research Impact
 **Path:** `impact/field_research`

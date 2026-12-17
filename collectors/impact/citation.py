@@ -519,7 +519,7 @@ class CitationMetricCollector:
 
         Scale:
         - 0 mentions = 0
-        - 5 mentions = 50
+        - 25 mentions = 50
         - 50+ mentions = 100
         """
         if count <= 0:
@@ -551,7 +551,7 @@ class CitationMetricCollector:
 
         Scale:
         - 0 resolutions = 0
-        - 100 resolutions = 50
+        - 100 resolutions = 67
         - 1000+ resolutions = 100
         """
         if count <= 0:
