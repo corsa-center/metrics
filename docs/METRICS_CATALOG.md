@@ -111,9 +111,9 @@ counts (or, for Citation Score, a computed composite), not a pass/fail bar.
 **Collector:** none — ⬜ stub
 
 AI-Enhanced Publication Analysis · Comprehensive Institutional Tracking ·
-Impact Narrative Extraction. All three need LLM analysis of scientific
-literature plus facility web scraping; see the "Hard" tier in
-[METRICS_ROADMAP.md](METRICS_ROADMAP.md).
+Impact Narrative Extraction. Institutional Tracking can come from the OpenAlex
+data citations already use; the other two need LLM analysis of the citing
+literature. See "Remaining work" in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
 
 ---
 
