@@ -1,8 +1,7 @@
 """Base API client with rate limiting and caching"""
 
 import asyncio
-from typing import Optional, Dict, Any
-import httpx
+from typing import Optional
 from datetime import datetime, timedelta
 import logging
 

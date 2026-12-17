@@ -1,0 +1,11 @@
+# Lint rules checked in CI (.github/workflows/lint.yml). Run locally with
+# `ruff check .`; Trunk users pick this file up automatically.
+target-version = "py311"
+
+[lint]
+select = ["B", "D3", "E", "F"]
+ignore = [
+    "E501", # line length: left to the formatter
+    "E741", # `l` as a name: used deliberately in short comprehensions
+    "B905", # zip() without strict=: adding strict=True could raise where data is uneven today
+]

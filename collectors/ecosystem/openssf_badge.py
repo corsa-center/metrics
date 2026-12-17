@@ -9,10 +9,8 @@ are already met.
 OpenSSF Badge API: https://bestpractices.coreinfrastructure.org/projects.json
 """
 
-import asyncio
 import httpx
 import logging
-from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
 from collectors.common import COLLECTION_GAP, RepoTree, RetryingTransport

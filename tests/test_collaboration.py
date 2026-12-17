@@ -280,8 +280,9 @@ class TestSourceLevelDependents:
             return asyncio.run(collector._source_dependents(None, owner, repo))
 
     def test_only_confident_external_depends_on_edges_count(self, collector):
-        e = lambda src, conf="high", rel="DEPENDS_ON": {"source": src, "target": "amrex-codes/amrex",
-                                                         "confidence": conf, "relationship": rel}
+        def e(src, conf="high", rel="DEPENDS_ON"):
+            return {"source": src, "target": "amrex-codes/amrex", "confidence": conf, "relationship": rel}
+
         graph = {"meta": {"root": "amrex-codes/amrex", "completeness": {"complete": True}}, "edges": [
             e("AMReX-Astro/Castro"), e("erf-model/ERF", "medium"), e("x/low", "low"),
             e("x/vendored", rel="VENDORED"), e("x/mirror", rel="MIRROR"),

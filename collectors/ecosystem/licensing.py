@@ -9,10 +9,9 @@ Collects metrics related to software licensing including:
 - License compatibility information
 """
 
-import asyncio
 import httpx
 import logging
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional
 
 from forge.base import COLLECTION_GAP, RetryingTransport
 from forge.interface import Forge

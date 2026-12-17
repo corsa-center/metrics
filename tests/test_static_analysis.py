@@ -6,7 +6,6 @@ from unittest.mock import AsyncMock
 import pytest
 from formatters.dashboard import DashboardFormatter
 
-from forge.base import COLLECTION_GAP
 from collectors.quality.static_analysis import StaticAnalysisCollector
 from tests.fakes import FakeForge, gitlab_fake
 

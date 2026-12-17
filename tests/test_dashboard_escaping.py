@@ -32,7 +32,7 @@ def test_a_release_tag_name_is_escaped():
 
 
 def test_a_file_path_cannot_break_out_of_its_link():
-    path = f'docs/x/CONTRIBUTING"><img src=x onerror=alert(1)>.md'
+    path = 'docs/x/CONTRIBUTING"><img src=x onerror=alert(1)>.md'
     dims = {"ecosystem": {"sub_results": {"governance": {
         "contributing_guidelines": {"exists": True, "file_path": path,
                                     "url": f"https://github.com/o/r/blob/main/{path}"},
