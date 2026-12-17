@@ -1,0 +1,21 @@
+.pre-commit-config.yaml
+  s_9e96ff248533be::t_1ee87b98130190 1-9
+docs/CONTRIBUTING.md
+  s_9e96ff248533be::t_1ee87b98130190 17-18,21-25,57-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5dcd4b6318d5004fc3e9a8bf18dd3225c9e0a23c",
+  "prompts": {},
+  "sessions": {
+    "s_9e96ff248533be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "374410c3-6442-4976-a8e3-a78274810557",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
