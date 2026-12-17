@@ -109,10 +109,11 @@ class CitationMetricCollector:
     Collects citation metrics from academic sources
 
     Sub-metrics:
-    - Formal citations (from papers, DOI resolutions)
-    - Informal mentions (blog posts, documentation)
-    - Dependent packages/projects
-    - Download/usage statistics
+    - Formal citations (OpenAlex and Semantic Scholar citing works)
+    - Informal mentions (Semantic Scholar papers whose title or abstract
+      names the software)
+    - Dependent packages (the repository's fork count)
+    - DOI resolutions (Zenodo downloads and views)
     """
 
     def __init__(self, config: Dict[str, Any], forge: Forge):
