@@ -142,6 +142,81 @@ class TestLicenseTextResolution:
         assert "Multiple copyright holders" not in out["exception_markers"]
 
 
+GPL3_NOTICE = """This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+"""
+
+TAU_LICENSE = """*****************************************************************************
+**    Copyright 1997-2019                                                   **
+**  Permission to use, copy, modify, and distribute this software and its
+**  documentation for any purpose and without fee is hereby granted,
+**  provided that the above copyright notice appear in all copies and that
+**  both that copyright notice and this permission notice appear in
+**  supporting documentation, and that the name of University of Oregon (UO)
+**  not be used in advertising or publicity pertaining to distribution of
+"""
+
+CODESCRIBE_LICENSE = """Apache Open-Source License
+
+Version 2.0, January 2004
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+...
+   3. Grant of Patent License. Subject to the terms and conditions of
+"""
+
+
+class TestAuditedLicenses:
+    def test_gpl_or_later_wording_is_not_dual_licensing(self, collector):
+        # AdditiveFOAM: "either version 3 of the License" is standard GPL.
+        r = collector._analyze_license_text({"spdx_id": "GPL-3.0", "text": GPL3_NOTICE})
+        assert "Dual licensing" not in r["exception_markers"]
+
+    @pytest.mark.parametrize("text", [
+        "Licensed under either of Apache License, Version 2.0 or MIT license at your option.",
+        "This project is dual-licensed under MIT and Apache-2.0.",
+        "You may use it under either the MIT License or the Apache License 2.0.",
+    ])
+    def test_real_dual_licensing_is_flagged(self, collector, text):
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
+        assert "Dual licensing" in r["exception_markers"]
+
+    def test_hpnd_in_a_comment_box_is_recognised(self, collector):
+        # tau2
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": TAU_LICENSE})
+        assert (r["resolved_from_text"], r["resolved_via"]) == ("HPND", "clauses")
+
+    def test_apache_body_under_a_nonstandard_header(self, collector):
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": CODESCRIBE_LICENSE})
+        assert r["resolved_from_text"] == "Apache-2.0"
+
+    def test_bare_bsd_license_name_is_refined_by_its_clauses(self, collector):
+        # papi: "BSD License" plus the three BSD-3 clauses was shown as "BSD".
+        text = "The BSD License\n\n" + AMREX_LICENSE
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
+        assert r["resolved_from_text"] == "BSD-3-Clause"
+
+    def test_gitlab_key_identifies_the_license(self, collector):
+        # VTK: the license row showed GitLab's BSD-3 name while this row said
+        # the license could not be identified.
+        data = {"spdx_id": None, "key": "bsd-3-clause",
+                "name": 'BSD 3-Clause "New" or "Revised" License', "text": ""}
+        r = collector._analyze_license_text(data)
+        assert r["identified"] and (r["resolved_from_text"], r["resolved_via"]) == ("BSD-3-Clause", "forge")
+        row = collector._calculate_score(r, {"exists": False, "present": []},
+                                         collector._assess_fair(r, {}, False, False, True), None)
+        exc = row["sub_scores"]["license_exception_handling"]
+        assert exc["passing"] and "license detection names BSD-3-Clause" in exc["value"]
+        ev = collector._exception_evidence(r, data, {}, {}, False, {})
+        assert ev["found"][0]["text"] == "BSD-3-Clause named by GitHub's license detection"
+
+    def test_gitlab_other_key_is_not_a_license(self, collector):
+        r = collector._analyze_license_text({"spdx_id": None, "key": "other", "text": ""})
+        assert not r["identified"]
+
+
 class TestCitationMetadata:
     def test_missing_file(self, collector):
         out = collector._analyze_citation({})
@@ -561,7 +636,7 @@ class TestExceptionEvidence:
         assert [m["text"] for m in ev["missing"]] == [
             "a license name in LICENSE (looked for: BSD-3-Clause, BSD-2-Clause, Apache-2.0, "
             "MIT, LGPL, GPL, MPL-2.0, BSD)",
-            "the standard clauses of BSD-3-Clause, BSD-2-Clause, MIT or ISC in LICENSE",
+            "the standard clauses of BSD-3-Clause, BSD-2-Clause, MIT, ISC, HPND or Apache-2.0 in LICENSE",
             "an OSI-approved SPDX license id declared in CITATION.cff (there is no CITATION.cff)",
         ]
 
