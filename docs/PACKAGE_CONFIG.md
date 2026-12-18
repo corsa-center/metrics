@@ -120,13 +120,20 @@ spack_package: "darshan-runtime"
 A package that isn't ready to be shown publicly can set `published: false`.
 Its metrics are still collected, but the dashboard hides the package from the
 catalog by default and shows its metrics only to someone with the package's
-password:
+preview password:
 
 ```yaml
 published: false
+preview_key:
+  x25519: "<public key>"
+  salt: "<salt>"
+  iterations: 600000
 ```
 
-`metrics.json` leaves `password_sha256` out of `metadata`.
+Don't write `preview_key` by hand: the dashboard's add-package form makes the
+password and this key, and its change-password form replaces them. The
+collection copies the key into `metrics.json`'s `metadata`, and the dashboard's
+build encrypts the package's metrics to it, so only the password opens them.
 
 ## Provenance
 
