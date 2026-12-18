@@ -1,0 +1,63 @@
+collectors/common.py
+  s_59f537bf72ca26::t_b0464e49e83c26 35-38
+docs/METRICS_CATALOG.md
+  s_59f537bf72ca26::t_f92051e10ef3d0 333
+  s_59f537bf72ca26::t_20068edf0fe6ab 286,413,418,461,497
+collectors/ecosystem/collaboration.py
+  s_59f537bf72ca26::t_b0464e49e83c26 23-28,46,53,78-86,127-130,141,145,166-169,171,403-466
+  s_59f537bf72ca26::t_1447f0d8d06922 21-22,467,581-589,669-674,722
+docs/METRIC_BLIND_SPOTS.md
+  s_59f537bf72ca26::t_f92051e10ef3d0 231
+collectors/ecosystem/funding.py
+  s_59f537bf72ca26::t_f92051e10ef3d0 510-511
+  s_16c9338d307290::t_b65786f52d51fe 509,512-515
+collectors/quality/usability.py
+  s_16c9338d307290::t_98558bf143654d 24,51-59,125,155-161,214-234
+  s_16c9338d307290::t_dbe3850ab99d63 235
+collectors/quality/accessibility.py
+  s_59f537bf72ca26::t_b0464e49e83c26 23-24,88
+  s_16c9338d307290::t_63b335f78df2e6 108-114
+  s_59f537bf72ca26::t_5305935f2ca3ca 255-262,327-328
+tests/test_usability.py
+  s_16c9338d307290::t_723e10ada87c33 289-324
+  s_16c9338d307290::t_7b966dc0b55a81 287-288
+collectors/quality/maintainability.py
+  s_59f537bf72ca26::t_e6f60695056522 49-88,93-95,101,131-133,251-253,267-269,435-439
+  s_16c9338d307290::t_9517c4ee234a5f 453
+docs/PACKAGE_CONFIG.md
+  s_59f537bf72ca26::t_493bfdf618d2ef 132-141
+formatters/dashboard/quality.py
+  s_16c9338d307290::t_eb50b92dbcd246 89-92,94-96
+tests/test_accessibility.py
+  s_16c9338d307290::t_6a4ed6c09fca16 141-163
+tests/test_collaboration.py
+  s_59f537bf72ca26::t_ed6371a57f14c8 499,554-663
+tests/test_maintainability.py
+  s_16c9338d307290::t_83cffa12f0d784 64-65,174-182,188-190,194-208,276,290
+tests/test_test_coverage.py
+  s_16c9338d307290::t_4bd001f573ccba 119-138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5596673d06012b718c4470b3b6cccd44a8fa6b1a",
+  "prompts": {},
+  "sessions": {
+    "s_16c9338d307290": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ba129a75-a45c-4d34-8e91-d7268300467d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    },
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
