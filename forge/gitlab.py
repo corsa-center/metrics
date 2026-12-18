@@ -10,8 +10,8 @@ from GitHub's -- see especially:
   - `issues`/`pull_requests`: GitLab has no `author_association`, so
     `is_outsider` is computed from a cached project-members lookup instead.
   - `commit_participation`/`contributor_weekly_stats`: GitHub's two stats
-    endpoints have no GitLab equivalent; both are derived here from paged
-    commits, bounded by _MAX_STATS_PAGES.
+    endpoints have no GitLab equivalent; both are derived here from the
+    last two years of commits, paged until the window is covered.
   - `ci_workflows`/`ci_workflow_runs`: GitLab has no per-named-workflow-file
     breakdown the way GitHub Actions does (a GitLab pipeline isn't
     attributed to one of several workflow files) -- `ci_workflows` always
@@ -31,6 +31,14 @@ from GitHub's -- see especially:
   - `pages_url`: best-effort gitlab.io URL pattern, correct for gitlab.com,
     unverified for self-hosted instances (which often serve Pages from a
     separately configured wildcard domain this forge has no way to know).
+  - `contributors`: GitLab counts only the newest 2,000 non-merge commits
+    (see CONTRIBUTOR_COMMIT_WINDOW), not the whole history.
+  - `repo_tree`: GitLab's tree API carries no blob sizes, so every size is
+    None (unknown), never 0.
+  - Anonymous requests: gitlab.com and gitlab.kitware.com answer 401 for
+    issue notes and project members without a token. Those reads are gaps
+    (issue_comments returns COLLECTION_GAP, is_outsider is None), not "no
+    comments" and "nobody is a member".
 """
 
 import asyncio
@@ -47,11 +55,6 @@ from forge.interface import Forge
 
 logger = logging.getLogger(__name__)
 
-# Bounds worst-case pagination when deriving the two GitHub-stats-API
-# equivalents from raw commits (see module docstring). 10 pages of 100 is
-# the same order of magnitude as other bounded pagination in this codebase
-# (e.g. active_maintenance.py's own _MAX_CONTRIBUTOR_PAGES precedent).
-_MAX_STATS_PAGES = 10
 # The tree feeds RepoTree, which most file checks now go through, so a
 # truncated tree turns into false "absent" results. ParaView's tree is ~12k
 # entries (120 pages); this covers 30k. RepoTree.fetch caches the result
@@ -60,6 +63,42 @@ _MAX_TREE_PAGES = 300
 # Paging cap for counting issues by listing them (count_issues with labels,
 # issues_closed_between): 2,000 issues per query.
 _MAX_ISSUE_COUNT_PAGES = 20
+# Commit history behind commit_participation/contributor_weekly_stats: the
+# last 104 weeks, paged until the window is covered. VTK, the busiest GitLab
+# project in the portfolio, has ~14,000 commits in two years (140 pages); the
+# cap only guards against runaway paging, and hitting it is reported.
+_HISTORY_WEEKS = 104
+_MAX_HISTORY_PAGES = 400
+_HISTORY_PAGE_BATCH = 5
+# Project members, for is_outsider (Kitware's groups run to hundreds).
+_MAX_MEMBER_PAGES = 20
+
+# GitLab's license.key comes from the same licensee detector GitHub uses, so
+# its keys map onto the spdx_id GitHub would report for the same license.
+# A key not listed here keeps spdx_id None, so callers fall back to reading
+# the license text rather than trusting a guessed id.
+_LICENSE_KEY_TO_SPDX = {
+    "0bsd": "0BSD", "afl-3.0": "AFL-3.0", "agpl-3.0": "AGPL-3.0",
+    "apache-2.0": "Apache-2.0", "artistic-2.0": "Artistic-2.0",
+    "blueoak-1.0.0": "BlueOak-1.0.0", "bsd-2-clause": "BSD-2-Clause",
+    "bsd-2-clause-patent": "BSD-2-Clause-Patent", "bsd-3-clause": "BSD-3-Clause",
+    "bsd-3-clause-clear": "BSD-3-Clause-Clear", "bsd-4-clause": "BSD-4-Clause",
+    "bsl-1.0": "BSL-1.0", "cc-by-4.0": "CC-BY-4.0", "cc-by-sa-4.0": "CC-BY-SA-4.0",
+    "cc0-1.0": "CC0-1.0", "cecill-2.1": "CECILL-2.1", "ecl-2.0": "ECL-2.0",
+    "epl-1.0": "EPL-1.0", "epl-2.0": "EPL-2.0", "eupl-1.1": "EUPL-1.1",
+    "eupl-1.2": "EUPL-1.2", "gpl-2.0": "GPL-2.0", "gpl-3.0": "GPL-3.0",
+    "isc": "ISC", "lgpl-2.1": "LGPL-2.1", "lgpl-3.0": "LGPL-3.0",
+    "lppl-1.3c": "LPPL-1.3c", "mit": "MIT", "mit-0": "MIT-0", "mpl-2.0": "MPL-2.0",
+    "ms-pl": "MS-PL", "ms-rl": "MS-RL", "mulanpsl-2.0": "MulanPSL-2.0",
+    "ncsa": "NCSA", "odbl-1.0": "ODbL-1.0", "ofl-1.1": "OFL-1.1",
+    "osl-3.0": "OSL-3.0", "postgresql": "PostgreSQL", "unlicense": "Unlicense",
+    "upl-1.0": "UPL-1.0", "vim": "Vim", "wtfpl": "WTFPL", "zlib": "Zlib",
+    "other": "NOASSERTION",
+}
+
+
+def _spdx_from_key(key: Optional[str]) -> Optional[str]:
+    return _LICENSE_KEY_TO_SPDX.get((key or "").lower())
 
 # GitLab issue/MR states that read as "closed" in GitHub's two-state model
 # (GitHub represents "merged" as state=closed + a populated merged_at,
@@ -74,6 +113,11 @@ def _parse_iso(value: Optional[str]) -> Optional[datetime]:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
     except ValueError:
         return None
+
+
+def _iso_z(value: datetime) -> str:
+    """UTC ISO-8601 with a Z suffix, the form GitLab's date filters take."""
+    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 _GITLAB_CI_FILE = ".gitlab-ci.yml"
@@ -94,6 +138,12 @@ class GitLabForge(Forge):
     platform = "gitlab"
 
     display_name = "GitLab"
+
+    #: GitLab's contributors endpoint tallies only the newest 2,000
+    #: non-merge commits on the default branch (Repository#contributors in
+    #: GitLab's source), so on a busy project its counts cover months, not
+    #: the whole history. See Forge.CONTRIBUTOR_COMMIT_WINDOW.
+    CONTRIBUTOR_COMMIT_WINDOW = 2000
 
     PLATFORM_PATHS = {
         "codeowners": [".gitlab/CODEOWNERS"],
@@ -122,7 +172,8 @@ class GitLabForge(Forge):
         # packages -- matches the existing per-instance-only caching this
         # codebase already accepts elsewhere (only the repo-info dedup in
         # forge/base.py is deliberately module-level/cross-instance).
-        self._members_cache: Dict[str, set] = {}
+        self._members_cache: Dict[str, Optional[set]] = {}
+        self._history_cache: Dict[str, "asyncio.Task"] = {}
 
     def _project_path(self, ref: str) -> str:
         """URL-encoded project ID for GitLab's API paths. `ref` may contain
@@ -190,11 +241,10 @@ class GitLabForge(Forge):
         - `updated_at`/`pushed_at`: both map to GitLab's single
           last_activity_at -- GitLab doesn't distinguish "metadata changed"
           from "code pushed" the way GitHub does.
-        - `license.spdx_id`: GitLab's license.key is often SPDX-shaped
-          (e.g. "mit", "apache-2.0") but is not guaranteed to be a real
-          SPDX identifier -- left as None rather than guessing, so callers
-          that match against a known-SPDX-id table fall through to
-          content-based detection instead of a wrong match.
+        - `license.spdx_id`: mapped from GitLab's license.key through
+          _LICENSE_KEY_TO_SPDX; None for a key not in that table, so
+          callers fall through to content-based detection instead of a
+          guessed id.
         - `owner_avatar_url`: the namespace's avatar.
         """
         data = await self._gitlab_get(
@@ -220,7 +270,7 @@ class GitLabForge(Forge):
         repo_info["pushed_at"] = data.get("last_activity_at")
         repo_info["default_branch"] = data.get("default_branch") or "HEAD"
         repo_info["license"] = {
-            "spdx_id": None,
+            "spdx_id": _spdx_from_key(license_data.get("key")),
             "name": license_data.get("name"),
             "key": license_data.get("key")
         } if license_data else None
@@ -282,7 +332,7 @@ class GitLabForge(Forge):
             "html_url": f"https://{self.host}/{ref}/-/blob/HEAD/LICENSE",
             "size": 0,
             "download_url": "",
-            "spdx_id": None,
+            "spdx_id": license_data.get("spdx_id"),
             "key": license_data.get("key", "unknown"),
             "name": license_data.get("name", "Unknown"),
             "text": "",
@@ -425,24 +475,43 @@ class GitLabForge(Forge):
             })
         return out
 
-    async def _paged_commits(
-        self, client: httpx.AsyncClient, ref: str, *, since: str, max_pages: int = _MAX_STATS_PAGES
-    ):
-        """Internal helper for commit_participation/contributor_weekly_stats:
-        pages through commits(since=...) up to max_pages, returning
-        whatever was fetched (possibly incomplete) rather than propagating
-        a gap -- both callers already treat "unavailable" and "empty" the
-        same way, matching GitHubForge's stats-endpoint fallback behavior.
+    async def _commit_history(self, client: httpx.AsyncClient, ref: str):
+        """Commits from the last _HISTORY_WEEKS weeks as (commits, complete),
+        or COLLECTION_GAP if none could be read. Shared by
+        commit_participation and contributor_weekly_stats, which
+        active_maintenance runs side by side, so the window is paged once.
+
+        `complete` is False when paging stopped before the window's start
+        (the page cap, or a failed later page): the commits are then the
+        newest part of the window only.
         """
-        results: List[Dict[str, Any]] = []
-        for page in range(1, max_pages + 1):
-            batch = await self.commits(client, ref, since=since, per_page=100, page=page)
-            if not batch or batch is COLLECTION_GAP:
-                break
-            results.extend(batch)
-            if len(batch) < 100:
-                break
-        return results
+        loop = asyncio.get_running_loop()
+        cached = self._history_cache.get(ref)
+        if cached is None or cached.get_loop() is not loop:
+            cached = loop.create_task(self._fetch_commit_history(client, ref))
+            self._history_cache[ref] = cached
+        return await asyncio.shield(cached)
+
+    async def _fetch_commit_history(self, client: httpx.AsyncClient, ref: str):
+        since = (datetime.now(timezone.utc) - timedelta(weeks=_HISTORY_WEEKS)).isoformat()
+        commits: List[Dict[str, Any]] = []
+        for first in range(1, _MAX_HISTORY_PAGES + 1, _HISTORY_PAGE_BATCH):
+            pages = range(first, min(first + _HISTORY_PAGE_BATCH, _MAX_HISTORY_PAGES + 1))
+            batches = await asyncio.gather(*[
+                self.commits(client, ref, since=since, per_page=100, page=p) for p in pages
+            ])
+            for batch in batches:
+                if batch is COLLECTION_GAP or batch is None:
+                    if not commits:
+                        return COLLECTION_GAP
+                    logger.warning(f"Commit history for {ref} stopped at a failed page; partial")
+                    return commits, False
+                commits.extend(batch)
+                if len(batch) < 100:
+                    return commits, True
+        logger.warning(f"Commit history for {ref} exceeds {_MAX_HISTORY_PAGES * 100} commits "
+                       f"in {_HISTORY_WEEKS} weeks; only the newest are counted")
+        return commits, False
 
     async def dir_listing(self, client: httpx.AsyncClient, ref: str, path: str = ""):
         """Entries directly in a directory -- see GitHubForge.dir_listing.
@@ -515,6 +584,7 @@ class GitLabForge(Forge):
         a real account) -- `identity` here is a free-text name, an even
         weaker grouping key than GitHub's already-opaque one. Callers must
         not assume it's a real, stable account identifier on either forge.
+        Counts cover the newest CONTRIBUTOR_COMMIT_WINDOW commits only.
         """
         data = await self._gitlab_get(
             client, f"/projects/{self._project_path(ref)}/repository/contributors",
@@ -531,60 +601,103 @@ class GitLabForge(Forge):
         """ISO date of the repository's oldest commit -- see
         GitHubForge.first_commit_date.
 
-        One request: GitLab's commits API can return oldest-first directly
-        (order_by=default sorts by commit graph topology, ascending), unlike
-        GitHub's REST API which has no such ordering and needs the
-        Link-header "last page" trick.
+        GitLab's commits API has no oldest-first order (it ignores `sort`)
+        and sends no X-Total/last-page headers, so the date is found by
+        bisecting `until`: `until=D&per_page=1` is non-empty exactly when a
+        commit is dated at or before D. About 16 one-commit requests narrow
+        the oldest commit to a day; that day's commits are then listed and
+        the earliest taken. Dates are committer dates, like GitHub's.
         """
-        data = await self._gitlab_get(
-            client, f"/projects/{self._project_path(ref)}/repository/commits",
-            params={"per_page": 1, "order_by": "default", "sort": "asc"},
-        )
-        if data is COLLECTION_GAP:
+        path = f"/projects/{self._project_path(ref)}/repository/commits"
+
+        async def newest(**window):
+            params = {"per_page": 1}
+            params.update({k: _iso_z(v) for k, v in window.items()})
+            return await self._gitlab_get(client, path, params=params)
+
+        data = await newest()
+        if data is COLLECTION_GAP or not data:
+            return data if data is COLLECTION_GAP else None
+        hi = _parse_iso(data[0].get("committed_date"))
+        if hi is None:
             return COLLECTION_GAP
-        if not data:
-            return None
-        return data[0].get("committed_date")
+        # Invariant: some commit is dated <= hi; none is dated <= lo.
+        lo = datetime(1970, 1, 1, tzinfo=timezone.utc)
+        precision = timedelta(days=1)
+        while True:
+            if hi - lo <= precision:
+                span = await self._gitlab_get(
+                    client, path, params={"since": _iso_z(lo), "until": _iso_z(hi), "per_page": 100})
+                if span is COLLECTION_GAP:
+                    return COLLECTION_GAP
+                dates = [d for d in (_parse_iso(c.get("committed_date")) for c in span or []) if d]
+                # A full page could hide older commits (a history import
+                # stamping hundreds of commits in one day): narrow further.
+                if len(span or []) < 100 or precision <= timedelta(minutes=1):
+                    return _iso_z(min(dates)) if dates else _iso_z(hi)
+                precision = timedelta(minutes=1)
+                continue
+            mid = lo + (hi - lo) / 2
+            data = await newest(until=mid)
+            if data is COLLECTION_GAP:
+                return COLLECTION_GAP
+            if data:
+                found = _parse_iso(data[0].get("committed_date"))
+                hi = min(found, mid) if found else mid
+            else:
+                lo = mid
 
     async def commit_participation(self, client: httpx.AsyncClient, ref: str):
         """Weekly commit counts for the last 52 weeks -- see
         GitHubForge.commit_participation.
 
-        Derived from paged commits (see module docstring); "owner" (the
-        repo-owner-authored subset GitHub's endpoint separates out) has no
-        clean GitLab signal and is always empty -- every current caller
-        (active_maintenance.py) only reads "all".
+        Derived from the paged commit history (see _commit_history), so the
+        counts cover the whole year however busy the project is. If paging
+        stopped short of the year, `truncated` is True and the counts are a
+        lower bound. "owner" (the repo-owner-authored subset GitHub's
+        endpoint separates out) has no clean GitLab signal and is always
+        empty -- every current caller (active_maintenance.py) only reads
+        "all".
         """
-        now = datetime.now(timezone.utc)
-        since = (now - timedelta(weeks=52)).isoformat()
-        commits = await self._paged_commits(client, ref, since=since)
-        if not commits:
+        history = await self._commit_history(client, ref)
+        if history is COLLECTION_GAP or not history[0]:
             return {}
+        commits, complete = history
+        now = datetime.now(timezone.utc)
         buckets = [0] * 52
+        oldest = None
         for c in commits:
             date = _parse_iso(c.get("committer_date") or c.get("date"))
             if not date:
                 continue
+            oldest = date if oldest is None else min(oldest, date)
             weeks_ago = int((now - date).days / 7)
             if 0 <= weeks_ago < 52:
                 buckets[51 - weeks_ago] += 1
-        return {"all": buckets, "owner": []}
+        result: Dict[str, Any] = {"all": buckets, "owner": []}
+        if not complete and (oldest is None or (now - oldest).days < 52 * 7):
+            result["truncated"] = True
+        return result
 
     async def contributor_weekly_stats(self, client: httpx.AsyncClient, ref: str):
         """Per-contributor weekly commit history for the last two years --
         see GitHubForge.contributor_weekly_stats.
 
-        Derived from paged commits (see module docstring), grouped by
-        author_identity (a free-text name -- see contributors()'s caveat)
-        into 104 weekly buckets, matching the shape
-        active_maintenance.py's abandonment analysis reads
-        ({"weeks": [{"c": count}, ...]} per contributor).
+        Derived from the paged commit history (see _commit_history), grouped
+        by author_identity (a free-text name -- see contributors()'s caveat)
+        into 104 weekly buckets, matching the shape active_maintenance.py's
+        abandonment analysis reads ({"weeks": [{"c": count}, ...]} per
+        contributor). [] when the history didn't reach back two years:
+        the earlier year would be undercounted, and that analysis compares
+        the two years.
         """
-        now = datetime.now(timezone.utc)
-        since = (now - timedelta(weeks=104)).isoformat()
-        commits = await self._paged_commits(client, ref, since=since)
-        if not commits:
+        history = await self._commit_history(client, ref)
+        if history is COLLECTION_GAP or not history[0]:
             return []
+        commits, complete = history
+        if not complete:
+            return []
+        now = datetime.now(timezone.utc)
         by_author: Dict[str, List[int]] = {}
         for c in commits:
             identity = c.get("author_identity")
@@ -783,7 +896,9 @@ class GitLabForge(Forge):
         a truncation flag) in one call -- paged up to _MAX_TREE_PAGES
         pages of 100 here; `truncated` is set when that cap is hit, same
         meaning as GitHub's own truncation flag (ratios computed from the
-        result should be treated as approximate).
+        result should be treated as approximate). Every `size` is None:
+        GitLab's tree API doesn't report blob sizes, and fetching each
+        file's metadata would cost one request per file.
         """
         files: List[Dict[str, Any]] = []
         truncated = False
@@ -796,8 +911,9 @@ class GitLabForge(Forge):
                 return COLLECTION_GAP if not files else {"files": files, "truncated": True}
             if not data:
                 break
+            # The tree API carries no blob sizes: None is "unknown", not 0.
             files.extend(
-                {"path": e["path"], "size": 0}  # GitLab's tree API doesn't include blob size
+                {"path": e["path"], "size": None}
                 for e in data if e.get("type") == "blob"
             )
             if len(data) < 100:
@@ -921,34 +1037,43 @@ class GitLabForge(Forge):
         """Return current UTC timestamp in ISO format."""
         return datetime.now(timezone.utc).isoformat()
 
-    async def _project_members(self, client: httpx.AsyncClient, ref: str) -> set:
+    async def _project_members(self, client: httpx.AsyncClient, ref: str) -> Optional[set]:
         """Usernames with membership on this project (including inherited
-        group membership), cached per forge instance. Used to compute
-        is_outsider for issues()/pull_requests() -- GitLab has no
-        author_association field, so this is the closest available signal
-        for "part of the project" vs. an outside contributor. A gap here
-        is treated as "assume outsider" (the safer default -- undercounting
-        insiders is less misleading than overcounting them) rather than
-        propagated, since no caller today distinguishes a gapped
-        is_outsider from a confirmed one.
+        group membership), cached per forge instance, or None if the list
+        couldn't be read. Used to compute is_outsider for issues()/
+        pull_requests() -- GitLab has no author_association field, so this
+        is the closest available signal for "part of the project" vs. an
+        outside contributor.
+
+        gitlab.com and gitlab.kitware.com answer 401 to this without a
+        token. Treating that as "no members" made every author an outsider
+        ("100% of issues from outside the maintainer group"), so a failed
+        read leaves is_outsider None (unknown) instead.
         """
         if ref in self._members_cache:
             return self._members_cache[ref]
-        data = await self._gitlab_get(
-            client, f"/projects/{self._project_path(ref)}/members/all",
-            params={"per_page": 100},
-        )
-        members = {m["username"] for m in data} if isinstance(data, list) else set()
+        members: Optional[set] = set()
+        for page in range(1, _MAX_MEMBER_PAGES + 1):
+            data = await self._gitlab_get(
+                client, f"/projects/{self._project_path(ref)}/members/all",
+                params={"per_page": 100, "page": page},
+            )
+            if not isinstance(data, list):
+                members = None
+                break
+            members.update(m["username"] for m in data if m.get("username"))
+            if len(data) < 100:
+                break
         self._members_cache[ref] = members
         return members
 
-    def _normalize_issue_like(self, item: Dict[str, Any], members: set) -> Dict[str, Any]:
+    def _normalize_issue_like(self, item: Dict[str, Any], members: Optional[set]) -> Dict[str, Any]:
         """Reshape a raw GitLab issue or merge request into the same keys
         GitHubForge's items carry: number (from iid), state ("open"/
         "closed", collapsing GitLab's "merged"/"locked" into "closed" the
         way GitHub represents a merged PR as closed+merged_at), comments
         (from user_notes_count), user.login (from author.username),
-        is_outsider.
+        is_outsider (None when the member list couldn't be read).
         """
         author = item.get("author") or {}
         username = author.get("username")
@@ -959,7 +1084,7 @@ class GitLabForge(Forge):
             "state": "closed" if raw_state in _CLOSED_STATES else "open",
             "comments": item.get("user_notes_count", 0),
             "user": {"login": username},
-            "is_outsider": username not in members if username else True,
+            "is_outsider": None if members is None else (username not in members if username else True),
         }
 
     async def issues(
@@ -1093,19 +1218,25 @@ class GitLabForge(Forge):
 
     async def issue_comments(
         self, client: httpx.AsyncClient, ref: str, number: int, *, per_page: int = 10
-    ) -> List[Dict[str, Any]]:
+    ):
         """Normalized comments on an issue -- see GitHubForge.issue_comments.
 
         GitLab calls these "notes"; system-generated notes (label changes,
         status transitions) are excluded so only real human/bot comments
         are considered, matching what GitHub's comments endpoint already
         returns natively (it has no system-note concept mixed in).
+
+        COLLECTION_GAP when the notes couldn't be read: gitlab.com and
+        gitlab.kitware.com answer 401 to this without a token, and an empty
+        list there read as "no response to any issue".
         """
         data = await self._gitlab_get(
             client, f"/projects/{self._project_path(ref)}/issues/{number}/notes",
             params={"per_page": per_page, "sort": "asc", "order_by": "created_at"},
         )
-        if data is COLLECTION_GAP or data is None:
+        if data is COLLECTION_GAP:
+            return COLLECTION_GAP
+        if data is None:
             return []
         out = []
         for c in data:

@@ -251,17 +251,22 @@ class MaintainabilityCollector:
                 docs.append(f)
 
         large_file_bytes = get_threshold("quality/maintainability", "Advanced Complexity Analysis", "large_file_bytes")
-        sizes = [f["size"] for f in source]
+        # GitLab's tree carries no sizes (None); averaging them as 0 reported
+        # "mean 0.0 KB", so unknown sizes leave the size figures None.
+        sizes_known = all(f.get("size") is not None for f in source)
+        sizes = [f["size"] for f in source] if sizes_known else []
         large = [s for s in sizes if s > large_file_bytes]
-        largest = sorted(source, key=lambda f: (-f["size"], f["path"]))[:_LARGE_FILES_SHOWN]
+        largest = (sorted(source, key=lambda f: (-f["size"], f["path"]))[:_LARGE_FILES_SHOWN]
+                   if sizes_known else [])
         return {
             "source_files": len(source),
             "test_files": len(tests),
             "doc_files": len(docs),
             "max_depth": max_depth,
-            "mean_source_bytes": round(sum(sizes) / len(sizes)) if sizes else 0,
-            "largest_source_bytes": max(sizes, default=0),
-            "large_file_share": round(len(large) / len(sizes), 3) if sizes else 0.0,
+            "sizes_known": sizes_known,
+            "mean_source_bytes": (round(sum(sizes) / len(sizes)) if sizes else 0) if sizes_known else None,
+            "largest_source_bytes": max(sizes, default=0) if sizes_known else None,
+            "large_file_share": (round(len(large) / len(sizes), 3) if sizes else 0.0) if sizes_known else None,
             "doc_generators": sorted(generators),
             # The files behind the figures above, for the report's evidence.
             "files_scanned": len(files),
@@ -270,6 +275,9 @@ class MaintainabilityCollector:
             "doc_generator_files": dict(sorted(generators.items())),
             "test_dirs": dict(sorted(test_dirs.items(), key=lambda t: (-t[1], t[0]))[:5]),
         }
+
+    def _platform(self) -> str:
+        return getattr(self.forge, "display_name", None) or "the forge's"
 
     def _url(self, ref: Optional[str], path: str, kind: str = "blob") -> Optional[str]:
         return self.forge.web_url(ref, path, kind) if self.forge and ref and path else None
@@ -283,22 +291,32 @@ class MaintainabilityCollector:
         source_files = comp.get("source_files", 0)
         large_share = comp.get("large_file_share", 0.0)
         depth = comp.get("max_depth", 0)
+        sizes_known = comp.get("sizes_known", True)
         manageable = (
             source_files > 0
+            and sizes_known
             and large_share <= get_threshold("quality/maintainability", "Advanced Complexity Analysis", "max_large_file_share")
             and depth <= get_threshold("quality/maintainability", "Advanced Complexity Analysis", "max_tree_depth")
         )
+        if source_files and not sizes_known:
+            value = (f"{source_files:,} source files, depth {depth}{approx}; file sizes "
+                     f"not collected ({self._platform()} tree listings carry none)")
+        elif source_files:
+            value = (f"{source_files:,} source files, mean "
+                     f"{comp.get('mean_source_bytes', 0) / 1024:.1f} KB, "
+                     f"{large_share * 100:.1f}% over 100 KB, depth {depth}{approx}")
+        else:
+            value = "No source files identified"
         sub["complexity_analysis"] = {
             "label": "Advanced Complexity Analysis",
-            "value": (
-                f"{source_files:,} source files, mean "
-                f"{comp.get('mean_source_bytes', 0) / 1024:.1f} KB, "
-                f"{large_share * 100:.1f}% over 100 KB, depth {depth}{approx}"
-                if source_files else "No source files identified"
-            ),
+            "value": value,
             "detail": "Structural proxy: file size and nesting, not static analysis",
             "passing": manageable,
         }
+        if source_files and not sizes_known:
+            # Half the criterion is unmeasured: reported, but neither a pass
+            # nor a fail.
+            sub["complexity_analysis"]["unmeasured"] = True
 
         test_ratio = (
             comp.get("test_files", 0) / source_files if source_files else 0.0
@@ -349,7 +367,7 @@ class MaintainabilityCollector:
         for key in gapped:
             if not sub[key]["passing"]:
                 sub[key]["not_collected"] = True
-        scored = [s for s in sub.values() if not s.get("not_collected")]
+        scored = [s for s in sub.values() if not s.get("not_collected") and not s.get("unmeasured")]
         score = sum(1 for s in scored if s["passing"])
         if not scored:
             return {"score": None, "max_score": 0, "percentage": None,

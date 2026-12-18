@@ -740,7 +740,7 @@ class FairLicensingCollector:
         sub["fair4rs_assessment"] = fair_entry
 
         if exceptions.get("api_classified"):
-            value = f"{exceptions['api_spdx']} recognised by the GitHub classifier"
+            value = f"{exceptions['api_spdx']} recognised by the {self.forge.display_name} classifier"
         elif exceptions.get("resolved_from_text"):
             source = {
                 "clauses": "licence clauses match",

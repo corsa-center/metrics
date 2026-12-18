@@ -222,3 +222,38 @@ class TestPlatformLabels:
             {"has_issues": True}, "", community_issues=100)
         assert "GitLab Issues" in out["found"]
         assert not any("GitHub" in c for c in out["found"])
+
+
+class TestCountCommunityIssuesUnknownMembership:
+    def test_unknown_membership_is_unknown_not_everyone(self):
+        # GitLab without a token can't read members: is_outsider is None.
+        count, _ = TestCountCommunityIssues._run(self, [[{"is_outsider": None}] * 5])
+        assert count is None
+
+
+class TestContributorWindow:
+    def _analyze(self, window, counts):
+        from tests.fakes import FakeForge
+        forge = FakeForge(CONTRIBUTOR_COMMIT_WINDOW=window)
+        return ActiveMaintenanceCollector(forge)._analyze_contributors(
+            [{"identity": str(n), "commit_count": c} for n, c in enumerate(counts)])
+
+    def test_full_window_is_labelled(self):
+        # GitLab's contributors endpoint counts the newest 2,000 commits only.
+        assert self._analyze(2000, [1500, 500])["commit_window"] == 2000
+
+    def test_history_shorter_than_window_is_whole_history(self):
+        assert "commit_window" not in self._analyze(2000, [300, 200])
+
+    def test_forge_without_window(self):
+        assert "commit_window" not in self._analyze(None, [1500, 500])
+
+
+class TestTruncatedParticipation:
+    def test_truncated_flag_passes_through(self, collector):
+        result = collector._analyze_commits({"participation": {"all": [1] * 52, "truncated": True}})
+        assert result["truncated"] is True
+        assert result["total_commits_52w"] == 52
+
+    def test_complete_participation_has_no_flag(self, collector):
+        assert "truncated" not in collector._analyze_commits({"participation": {"all": [1] * 52}})

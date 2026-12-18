@@ -389,9 +389,12 @@ def format_maintainability(ctx: Context) -> Optional[str]:
             section_436_lines.append(
                 f'<p><strong>Knowledge Distribution Analysis:</strong> Bus factor {bus_factor} {mark}</p>'
             )
+            window = contributor_activity.get("commit_window")
             section_436_lines.append(
                 f'<p class="sub-detail">Top contributor: {top_pct}% of commits '
-                f'({contributor_activity.get("total_contributors", 0)} total contributors)</p>'
+                f'({contributor_activity.get("total_contributors", 0)} '
+                + (f'contributors in the latest {window:,} commits)</p>' if window
+                   else 'total contributors)</p>')
             )
         else:
             section_436_lines.append(

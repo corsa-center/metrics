@@ -172,6 +172,10 @@ class ActiveMaintenanceCollector:
                 if items is None:
                     # A later page failing still leaves a real lower bound.
                     return outside if page > 1 else None
+                if any("is_outsider" in i and i["is_outsider"] is None for i in items):
+                    # Membership unreadable (GitLab without a token): who is
+                    # an outsider is unknown, not "everyone".
+                    return None
                 outside += sum(1 for i in items if i.get("is_outsider"))
                 if outside >= enough or len(items) < 100:
                     break
@@ -381,6 +385,9 @@ class ActiveMaintenanceCollector:
 
         total_52w = sum(all_weeks)
         active_weeks = sum(1 for w in all_weeks if w > 0)
+        # GitLab pages commits to build these counts; if paging stopped short
+        # of the year, they are lower bounds and the report says so.
+        truncated = bool(participation.get("truncated"))
         avg_per_week = total_52w / len(all_weeks) if all_weeks else 0
 
         # Trend: compare last 13 weeks vs previous 13 weeks
@@ -417,6 +424,7 @@ class ActiveMaintenanceCollector:
             "last_commit_date": last_date,
             "days_since_last_commit": days_since,
             "recent_trend": trend,
+            **({"truncated": True} if truncated else {}),
         }
 
     def _analyze_releases(self, releases: List[Dict]) -> Dict:
@@ -496,11 +504,17 @@ class ActiveMaintenanceCollector:
             sorted_contribs[0].get("commit_count", 0) / total_contribs * 100, 1
         )
 
-        return {
+        result = {
             "total_contributors": len(contributors),
             "top_contributor_pct": top_pct,
             "bus_factor": bus_factor,
         }
+        # A forge that tallies only its newest N commits (GitLab: 2,000) gives
+        # a recent window, not the history; label it once the window is full.
+        window = getattr(self.forge, "CONTRIBUTOR_COMMIT_WINDOW", None)
+        if isinstance(window, int) and total_contribs >= window:
+            result["commit_window"] = window
+        return result
 
     def _calculate_score(
         self, indicators: Dict, commits: Dict, releases: Dict, contributors: Dict

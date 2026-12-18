@@ -469,3 +469,43 @@ class TestNoIssues:
             row = result["sub_scores"][key]
             assert row["insufficient_sample"] is True, key
             assert "to assess" in row["value"]
+
+
+class TestUnreadableGitLabData:
+    """GitLab answers 401 to anonymous issue-note and member reads. Those
+    gaps must leave rows unavailable, not read as "no response to any of 30
+    issues" and "100% from outside the maintainer group"."""
+
+    def _issues(self, n, is_outsider):
+        return [{"number": k, "comments": 2, "is_outsider": is_outsider, "state": "closed",
+                 "created_at": "2026-01-01T00:00:00Z", "closed_at": "2026-01-02T00:00:00Z"}
+                for k in range(n)]
+
+    def _collect(self, **forge_kwargs):
+        forge = FakeForge(**forge_kwargs)
+        return asyncio.run(EngagementCollector(forge).collect({"name": "p", "repo_url": "https://gitlab.com/o/r"}))
+
+    def test_comment_gap_leaves_response_rows_unavailable(self):
+        result = self._collect(issue_list=self._issues(30, True), gaps={"issue_comments"})
+        sub = result["overall_score"]["sub_scores"]
+        assert sub["response_time_tracking"]["not_collected"] is True
+        assert sub["communication_patterns"]["not_collected"] is True
+        assert result["issue_stats"]["comment_gaps"] == 30
+
+    def test_readable_comments_still_measure(self):
+        comments = {k: [{"author": "m", "created_at": "2026-01-01T02:00:00Z", "is_bot": False}]
+                    for k in range(30)}
+        result = self._collect(issue_list=self._issues(30, True), comments=comments)
+        sub = result["overall_score"]["sub_scores"]
+        assert sub["response_time_tracking"]["value"] == "2 hours"
+        assert "not_collected" not in sub["communication_patterns"]
+
+    def test_unknown_membership_leaves_participation_unavailable(self):
+        result = self._collect(issue_list=self._issues(30, None))
+        row = result["overall_score"]["sub_scores"]["community_participation"]
+        assert row["not_collected"] is True
+        assert row["value"] is None
+
+    def test_unknown_membership_is_not_internal_triage(self, collector):
+        issues = [{"comments": 0, "is_outsider": None, "created_at": None, "closed_at": None}] * 3
+        assert collector._compute_issue_stats(issues, [None] * 3)["internal_triage_excluded"] == 0

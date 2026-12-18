@@ -439,9 +439,8 @@ class GitHubForge(Forge):
         GitHub has no direct endpoint for this; asking for one commit per
         page makes the `rel="last"` Link header point at the final (oldest)
         page, so this costs at most two requests regardless of history size.
-        GitLab's commits API can do this in one request instead
-        (`order_by=default&sort=asc`, first page) -- GitLabForge won't need
-        this Link-header trick at all.
+        GitLab sends no such header and ignores `sort=asc`; GitLabForge
+        bisects `until=` instead.
         """
         url = f"https://api.github.com/repos/{ref}/commits"
         try:
