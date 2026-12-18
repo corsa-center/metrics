@@ -340,6 +340,16 @@ check in 4.3.5, with Spack's own dependent count; a repository Spack has no
 recipe for isn't looked up at all. The name lookup above is the fallback for
 runs without Spack.
 
+Spack's own dependent count includes the packages that depend on a virtual
+package the recipe provides. Spack recipes depend on `mpi`, not on a
+particular MPI library, so an MPI implementation is credited with every
+package that needs `mpi` (about 640 of them); without this it would be
+credited only with the few recipes that name it outright. The
+compiler-language virtuals (`c`, `cxx`, `fortran`) are not credited, since
+needing a compiler isn't using the compiler that provides one. packages.spack.io
+doesn't say which virtuals a recipe provides, so the name-lookup fallback
+counts direct dependents only.
+
 Duplicate entries for one package are collapsed keeping the highest count:
 conda-forge and anaconda.org both index `hdf5`, and summing would double-count.
 
