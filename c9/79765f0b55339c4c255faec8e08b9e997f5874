@@ -1,0 +1,37 @@
+tests/forge/test_github.py
+  s_59f537bf72ca26::t_3116d3b738a297 624-699
+  s_59f537bf72ca26::t_1db3c6398df5da 700-721
+forge/interface.py
+  s_59f537bf72ca26::t_d43afba96220f6 31-32,226-230,263-273,281-288
+  s_59f537bf72ca26::t_d08fb5e7b958f5 274-280
+  s_59f537bf72ca26::t_f19601c74596a0 289
+forge/base.py
+  s_59f537bf72ca26::t_323d30f8ba4ec8 274
+  s_59f537bf72ca26::t_4aebee2d2f6403 281,304
+  s_59f537bf72ca26::t_3178e52441ae1c 270-273,275-276,279-280,284-289,294-303,305-313
+  s_59f537bf72ca26::t_e42283edc81b3e 282-283
+forge/github.py
+  s_59f537bf72ca26::t_7a635a5762d879 17
+  s_59f537bf72ca26::t_799497bf73bd10 40-45,48,441-465,530-537,539,541-543,547-548,559-560,830-833,837-839,842-871,874,880,882,902-904,907-912,914-938
+  s_59f537bf72ca26::t_71058ff505a5a4 892-894
+  s_59f537bf72ca26::t_584847fc8b0a28 46-47,49,875-879,881,883-891,895-901,905-906,913
+  s_59f537bf72ca26::t_f5372b159bb390 939
+tests/forge/test_base.py
+  s_59f537bf72ca26::t_3116d3b738a297 303-338
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c979765f0b55339c4c255faec8e08b9e997f5874",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
