@@ -213,7 +213,7 @@ class TestDuration:
 
 class TestNoCI:
     """A repository with no CI can't pass on release cadence or PR cycle
-    time alone (ChatVis 1/4 ✓, dakota 2/5 ✓)."""
+    time alone (1/4 ✓ and 2/5 ✓ were seen)."""
 
     RESULTS = {
         "average_workflow_execution_time": 0,
@@ -257,7 +257,7 @@ class TestNoCI:
 
 
 class TestRunsOffTheDefaultBranch:
-    """torchbraid's only CI runs are on a feature branch; its run time and
+    """When a project's only CI runs are on a feature branch, its run time and
     time to failure were measured over zero default-branch runs and failed."""
 
     class _Forge(FakeForge):

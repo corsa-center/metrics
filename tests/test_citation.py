@@ -83,7 +83,7 @@ class TestFormalCitations:
 
     def test_no_doi_and_no_paper_titled_after_it_is_zero(self, collector):
         self._stub(collector, distinct=999, ss=7)
-        assert asyncio.run(collector._get_formal_citations({"name": "amrex"})) == 0
+        assert asyncio.run(collector._get_formal_citations({"name": "pkg"})) == 0
         collector.openalex.citing_works.assert_not_awaited()
         collector.semantic_scholar.get_citations.assert_not_awaited()
 
@@ -162,10 +162,10 @@ class TestCitationEvidence:
     def test_title_search_is_flagged_and_no_doi_says_where_it_looked(self):
         from collectors.impact.citation import _citation_evidence
         declared = {"all": [], "sources": {}, "looked_in": ["the catalog entry", "CITATION.cff"]}
-        trace = {"semantic_scholar": {"status": "found", "via": "title", "query": "hdf5",
+        trace = {"semantic_scholar": {"status": "found", "via": "title", "query": "tool",
                                       "citation_count": 3, "title": "Some paper", "paper_id": "p"}}
-        ev = _citation_evidence(declared, trace, "hdf5")
-        assert "a paper titled “hdf5: …”, found by a title search" in ev["found"][0]["text"]
+        ev = _citation_evidence(declared, trace, "tool")
+        assert "a paper titled “tool: …”, found by a title search" in ev["found"][0]["text"]
         assert any("rests partly or wholly on a title match" in n["text"] for n in ev["notes"])
         assert ev["missing"] == [{"text": "a DOI to look citations up by"}]
         assert ev["searched"] == [{"text": "DOIs looked for in",
@@ -260,26 +260,26 @@ class TestMentionsAndDoiResolutions:
             "missing": [{"text": "a Zenodo record for 10.1/x"}]}
 
 
-GENAI4UQ_README = """# Why GenAI4UQ?
+MYTOOL_README = """# Why MyTool?
 ## Example 3
    Refer to the original article: https://doi.org/10.1016/j.advwatres.2022.104180
 
 # Reference:
-1. Fan, M. et al. "GenAI4UQ: A software for forward and inverse uncertainty quantification." SoftwareX 31 (2025): 102232. (https://doi-org.example.org/10.1016/j.softx.2025.102232)
-3. Fan, M. et al. A novel conditional generative model. Journal of Hydrology (https://doi.org/10.1016/j.jhydrol.2024.132323)
+1. Doe, J. et al. "MyTool: A software for forward and inverse uncertainty quantification." SoftwareX 31 (2025): 102232. (https://doi-org.example.org/10.1016/j.softx.2025.102232)
+3. Doe, J. et al. A novel conditional generative model. Journal of Hydrology (https://doi.org/10.1016/j.jhydrol.2024.132323)
 """
 
-CHIMBUKO_README = """# Chimbuko
+PROFILER_README = """# Profiler
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.4466219.svg)](https://doi.org/10.5281/zenodo.4466219)
 
 ## Introduction
-Built on TAU (doi: 10.1177/1094342006064482).
+Built on another toolkit (doi: 10.1177/1094342006064482).
 
 ## Citations
 
 For citing, please use:
 
-Kelly C. et al. "Performance analysis and data reduction". IJHPCA. doi: 10.1177/10943420251316253
+Roe R. et al. "Performance analysis and data reduction". IJHPCA. doi: 10.1177/10943420251316253
 
 ## Releases
 See doi 10.9999/not-a-citation.
@@ -287,8 +287,8 @@ See doi 10.9999/not-a-citation.
 
 
 class TestDoiDiscovery:
-    """DOIs a project declares anywhere it may (audit: CodeScribe's
-    lower-case citation.cff, GenAI4UQ's and Chimbuko's README DOIs, and the
+    """DOIs a project declares anywhere it may (a lower-case citation.cff,
+    a README line naming the package, a README citation section, and the
     catalog's list were all missed)."""
 
     def test_citation_cff_in_any_casing(self, collector):
@@ -298,10 +298,10 @@ class TestDoiDiscovery:
         assert out["sources"]["10.1145/3732775.3733572"] == "citation.cff"
 
     def test_readme_line_naming_the_package(self, collector):
-        assert collector._dois_from_readme(GENAI4UQ_README, "GenAI4UQ") == ["10.1016/j.softx.2025.102232"]
+        assert collector._dois_from_readme(MYTOOL_README, "MyTool") == ["10.1016/j.softx.2025.102232"]
 
     def test_readme_citation_section_and_zenodo_badge(self, collector):
-        assert collector._dois_from_readme(CHIMBUKO_README, "Chimbuko") == [
+        assert collector._dois_from_readme(PROFILER_README, "Profiler") == [
             "10.5281/zenodo.4466219", "10.1177/10943420251316253"]
 
     def test_rst_citation_heading(self, collector):
@@ -309,8 +309,8 @@ class TestDoiDiscovery:
         assert collector._dois_from_readme(readme, "pkg") == ["10.1234/x"]
 
     def test_readme_is_read_and_zenodo_doi_is_the_software_doi(self, collector):
-        collector.forge.files = {"README.md": CHIMBUKO_README}
-        out = asyncio.run(collector._declared_dois({"name": "Chimbuko", "repo_url": "https://github.com/o/r"}))
+        collector.forge.files = {"README.md": PROFILER_README}
+        out = asyncio.run(collector._declared_dois({"name": "Profiler", "repo_url": "https://github.com/o/r"}))
         assert out["software"] == "10.5281/zenodo.4466219"
         assert out["sources"]["10.1177/10943420251316253"] == "README.md"
 
@@ -319,8 +319,8 @@ class TestDoiDiscovery:
         collector.forge.files = {"CITATION.cff": yaml.safe_dump(AMREX_CFF)}
         out = asyncio.run(collector._declared_dois({
             "repo_url": "https://github.com/o/r", "doi": "10.9999/sw",
-            "dois": ["https://doi.org/10.1109/CGO.2004.1281665", "junk"]}))
-        assert out["all"][:2] == ["10.9999/sw", "10.1109/cgo.2004.1281665"]
+            "dois": ["https://doi.org/10.1109/CONF.2004.1234567", "junk"]}))
+        assert out["all"][:2] == ["10.9999/sw", "10.1109/conf.2004.1234567"]
         assert out["software"] == "10.9999/sw"
         assert "10.21105/joss.01370" in out["all"]
 
@@ -333,44 +333,44 @@ class TestTitleMatchedPapers:
         collector.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": 0,
                                                                            "status": "failed"})
 
-    LLVM = {"openalex_id": "https://openalex.org/W1", "doi": "https://doi.org/10.1109/cgo.2004.1281665",
-            "title": "LLVM: a compilation framework", "publication_year": 2004}
+    TOOL = {"openalex_id": "https://openalex.org/W1", "doi": "https://doi.org/10.1109/conf.2004.1234567",
+            "title": "Tool: a compilation framework", "publication_year": 2004}
 
     def test_paper_titled_after_the_package_is_counted_without_a_doi(self, collector):
-        self._stub(collector, [self.LLVM])
+        self._stub(collector, [self.TOOL])
         trace = {}
-        assert asyncio.run(collector._get_formal_citations({"name": "LLVM", "dois": []}, trace)) == 6155
+        assert asyncio.run(collector._get_formal_citations({"name": "Tool", "dois": []}, trace)) == 6155
         collector.openalex.citing_works.assert_awaited_once_with([], ["W1"])
-        ev = _citation_evidence_for(trace, "LLVM")
+        ev = _citation_evidence_for(trace, "Tool")
         assert ev["found"][0]["text"] == "6,155 distinct works citing 1 paper found by title"
         assert any("rests partly or wholly on a title match" in n["text"] for n in ev["notes"])
 
     def test_title_match_is_added_to_declared_dois(self, collector):
-        self._stub(collector, [self.LLVM], count=190)
+        self._stub(collector, [self.TOOL], count=190)
         trace = {}
-        asyncio.run(collector._get_formal_citations({"name": "LLVM", "dois": ["10.1/joss"]}, trace))
+        asyncio.run(collector._get_formal_citations({"name": "Tool", "dois": ["10.1/joss"]}, trace))
         collector.openalex.citing_works.assert_awaited_once_with(["10.1/joss"], ["W1"])
-        assert _citation_evidence_for(trace, "LLVM")["found"][0]["text"] == (
+        assert _citation_evidence_for(trace, "Tool")["found"][0]["text"] == (
             "190 distinct works citing 1 declared DOI and 1 paper found by title")
 
     def test_declared_paper_is_not_counted_twice(self, collector):
-        self._stub(collector, [self.LLVM])
+        self._stub(collector, [self.TOOL])
         trace = {}
         asyncio.run(collector._get_formal_citations(
-            {"name": "LLVM", "dois": ["10.1109/cgo.2004.1281665"]}, trace))
-        collector.openalex.citing_works.assert_awaited_once_with(["10.1109/cgo.2004.1281665"], [])
+            {"name": "Tool", "dois": ["10.1109/conf.2004.1234567"]}, trace))
+        collector.openalex.citing_works.assert_awaited_once_with(["10.1109/conf.2004.1234567"], [])
         assert trace["title_matches"] == []
 
     def test_openalex_title_matches_filter_on_name_colon(self):
         from integrations.openalex import OpenAlexClient
         client = OpenAlexClient({})
         client.search_works = AsyncMock(return_value=[
-            {"title": "CAESAR models for developmental toxicity", "openalex_id": "W1"},
-            {"title": "Caesar : the life of a colossus", "openalex_id": "W2"},
-            {"title": "CAESAR: A Unified Framework", "openalex_id": "W3"}])
-        assert [w["openalex_id"] for w in asyncio.run(client.title_matches("CAESAR"))] == ["W3"]
+            {"title": "ACRONYM models for developmental toxicity", "openalex_id": "W1"},
+            {"title": "Acronym : the life of a colossus", "openalex_id": "W2"},
+            {"title": "ACRONYM: A Unified Framework", "openalex_id": "W3"}])
+        assert [w["openalex_id"] for w in asyncio.run(client.title_matches("ACRONYM"))] == ["W3"]
         client.search_works = AsyncMock(return_value=None)
-        assert asyncio.run(client.title_matches("CAESAR")) is None
+        assert asyncio.run(client.title_matches("ACRONYM")) is None
 
 
 def _citation_evidence_for(trace, name):
@@ -479,10 +479,10 @@ class TestImpactRows:
 
     def test_zero_dependent_repositories_is_not_shown(self):
         data = self._data({"formal_citations": {"raw_value": 1}}, {"registries": [
-            {"ecosystem": "spack", "name": "llvm", "dependent_packages": 52, "dependent_repos": 0}]})
+            {"ecosystem": "spack", "name": "tool", "dependent_packages": 52, "dependent_repos": 0}]})
         assert "Reverse-Dependency Analysis:</strong> 52 dependent packages</p>" in data
 
-    def test_dependent_repositories_from_the_audit_are_shown(self):
+    def test_source_dependents_are_shown(self):
         data = self._data({"formal_citations": {"raw_value": 1}}, {
             "registries": [{"ecosystem": "spack", "name": "x", "dependent_packages": 2, "dependent_repos": 0}],
             "source_dependents": {"count": 14}})

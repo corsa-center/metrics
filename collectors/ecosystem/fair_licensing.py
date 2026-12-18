@@ -70,14 +70,14 @@ _LICENSE_CLAUSE_FINGERPRINTS = [
         r"permission to use, copy, modify, and(?:/or)? distribute this software for any purpose "
         r"with or without fee is hereby granted",
     ]),
-    # Historical Permission Notice and Disclaimer (TAU's licence).
+    # Historical Permission Notice and Disclaimer.
     ("HPND", [
         r"permission to use, copy, modify,? and(?:/or)? distribute this software and its "
         r"documentation for any purpose",
         r"(?:this|the) permission notice appears? in supporting documentation",
     ]),
     # The Apache 2.0 body under a header that doesn't name it the usual way
-    # (CodeScribe's "Apache Open-Source License / Version 2.0, January 2004").
+    # ("Apache Open-Source License / Version 2.0, January 2004").
     ("Apache-2.0", [
         r"terms and conditions for use, reproduction,? and distribution",
         r"grant of patent licen[sc]e",
@@ -159,7 +159,7 @@ def _outside_standard_body(text: str) -> str:
 
 def _flatten(text: str) -> str:
     """Licence text as one line: comment-box prefixes ("**", "#", "//")
-    dropped from each line, since TAU's notice sits in a C comment box, and
+    dropped from each line, since a notice can sit in a C comment box, and
     whitespace collapsed, since licences wrap mid-clause."""
     return re.sub(r"\s+", " ", re.sub(r"(?m)^[ \t]*(?:[*#;]+|//+)", "", text))
 
@@ -349,7 +349,7 @@ class FairLicensingCollector:
         if not classified:
             # GitLab names the licence by key ("bsd-3-clause") and gives no
             # SPDX id; the license row already shows that name, so this row
-            # must not then call the licence unidentified (VTK).
+            # must not then call the licence unidentified.
             resolved = self._license_from_declaration(license_data.get("key"))
             resolved_via = "forge" if resolved else None
             if not resolved and text:
@@ -390,7 +390,7 @@ class FairLicensingCollector:
         hit = cls._license_name_match(text)
         if not hit:
             return None
-        # "BSD License" says only the family; the clauses say which (papi's
+        # "BSD License" says only the family; the clauses say which (a
         # BSD-3-Clause text was shown as "BSD").
         if hit[0] == "BSD":
             return cls._license_from_clauses(text) or "BSD"

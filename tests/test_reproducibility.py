@@ -221,7 +221,7 @@ class TestComputeOverall:
         assert (result["rows_passing"], result["rows_measured"]) == (2, 5)
 
     def test_one_alternative_meets_a_category(self, collector):
-        # Trilinos: CITATION.cff, a Dockerfile, Dependabot and an install
+        # CITATION.cff, a Dockerfile, Dependabot and an install
         # guide pass every row; they used to score 33.3 because each
         # category counted the share of every alternative found.
         categories = collector._scan_files(_tree("CITATION.cff", "Dockerfile", "INSTALL.md"))
@@ -676,13 +676,13 @@ class TestScoreMatchesRows:
     """The section's "Score: x/5" and the collector's percentage come from
     the same pass/fail per row."""
 
-    def test_trilinos_five_of_five_scores_100(self):
+    def test_five_of_five_scores_100(self):
         # CITATION.cff, a Dockerfile, Dependabot for its own packages, an
         # INSTALL guide and versioned releases: 5/5 on the page, 33.3 before.
         forge = FakeForge(
             files={"CITATION.cff": "x", "Dockerfile": "x", "INSTALL.md": "x",
                    ".github/dependabot.yml": "updates:\n  - package-ecosystem: pip\n"},
-            release_list=[{"tag_name": "trilinos-release-17-3-0", "published_at": "2026-11-01"}])
+            release_list=[{"tag_name": "tool-release-17-3-0", "published_at": "2026-11-01"}])
         r = _collect_fake(forge)
         assert "Score:</strong> 5/5" in _section(r)
         assert r["overall_score"]["percentage"] == 100.0
@@ -740,19 +740,19 @@ class TestSharedLockfiles:
 class TestPublishedContainerImage:
     def test_e4s_image_counts_as_in_four_three_five(self, monkeypatch):
         from collectors.quality import accessibility
-        monkeypatch.setattr(accessibility, "_e4s_specs", {"ginkgo"})
+        monkeypatch.setattr(accessibility, "_e4s_specs", {"tool"})
         r = _collect_fake(FakeForge(files={"README.md": "x"}),
-                          {"name": "ginkgo", "repo_url": "https://github.com/o/r",
-                           "spack_match": {"name": "ginkgo"}})
+                          {"name": "tool", "repo_url": "https://github.com/o/r",
+                           "spack_match": {"name": "tool"}})
         assert r["has_container"]
-        assert r["categories"]["containers"]["found"] == ["E4S container image (Spack package ginkgo)"]
+        assert r["categories"]["containers"]["found"] == ["E4S container image (Spack package tool)"]
         assert "Containerization Excellence:</strong> ✓" in _section(r)
 
     def test_image_documented_in_readme(self):
-        readme = "## Containers\n```\n$ docker pull ghcr.io/scorec/pcms:develop\n```\n"
+        readme = "## Containers\n```\n$ docker pull ghcr.io/org/tool:develop\n```\n"
         r = _collect_fake(FakeForge(files={"README.md": readme}, readme_text=readme))
         assert r["categories"]["containers"]["found"] == [
-            "Published container image (ghcr.io/scorec/pcms:develop)"]
+            "Published container image (ghcr.io/org/tool:develop)"]
 
     @pytest.mark.parametrize("readme, image", [
         ("docker run --rm -it myorg/tool:1.2 bash", "myorg/tool:1.2"),
@@ -772,17 +772,17 @@ class TestPublishedContainerImage:
 
 class TestLatestVersionsShown:
     def test_dated_version_tags_newest_first(self):
-        # omega_h: no release objects; the tags API lists v9.17.x (2018)
-        # ahead of scorec-v11.2.0 (2026) because it sorts by name.
+        # No release objects; the tags API lists v9.17.x (2018)
+        # ahead of fork-v11.2.0 (2026) because it sorts by name.
         forge = FakeForge(
-            tag_list=[{"name": "v9.17.2"}, {"name": "v9.17.1"}, {"name": "scorec-v11.2.0"}],
+            tag_list=[{"name": "v9.17.2"}, {"name": "v9.17.1"}, {"name": "fork-v11.2.0"}],
             version_tag_list=[
                 {"tag_name": "v9.17.2", "published_at": "2018-05-01T00:00:00Z", "from_tag": True},
-                {"tag_name": "scorec-v11.2.0", "published_at": "2026-07-26T00:00:00Z", "from_tag": True},
-                {"tag_name": "scorec-v11.1.0", "published_at": "2026-03-01T00:00:00Z", "from_tag": True},
+                {"tag_name": "fork-v11.2.0", "published_at": "2026-07-26T00:00:00Z", "from_tag": True},
+                {"tag_name": "fork-v11.1.0", "published_at": "2026-03-01T00:00:00Z", "from_tag": True},
             ])
         semver = _collect_fake(forge)["categories"]["semantic_versioning"]
-        assert semver["example_tags"][:2] == ["scorec-v11.2.0", "scorec-v11.1.0"]
+        assert semver["example_tags"][:2] == ["fork-v11.2.0", "fork-v11.1.0"]
         assert semver["source"] == "tags"
 
     def test_newer_tag_without_a_release_object_is_shown(self):
@@ -794,13 +794,13 @@ class TestLatestVersionsShown:
             "2.1.2", "v0.31"]
 
     def test_back_filled_releases_are_dated_by_their_commits(self):
-        # upcxx published its whole release history as Release objects in
+        # A project published its whole release history as Release objects in
         # 2026; created_at is each tagged commit's date.
         forge = FakeForge(release_list=[
-            {"tag_name": "upcxx-2023.3.0", "published_at": "2026-04-06T00:00:00Z",
+            {"tag_name": "tool-2023.3.0", "published_at": "2026-04-06T00:00:00Z",
              "created_at": "2023-03-31T00:00:00Z"},
-            {"tag_name": "upcxx-2025.10.1", "published_at": "2025-11-02T00:00:00Z",
+            {"tag_name": "tool-2025.10.1", "published_at": "2025-11-02T00:00:00Z",
              "created_at": "2025-11-01T00:00:00Z"},
         ])
         semver = _collect_fake(forge)["categories"]["semantic_versioning"]
-        assert semver["example_tags"][0] == "upcxx-2025.10.1"
+        assert semver["example_tags"][0] == "tool-2025.10.1"

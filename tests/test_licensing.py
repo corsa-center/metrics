@@ -344,7 +344,7 @@ class TestReportEvidence:
 
 class TestForgeKeyAndHpnd:
     def test_gitlab_key_without_spdx_is_identified(self, collector):
-        # GitLab gives "bsd-3-clause" and no SPDX id (VTK, petsc).
+        # GitLab gives "bsd-3-clause" and no SPDX id.
         info = {"found": True, "spdx_id": None, "license_key": "bsd-3-clause",
                 "license_name": 'BSD 3-Clause "New" or "Revised" License'}
         result = collector._analyze_license(info)

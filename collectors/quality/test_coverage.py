@@ -38,7 +38,7 @@ _COVERAGE_IN_CI = re.compile(
     # A coverage build type or a build/job name that pairs "coverage" with a
     # build word: CMAKE_BUILD_TYPE=Coverage, "debug-coverage",
     # "coverage_test_linux". "coverage" beside any other word is not enough:
-    # ompi's CodeQL workflow has a job "check-scheduled-coverage".
+    # a CodeQL workflow can have a job "check-scheduled-coverage".
     r"|CMAKE_BUILD_TYPE\W{0,3}Coverage\b"
     r"|\b(?:debug|release|gcc|clang|gnu|intel|build|ci|nightly)[-_]coverage\b"
     r"|\bcoverage[-_](?:test|tests|build|report|linux|macos|windows|gcc|clang|gnu|debug|shared|static)"

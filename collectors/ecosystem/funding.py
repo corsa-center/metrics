@@ -108,7 +108,7 @@ _ACKNOWLEDGMENT_FILE = (r"^(?:notice|acknowledge?ments?|funding|copyright|licen[
 # landing page and any acknowledgments page, in the project's own top-level
 # doc tree. Built output (_build/, _sources/) is skipped. Funding and
 # acknowledgments pages are read first, then the shallowest index pages: a
-# deep doc/miscellaneous/funding.md (PETSc's) must not lose its place to
+# deep doc/miscellaneous/funding.md must not lose its place to
 # every section's index.md.
 _DOC_FUNDING_FILE = (r"^(?:src/)?(?:docs?|documentation|sphinx)/(?:[^/]+/)*"
                      r"(?:index|acknowledge?ments?|funding)\.(?:md|rst|txt)$")
@@ -146,7 +146,7 @@ _AGENCIES = [
 _FUNDING_VERB = r"\b(?:fund(?:ed|ing)?|support(?:ed)?|sponsor(?:ed|ship)?|grants?|awards?|financed)\b"
 _SENTENCE_WINDOW = 160
 # Funding programs whose name alone says who pays: "developed within two DOE
-# SciDAC programs" (Xolotl's README) has no funding verb but is DOE funding.
+# SciDAC programs" (in a README) has no funding verb but is DOE funding.
 # The sentence naming one is read as a funding sentence.
 _FUNDING_PROGRAM = re.compile(r"\bSciDAC\b", re.IGNORECASE)
 _FUNDING_TOPIC = r"(?:acknowledge?ments?|funding|financial support|sponsors?)\b"

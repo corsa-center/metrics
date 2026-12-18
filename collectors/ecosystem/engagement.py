@@ -243,8 +243,8 @@ class EngagementCollector:
         """Hours from issue creation to the first comment by someone other
         than a bot or the issue's own author, None if there is none, or
         COLLECTION_GAP if the comments couldn't be read. A reporter adding
-        detail to their own issue isn't a response (nova-galaxy read as
-        answered in 0 hours)."""
+        detail to their own issue isn't a response (it read as answered in
+        0 hours)."""
         if issue.get("comments", 0) == 0:
             return None
         number = issue["number"]

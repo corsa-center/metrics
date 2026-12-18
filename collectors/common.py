@@ -115,7 +115,7 @@ def requirements_pins(text: str) -> tuple:
 
 
 # A container image the README tells users to pull or run, or names on a
-# public registry (SCOREC/pcms: `docker pull ghcr.io/scorec/pcms:develop`).
+# public registry (`docker pull ghcr.io/org/tool:develop`).
 _REGISTRY_IMAGE = (r"(?:ghcr\.io|quay\.io|docker\.io|registry\.gitlab\.com|"
                    r"hub\.docker\.com/r)/[\w.-]+/[\w./-]*[\w-](?::[\w.-]+)?")
 _README_IMAGE_RE = re.compile(
@@ -157,9 +157,9 @@ PUBLIC_CHANNEL_PATTERNS = {
 }
 
 # A README link to a channel counts only when the channel is the project's
-# own: caffeine's README links www.mpi-forum.org (the MPI standard body),
-# StFT's cites a paper at openreview.net/forum, chipStar's points at a thread
-# on LLVM's Discourse. Chat invites are kept as they are -- their URLs are
+# own: READMEs link a standard body's site (www.mpi-forum.org), cite a paper
+# at openreview.net/forum, or point at a thread on another project's
+# Discourse. Chat invites are kept as they are -- their URLs are
 # opaque codes, and a README links one to invite its readers.
 _URL_AT = re.compile(r"(?:https?://|www\.)[^\s<>()\[\]\"'`]+", re.I)
 _CHAT_INVITE = re.compile(r"slack\.com|discord\.(?:gg|com)|matrix\.to|gitter\.im|zulipchat", re.I)

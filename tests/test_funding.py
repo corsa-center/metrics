@@ -567,7 +567,7 @@ class TestFundingSentenceStaysInItsParagraph:
 
 
 class TestCompanyStrings:
-    """Free-text `company` values seen on the top contributors of the audited
+    """Free-text `company` values seen on the top contributors of catalog
     packages, and the organizations each should yield."""
 
     @pytest.mark.parametrize("raw,expected", [
@@ -668,7 +668,7 @@ class TestMoreFundingSources:
         return grants, [r["path"] for r in read]
 
     def test_license_file_funding_notice_is_read(self):
-        # gasnet's license.txt; julienne's LICENSE.txt says the same.
+        # A funding notice in license.txt, as some lab projects ship.
         grants, read = self._found({
             "license.txt": "NOTICE.  This Software was developed under funding from the U.S. "
                            "Department of\nEnergy and the U.S. Government consequently retains "
@@ -684,25 +684,24 @@ class TestMoreFundingSources:
         assert grants == []
 
     def test_deep_funding_page_is_read_before_index_pages(self):
-        # PETSc: doc/miscellaneous/funding.md under a doc tree full of index.md.
+        # doc/miscellaneous/funding.md under a doc tree full of index.md.
         files = {f"doc/{d}/index.md": "x" for d in ("changes", "community", "faq", "install")}
         files["doc/index.md"] = "x"
         files["doc/miscellaneous/funding.md"] = (
             "# Funding\n\nWe thank the United States Department of Energy for providing much "
-            "of the funding of PETSc.\n\n- NSF `Multi-Model Methods`, 1996-1998\n")
+            "of the funding of the library.\n\n- NSF `Multi-Model Methods`, 1996-1998\n")
         grants, read = self._found(files)
         assert "doc/miscellaneous/funding.md" in read
         assert {g["value"] for g in grants} == {"DOE", "NSF"}
 
     def test_funding_program_named_without_a_funding_verb(self):
-        # Xolotl's README.
         grants, _ = self._found({}, readme=(
-            "# Xolotl\nXolotl is a continuum simulator under development within two DOE SciDAC\n"
+            "# Tool\nTool is a continuum simulator under development within two DOE SciDAC\n"
             "programs. It is a high-performance computing code."))
         assert [g["value"] for g in grants] == ["DOE"]
 
     def test_hyphenated_lab_contract_is_read_whole(self):
-        # neuromancer's README writes PNNL's contract DE-AC05-76RL01830 this way.
+        # A README can write a lab's contract DE-AC05-76RL01830 this way.
         grants, _ = self._found({}, readme=(
             "operated for the U.S. Department of Energy (DOE) by Battelle Memorial Institute "
             "under Contract No. DE-AC05-76RL0-1830. Also DE-AC05-76RL01830."))

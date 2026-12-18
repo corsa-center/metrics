@@ -239,8 +239,8 @@ class CitationMetricCollector:
         self.logger.info(f"Collecting citation metrics for {package.get('name')}")
 
         # The catalog rarely carries a DOI, so without this every lookup fell
-        # back to a title search on the bare package name -- AMReX scored 0
-        # formal citations while its JOSS paper has 500+ in OpenAlex.
+        # back to a title search on the bare package name -- a package could
+        # score 0 formal citations while its JOSS paper has 500+ in OpenAlex.
         declared = await self._declared_dois(package)
         package = {**package, "dois": declared["all"], "doi": declared["software"]}
         # What the lookups found, for the report's evidence.
@@ -354,7 +354,7 @@ class CitationMetricCollector:
         if ref:
             # Raw reads, not the REST API: no rate-limit quota spent on files
             # most repositories don't have. The tree (shared with the other
-            # collectors) finds them in any casing: CodeScribe ships
+            # collectors) finds them in any casing, such as a lower-case
             # citation.cff.
             async with httpx.AsyncClient(timeout=30.0, follow_redirects=True,
                                          transport=RetryingTransport()) as client:
@@ -472,7 +472,7 @@ class CitationMetricCollector:
         "<name>: ..." (see semantic_scholar.titled); Semantic Scholar is
         asked about the first DOI -- the form most
         software papers take, and how the papers a project never declared
-        are found (LLVM's CGO 2004 paper, ParaView's 2005 chapter)."""
+        are found (a conference paper or book chapter about the tool)."""
         trace = {} if trace is None else trace
         doi = package.get("doi")
         dois = package.get("dois") or ([doi] if doi else [])
@@ -520,7 +520,7 @@ class CitationMetricCollector:
                 self.logger.warning(f"OpenAlex lookup failed: {e}")
 
         # Semantic Scholar by DOI only. Its title search, a second title
-        # source, credited CAESAR with an unrelated "CAESAR: ..." FPGA paper
+        # source, credited a package with an unrelated "<name>: ..." paper
         # that OpenAlex's search didn't rank; one title source is easier to
         # check and costs a throttled request less per package.
         if dois:
@@ -583,7 +583,7 @@ class CitationMetricCollector:
         cost them 10% of the Citation Score for a channel they don't use."""
         trace = {} if trace is None else trace
         # The software DOI, then any Zenodo DOI the project declares: a
-        # CITATION.cff's own DOI is often its paper's (CodeScribe), with the
+        # CITATION.cff's own DOI is often its paper's, with the
         # Zenodo record only in a README badge.
         candidates = list(dict.fromkeys(
             [package.get("doi")] + [d for d in package.get("dois") or [] if _ZENODO_DOI.fullmatch(d)]))

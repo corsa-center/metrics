@@ -64,8 +64,8 @@ _MAX_TREE_PAGES = 300
 # issues_closed_between): 2,000 issues per query.
 _MAX_ISSUE_COUNT_PAGES = 20
 # Commit history behind commit_participation/contributor_weekly_stats: the
-# last 104 weeks, paged until the window is covered. VTK, the busiest GitLab
-# project in the portfolio, has ~14,000 commits in two years (140 pages); the
+# last 104 weeks, paged until the window is covered. The busiest GitLab
+# project in the portfolio has ~14,000 commits in two years (140 pages); the
 # cap only guards against runaway paging, and hitting it is reported.
 _HISTORY_WEEKS = 104
 _MAX_HISTORY_PAGES = 400

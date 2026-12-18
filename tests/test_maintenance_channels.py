@@ -237,14 +237,14 @@ class TestReleases:
         return c._analyze_releases(asyncio.run(c._get_releases(None, "o/r")))
 
     def test_back_filled_history_is_dated_by_its_commits(self):
-        # upcxx published its whole release history as Release objects in
+        # A project published its whole release history as Release objects in
         # one afternoon; created_at is each tagged commit's date.
         out = self._releases([
-            {"tag_name": "upcxx-2025.10.0", "published_at": _ago(250), "created_at": _ago(410)},
-            {"tag_name": "upcxx-2023.3.0", "published_at": _ago(249), "created_at": _ago(1360)},
-            {"tag_name": "upcxx-2022.9.0", "published_at": _ago(249), "created_at": _ago(1540)},
+            {"tag_name": "tool-2025.10.0", "published_at": _ago(250), "created_at": _ago(410)},
+            {"tag_name": "tool-2023.3.0", "published_at": _ago(249), "created_at": _ago(1360)},
+            {"tag_name": "tool-2022.9.0", "published_at": _ago(249), "created_at": _ago(1540)},
         ])
-        assert out["latest_release"] == "upcxx-2025.10.0"
+        assert out["latest_release"] == "tool-2025.10.0"
         assert out["releases_last_year"] == 0
         assert out["days_since_latest_release"] == 410
 
@@ -318,7 +318,7 @@ class TestMostActiveBranch:
         assert out["recent_trend"] != "inactive"
 
     def test_inactive_default_branch_with_an_active_feature_branch(self):
-        # torchbraid: nothing on master for a year, 11 commits on cmake-version.
+        # Nothing on master for a year, 11 commits on a feature branch.
         out = self._measure([{"name": "cmake-version", "commits_since": 11}],
                             [_ago(d) for d in (48, 60, 70, 90, 100, 120, 130, 150, 160, 170, 180)],
                             default_total=0)
@@ -338,17 +338,17 @@ class TestMostActiveBranch:
 
 class TestProjectOwnedChannels:
     @pytest.mark.parametrize("ref,readme", [
-        ("BerkeleyLab/caffeine", "[MPI]: https://www.mpi-forum.org"),
-        ("BerkeleyLab/StFT", "Paper: https://openreview.net/forum?id=abc123"),
-        ("CHIP-SPV/chipStar", "discussed [here](https://discourse.llvm.org/t/add-gcc-install-dir/65091/14)."),
+        ("acme/solver", "[MPI]: https://www.mpi-forum.org"),
+        ("acme/model", "Paper: https://openreview.net/forum?id=abc123"),
+        ("acme/gpuport", "discussed [here](https://discourse.compiler.org/t/add-gcc-install-dir/65091/14)."),
     ])
     def test_someone_elses_forum_is_not_the_projects(self, ref, readme):
         out = ActiveMaintenanceCollector(FakeForge())._analyze_channels({}, readme, ref=ref)
         assert "Forum" not in out["found"]
 
     @pytest.mark.parametrize("ref,readme", [
-        ("HDFGroup/hdf5", "Ask on https://forum.hdfgroup.org/c/hdf5"),
-        ("llvm/llvm-project", "Discuss at https://discourse.llvm.org/"),
+        ("acmegroup/acmelib", "Ask on https://forum.acmegroup.org/c/acmelib"),
+        ("acme/acme-project", "Discuss at https://discourse.acme.org/"),
         ("o/r", "Questions? Post on our user forum."),
     ])
     def test_the_projects_own_forum_counts(self, ref, readme):
@@ -369,7 +369,7 @@ class TestCommunityTrackerUse:
             None, "o/r", maintainers or set()))
 
     def test_outside_pull_requests_count_too(self):
-        # superlu: 4 outside issues and 19 outside pull requests in a year.
+        # 4 outside issues and 19 outside pull requests in a year.
         issues = [{"is_outsider": True, "user": {"login": f"u{n}"}} for n in range(4)]
         prs = [{"is_outsider": True, "user": {"login": f"p{n}"}, "created_at": _ago(n + 1)} for n in range(19)]
         assert self._count(issues, prs) >= 5

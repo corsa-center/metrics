@@ -61,8 +61,8 @@ documentation: "https://support.hdfgroup.org/documentation/"
   counts the distinct works citing any of them, together with the DOIs the
   repository declares (CITATION.cff, a citation file, a README "Citing"
   section). Set it when the paper the community cites isn't declared in the
-  repository -- LLVM's CGO 2004 paper, Trilinos's "An overview of the Trilinos
-  project" -- and Formal Citations comes back far lower than the software's
+  repository -- a conference paper or a project overview published under
+  another title -- and Formal Citations comes back far lower than the software's
   citations. A paper titled "*name*: …" is found without it, but only when the
   catalog `name` matches its title. Values may be bare DOIs or `https://doi.org/`
   URLs; at most 10 DOIs are used in all.

@@ -80,8 +80,8 @@ class CICDMetricsCollector:
         async with httpx.AsyncClient(transport=RetryingTransport()) as client:
             branch = package.get("repo_branch") or await self._get_default_branch(client, ref)
             ci_files = await self.forge.ci_config_files(client, ref)
-            # A project whose CI runs only on another branch (torchbraid's
-            # test.yml runs on cmake-version, none on master) had its run
+            # A project whose CI runs only on another branch (test.yml runs
+            # on a feature branch, none on master) had its run
             # time and time to failure measured over zero runs and failed
             # both. The default branch is preferred; failing that, every branch.
             if not package.get("repo_branch"):
@@ -216,7 +216,7 @@ class CICDMetricsCollector:
                        else "no merged pull requests measured", f"under {max_cycle_hours:g} h", cycle_ok))
 
         # Release frequency and PR cycle time need no CI, and alone gave a
-        # pass to projects with none at all (ChatVis, tagtorch, dakota).
+        # pass to projects with none at all.
         no_ci = results.get("has_ci") is False
         if no_ci:
             score = 0

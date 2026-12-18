@@ -267,9 +267,9 @@ class RetryingTransport(httpx.AsyncBaseTransport):
 # pre-release suffixes that shouldn't count as a release on their own.
 _VERSION_TAG = re.compile(r"\d+[._-]\d+")
 # "<consumer>-YYYY-MM-DD" marks a snapshot known to work with another project
-# (e.g. "downstream-2026-03-21", dakota's daily "vstable_2026_12_09"), not a
-# release; so does a build-date stamp on a version (mpich's
-# "aurora-5.0.2.20261205") and a nightly/snapshot name.
+# (e.g. "downstream-2026-03-21", a daily "vstable_2026_12_09"), not a
+# release; so does a build-date stamp on a version
+# ("machine-5.0.2.20261205") and a nightly/snapshot name.
 _SNAPSHOT_TAG = re.compile(
     r"^(?!release)[a-z][\w.]*[-_]\d{4}([-_])\d{2}\1\d{2}$"
     r"|[._-](?:19|20)\d{6}$"

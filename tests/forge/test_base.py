@@ -304,9 +304,9 @@ class TestRetryingTransport:
 
 class TestReleaseNames:
     @pytest.mark.parametrize("name", [
-        "vstable_2026_12_09",        # dakota's daily snapshot
-        "aurora-5.0.2.20261205",     # mpich's build-stamped snapshot
-        "1.0.1.post0",               # zfp's post-release alias
+        "vstable_2026_12_09",        # a daily snapshot
+        "machine-5.0.2.20261205",    # a build-stamped snapshot
+        "1.0.1.post0",               # a post-release alias
         "v1.3-RC2", "v5.1.0b1", "nightly-2.1",
     ])
     def test_not_releases(self, name):
@@ -314,7 +314,7 @@ class TestReleaseNames:
         assert not is_release_tag(name)
 
     @pytest.mark.parametrize("name", [
-        "upcxx-2025.10.0", "gex-2025.8.0", "v6.24.0", "2.0.2", "release-2022.05.15",
+        "tool-2025.10.0", "gex-2025.8.0", "v6.24.0", "2.0.2", "release-2022.05.15",
     ])
     def test_releases(self, name):
         from forge.base import is_release_tag

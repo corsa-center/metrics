@@ -430,8 +430,8 @@ class TestDefectTrendSignificance:
 
 class TestDefectTrendCountsBothConventions:
     def test_larger_label_count_is_not_hidden_by_a_few_typed_issues(self):
-        # Trilinos: 2 vs 12 Bug-typed issues read as "improving", while 129
-        # vs 115 issues carry its "type: bug" label.
+        # 2 vs 12 Bug-typed issues read as "improving", while 129 vs 115
+        # issues carry the project's "type: bug" label.
         trend, _ = _trend_from_counts(typed=(2, 12), labelled=(129, 115), both=(1, 10),
                                       labels=["type: bug"])
         assert (trend["recent"], trend["previous"]) == (130, 117)
@@ -451,8 +451,8 @@ class TestDefectTrendCountsBothConventions:
 
     @pytest.mark.parametrize("label", ["type::bug", "kind::bug", "type: bug"])
     def test_scoped_bug_labels_are_in_the_default_list(self, label):
-        # HPCToolkit's GitLab labels can't be listed anonymously, so the
-        # defaults are what gets searched; it labels with "type::bug".
+        # GitLab labels can't be listed anonymously, so the defaults are
+        # what gets searched; scoped labels like "type::bug" must be among them.
         assert label in _DEFECT_LABELS
 
     @pytest.mark.parametrize("label", ["type::bug", "type: bug", "kind/bug"])
@@ -470,7 +470,7 @@ class TestCommentsAreNotSettings:
         return markers
 
     @pytest.mark.parametrize("text", [
-        '      #  opts+="-DENABLE_TSAN=OFF "\n',            # dyninst's consumers.yaml
+        '      #  opts+="-DENABLE_TSAN=OFF "\n',            # a CI matrix file
         "# set(CMAKE_C_FLAGS -fsanitize=address)\n",
         "dnl CFLAGS=-fsanitize=address\n",
         "cmake .. # later: -fsanitize=address\n",
@@ -528,7 +528,7 @@ class TestCertApplicability:
         assert "not_applicable" not in self._cert(collector, [], language)
 
     def test_cpp_code_outweighed_by_notebooks_is_still_applicable(self, collector):
-        # xolotl: GitHub's byte majority is 6.4 MB of notebooks over 2.9 MB of C++.
+        # GitHub's byte majority is 6.4 MB of notebooks over 2.9 MB of C++.
         languages = {"Jupyter Notebook": 6398756, "C++": 2882566, "Python": 141601,
                      "CMake": 60220, "C": 10291}
         row = collector._calculate_score([], [], {"measurable": False}, language="Jupyter Notebook",

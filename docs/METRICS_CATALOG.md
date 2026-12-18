@@ -103,7 +103,7 @@ shown only when it is above zero.
 | Rendered metric | Source | In the Citation Score? |
 |---|---|---|
 | Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count for the first DOI | Yes, 40% |
-| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched). Not collected when over 10,000 papers match the name: a name that common is an ordinary word (CAESAR, VisIt) | Yes, 20% |
+| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched). Not collected when over 10,000 papers match the name: a name that common is an ordinary word | Yes, 20% |
 | DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record; no row, and not scored, when it has none | Yes, 10% |
 | GitHub (or GitLab) Stars | Forge API | No, context only |
 | GitHub (or GitLab) Forks | Forge API | No, context only |
@@ -120,12 +120,12 @@ file at the root; and the README -- DOIs in a section headed "Citation",
 a Zenodo DOI badge. Other README DOIs (background reading, applications) are
 not counted. Up to 10 DOIs are used.
 
-To these OpenAlex adds up to 5 papers titled "*name*: …" (LLVM's "LLVM: A
-Compilation Framework…", ParaView's "ParaView: An End-User Tool…") from a
+To these OpenAlex adds up to 5 papers titled "*name*: …" ("Tool: A
+Compilation Framework…") from a
 search on the package name -- the form most software papers take, and the
 only way to find a paper the project doesn't declare. A title that merely
-contains the name doesn't count ("CAESAR models for developmental toxicity"
-isn't CAESAR), and case must match unless the catalog name is all lower case.
+contains the name doesn't count ("ACRONYM models for developmental toxicity"
+isn't about a package named ACRONYM), and case must match unless the catalog name is all lower case.
 The evidence says when the count rests on a title match; declaring the papers
 makes it exact.
 
@@ -400,7 +400,7 @@ already fetched for 4.2.3. Costs **zero additional API calls**.
 | Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Dormant (under 5 yrs, no release in the year and no commit in 6 months), Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
 
 On GitLab the weekly commit counts are built by paging the last two years of
-commits (VTK: about 140 requests); if paging stops short of the year the
+commits (about 140 requests on the busiest project); if paging stops short of the year the
 counts read "at least". GitLab's contributors endpoint tallies only the newest
 2,000 non-merge commits, so on a busy project the contributor count, bus
 factor and top-contributor share cover months, not the whole history; the
@@ -521,7 +521,7 @@ ecosyste.ms a second time for the same answer.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Portable Build System Detection | ✅ | any of CMake, Spack recipe, Conda recipe, Autoconf, Makefile found at the root, or a CMakeLists.txt / configure.ac one directory down, or a Spack recipe or environment anywhere; failing those, Meson, the Fortran Package Manager, a configure script, a root install script, or a pip-installable Python package (`setup.py`, or `pyproject.toml` with `[project]`/`[build-system]`) | docs, test, example and template directories are ignored; one directory down, the directory the repository is named for (`llvm/` in llvm-project) or `src/` is named first |
+| Portable Build System Detection | ✅ | any of CMake, Spack recipe, Conda recipe, Autoconf, Makefile found at the root, or a CMakeLists.txt / configure.ac one directory down, or a Spack recipe or environment anywhere; failing those, Meson, the Fortran Package Manager, a configure script, a root install script, or a pip-installable Python package (`setup.py`, or `pyproject.toml` with `[project]`/`[build-system]`) | docs, test, example and template directories are ignored; one directory down, the directory the repository is named for (`tool/` in tool-project) or `src/` is named first |
 | Container Availability Assessment | ✅ | any of Dockerfile, Singularity/Apptainer definition found, **or** the project's Spack recipe is in the E4S container image environment | E4S builds its Docker/Singularity images (ecpe4s/e4s-cpu) from `environments/x86_64/gnu/cpu/spack.yaml` in E4S-Project/e4s; the recipe is found as for Collaboration (repository name, or the recipe whose URLs are this repository). 4.3.3 Containerization credits the same image. |
 | Architecture Compatibility Analysis | ✅ | ≥1 non-x86 CPU architecture (ARM64, POWER, RISC-V, s390x) or GPU accelerator target (CUDA, ROCm/HIP, SYCL) in CI, in the root build configuration, or in recent release binaries — x86-64 alone doesn't count; not applicable (no mark) to a project with no compiled code (only Python, Julia, R or JavaScript sources), which no CPU architecture limits | GitHub workflows plus GitLab CI config kept in the repo (`.gitlab-ci.yml`, `.gitlab/`), comments stripped; Apple Silicon macOS runners (`macos-14`+, `macos-latest`) count as ARM64; GPU targets from build configuration only (Spack variants, CMake options, GPU arch targets, vendor images, `nvcc`/`hipcc`, GPU model names in runner labels, Kokkos architecture names), and from the root `CMakeLists.txt` / `configure.ac` (a CUDA, HIP/ROCm or SYCL `option()`, `enable_language`, `find_package` or `--with`/`--enable` flag); CPU architectures from the asset names of the 5 newest releases (`darwin24-arm64.dmg`) |
 | Platform Documentation Evaluation | ✅ | ≥2 platform families named in the README | also the two shallowest install guides and the two shallowest getting-started / platform-requirements pages; a mention in a fenced code block, or after a negation in its sentence ("not evaluated on Windows"), doesn't count |

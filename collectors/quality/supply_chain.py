@@ -545,7 +545,7 @@ class SupplyChainCollector:
     ) -> None:
         """Pass SBOM Detection / Build Provenance on a GitHub workflow that
         publishes them with the images it pushes (docker/build-push-action
-        with `sbom: true` / `provenance: true`, as ORNL/oscar does) or with
+        with `sbom: true` / `provenance: true`) or with
         GitHub's attest actions. Those land in the registry, not among the
         release assets."""
         paths = sorted(tree.find(_WORKFLOW_PATH))[:_MAX_WORKFLOWS]
@@ -615,7 +615,7 @@ class SupplyChainCollector:
         for asset in assets:
             lower = asset["name"].lower()
             # A Sigstore bundle published beside the file it attests, named
-            # after it (llvm-project: LLVM-23.1.8-Linux-X64.tar.xz.jsonl).
+            # after it (tool-23.1.8-Linux-X64.tar.xz.jsonl).
             companion = lower.endswith(".jsonl") and lower[:-len(".jsonl")] in names
             if companion or any(hint in lower for hint in _PROVENANCE_ASSET_HINTS):
                 return {

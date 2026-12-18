@@ -262,7 +262,7 @@ def _dt(value):
 class TestFirstCommitDate:
     def test_finds_the_oldest_not_the_newest(self, forge):
         # GitLab ignores sort=asc, so the old one-request version returned
-        # HEAD's date ("first commit 2026-12-16 (0.0 yrs)" on HPCToolkit).
+        # HEAD's date ("first commit 2026-12-16 (0.0 yrs)").
         dates = ["2009-12-22T10:00:00Z", "2010-03-01T00:00:00Z",
                  "2018-05-05T05:05:05Z", "2026-12-18T01:34:36Z"]
         client = _CommitServer(dates)
@@ -613,7 +613,7 @@ class TestCommitParticipation:
         assert "truncated" not in result
 
     def test_busy_year_is_counted_past_1000_commits(self, forge):
-        # VTK: the old 10-page cap covered ~6 weeks ("active in 6/52 weeks").
+        # The old 10-page cap covered ~6 weeks ("active in 6/52 weeks").
         client = _CommitServer(_weekly_dates(104, 40))
         result = asyncio.run(forge.commit_participation(client, "g/p"))
         assert sum(result["all"]) == 52 * 40

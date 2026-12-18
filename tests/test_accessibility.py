@@ -213,7 +213,7 @@ class TestOtherBuildPaths:
 
 class TestBuildSystemsBelowTheRoot:
     """The scored build-system category and the row read the same files
-    (llvm-project's row said "CMake (bolt/CMakeLists.txt) ✓" while the
+    (a monorepo's row said "CMake (addons/CMakeLists.txt) ✓" while the
     category found nothing)."""
 
     @pytest.mark.parametrize("paths,label,file", [
@@ -236,10 +236,10 @@ class TestBuildSystemsBelowTheRoot:
         assert collector._scan(_tree(paths), "r", "o/r")["has_portable_build_system"] is False
 
     def test_monorepo_prefers_the_directory_it_is_named_for(self, collector):
-        tree = RepoTree(FakeForge(), "llvm/llvm-project",
-                        ["bolt/CMakeLists.txt", "clang/CMakeLists.txt", "llvm/CMakeLists.txt"], False)
-        r = collector._scan(tree, "llvm-project", "llvm/llvm-project")
-        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "llvm/CMakeLists.txt"
+        tree = RepoTree(FakeForge(), "org/tool-project",
+                        ["addons/CMakeLists.txt", "core/CMakeLists.txt", "tool/CMakeLists.txt"], False)
+        r = collector._scan(tree, "tool-project", "org/tool-project")
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "tool/CMakeLists.txt"
 
     def test_src_is_preferred_over_a_sibling(self, collector):
         r = collector._scan(_tree(["app/CMakeLists.txt", "src/CMakeLists.txt"]), "r", "o/repo")
@@ -250,19 +250,19 @@ class TestBuildSystemsBelowTheRoot:
         assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "CMakeLists.txt"
 
     def test_truncated_tree_reads_the_main_directory(self):
-        # llvm-project's tree listing ends before llvm/.
-        forge = FakeForge(ref="llvm/llvm-project", files={"bolt/CMakeLists.txt": "", "llvm/CMakeLists.txt": "x"})
-        tree = RepoTree(forge, "llvm/llvm-project", ["bolt/CMakeLists.txt"], truncated=True)
+        # The tree listing ends before tool/.
+        forge = FakeForge(ref="org/tool-project", files={"addons/CMakeLists.txt": "", "tool/CMakeLists.txt": "x"})
+        tree = RepoTree(forge, "org/tool-project", ["addons/CMakeLists.txt"], truncated=True)
         c = AccessibilityCollector(forge)
         from unittest.mock import AsyncMock, patch
         with patch.object(RepoTree, "fetch", new=AsyncMock(return_value=tree)):
-            r = asyncio.run(c.collect({"name": "llvm-project", "repo_url": "https://github.com/llvm/llvm-project"}))
-        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "llvm/CMakeLists.txt"
+            r = asyncio.run(c.collect({"name": "tool-project", "repo_url": "https://github.com/org/tool-project"}))
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "tool/CMakeLists.txt"
 
     def test_dashboard_row_names_the_file(self):
-        result = _collect_on(FakeForge(files={"llvm/CMakeLists.txt": "", "bolt/CMakeLists.txt": ""}))
+        result = _collect_on(FakeForge(files={"tool/CMakeLists.txt": "", "addons/CMakeLists.txt": ""}))
         rows = _dashboard_435(result)
-        assert "CMake (bolt/CMakeLists.txt)" in rows  # o/r: no directory named for the repo
+        assert "CMake (addons/CMakeLists.txt)" in rows  # o/r: no directory named for the repo
 
 
 def _dashboard_435(accessibility, deployment_environments=None):
@@ -296,15 +296,15 @@ class TestScoreMatchesRows:
         assert result["overall_score"]["percentage"] == 100.0
 
     def test_readme_published_image_counts(self, monkeypatch):
-        # pcms has no recipe in the tree and isn't in E4S, but its README
-        # documents ghcr.io/scorec/pcms -- the image 4.3.3 also credits.
+        # No recipe in the tree and not in E4S, but the README documents
+        # ghcr.io/org/tool -- the image 4.3.3 also credits.
         from collectors.quality import accessibility
         monkeypatch.setattr(accessibility, "_e4s_specs", set())
         forge = FakeForge(files={"CMakeLists.txt": ""})
-        forge.readme_text = "Run it with `docker pull ghcr.io/scorec/pcms:latest`."
+        forge.readme_text = "Run it with `docker pull ghcr.io/org/tool:latest`."
         result = _collect_on(forge)
         assert result["has_container"] is True
-        assert "ghcr.io/scorec/pcms" in result["container_image"]
+        assert "ghcr.io/org/tool" in result["container_image"]
         assert result["overall_score"]["percentage"] == 100.0
         found = result["row_evidence"]["container"]["evidence"]["found"]
         assert any("README" in f["text"] for f in found)
@@ -327,7 +327,7 @@ class TestScoreMatchesRows:
     def test_score_agrees_with_the_rendered_rows(self, monkeypatch):
         from collectors.quality import accessibility
         monkeypatch.setattr(accessibility, "_e4s_specs", {"r"})
-        result = _collect_on(FakeForge(files={"llvm/CMakeLists.txt": ""}))
+        result = _collect_on(FakeForge(files={"tool/CMakeLists.txt": ""}))
         data = _dashboard_435(result)
         assert "<strong>Portable Build System Detection:</strong> ✓" in data
         assert "<strong>Container Availability Assessment:</strong> ✓" in data

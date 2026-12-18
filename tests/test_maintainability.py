@@ -398,7 +398,7 @@ class TestVendoredAndParallelTests:
 
 class TestUnknownFileSizes:
     """GitLab's tree API carries no blob sizes. Averaging them as 0 showed
-    "mean 0.0 KB, 0.0% over 100 KB" for ParaView, VTK, petsc, HPCToolkit."""
+    "mean 0.0 KB, 0.0% over 100 KB" for every GitLab project."""
 
     def test_unknown_sizes_are_not_zero(self, collector):
         comp = collector._analyze_tree([_f("src/a.c", None), _f("src/b.c", None)])

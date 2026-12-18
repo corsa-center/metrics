@@ -417,8 +417,8 @@ class TestOrganizationNamesAreNotPlatforms:
 
 
 class TestCommentsAndScriptsNameNoRunner:
-    """libROM and PnetCDF were credited macOS (and libROM ARM64) from
-    commented-out YAML; PnetCDF's shell steps also test the matrix OS."""
+    """Projects were credited macOS (and ARM64) from commented-out YAML,
+    and from shell steps that test the matrix OS."""
 
     def _sub(self, ci, **forge):
         return _collect_on(FakeForge(files={".github/workflows/ci.yml": ci, **forge.pop("files", {})},
@@ -463,7 +463,7 @@ class TestCommentsAndScriptsNameNoRunner:
         assert self._sub(ci)["architecture_compatibility"]["value"] == "x86-64 only"
 
     def test_unreached_codeql_branch_is_not_a_runner(self):
-        # HeCBench's CodeQL template: swift isn't in the matrix, so macOS never runs.
+        # A CodeQL template: swift isn't in the matrix, so macOS never runs.
         ci = ("runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}\n"
               "strategy:\n  matrix:\n    include:\n    - language: c-cpp\n    - language: python\n")
         assert self._sub(ci)["deployment_environment_testing"]["value"] == "1 environment: Linux"
@@ -479,7 +479,7 @@ class TestCommentsAndScriptsNameNoRunner:
         "runs-on: ${{ matrix.runner }}\nstrategy:\n  matrix:\n    runner: [[self-hosted, macOS]]\n",
     ])
     def test_self_hosted_macos_labels(self, ci):
-        # llvm-project's premerge-check-macos job.
+        # A self-hosted premerge-check-macos job.
         assert "macOS" in self._sub("jobs:\n a:\n  runs-on: ubuntu-latest\n b:\n  " + ci.replace(
             "\n", "\n  "))["deployment_environment_testing"]["value"]
 
@@ -489,7 +489,6 @@ class TestNegatedAndCodeBlockPlatforms:
         return _collect_on(FakeForge(readme_text=readme))["documented_platforms"]
 
     def test_negated_mention_is_not_support(self):
-        # HeCBench's README.
         readme = ("Tested on Linux.\n\nThe programs have not been evaluated on Windows or MacOS.\n")
         assert self._docs(readme) == ["Linux"]
 
@@ -504,13 +503,13 @@ class TestNegatedAndCodeBlockPlatforms:
         assert self._docs("No GPU is needed. Builds on macOS and Linux.") == ["Linux", "macOS"]
 
     def test_code_block_remark_is_not_a_platform(self):
-        # tagtorch's venv instructions.
+        # A README's venv instructions.
         readme = ("## Install\n\n```bash\npython -m venv .venv\n"
                   "source .venv/bin/activate  # On Windows: .venv\\Scripts\\activate\n```\n")
         assert self._docs(readme) == []
 
     def test_myst_directive_is_prose(self):
-        # oineus's install guide: a ```{note} block.
+        # An install guide's ```{note} block.
         readme = "```{note}\nThe pre-built macOS wheels are built for x86_64.\n```\n\n```bash\npip install x\n```\n"
         assert self._docs(readme) == ["macOS"]
 
@@ -520,11 +519,11 @@ class TestArchitectureBeyondCI:
         return _collect_on(FakeForge(**forge))["overall_score"]["sub_scores"]["architecture_compatibility"]
 
     @pytest.mark.parametrize("cmake,accel", [
-        ('option(STRUMPACK_USE_HIP     "Use HIP for AMD or NVIDIA GPU acceleration" OFF)\n', "AMD GPU (ROCm/HIP)"),
+        ('option(TOOL_USE_HIP     "Use HIP for AMD or NVIDIA GPU acceleration" OFF)\n', "AMD GPU (ROCm/HIP)"),
         ('option(TPL_ENABLE_HIPLIB   "Enable the HIP libraries" OFF)\n', "AMD GPU (ROCm/HIP)"),
-        ("if (MFEM_USE_HIP)\n  find_package(HIP REQUIRED)\nendif()\n", "AMD GPU (ROCm/HIP)"),
+        ("if (TOOL_USE_HIP)\n  find_package(HIP REQUIRED)\nendif()\n", "AMD GPU (ROCm/HIP)"),
         ("enable_language(CUDA)\n", "NVIDIA GPU (CUDA)"),
-        ('option(STRUMPACK_USE_SYCL "Use SYCL" OFF)\n', "Intel GPU (SYCL)"),
+        ('option(TOOL_USE_SYCL "Use SYCL" OFF)\n', "Intel GPU (SYCL)"),
     ])
     def test_gpu_option_in_the_root_build(self, cmake, accel):
         row = self._sub(files={"CMakeLists.txt": cmake, ".github/workflows/ci.yml": "runs-on: ubuntu-latest\n",
@@ -542,20 +541,20 @@ class TestArchitectureBeyondCI:
         assert row["value"] == "x86-64 only"
 
     def test_hipcc_build_in_ci(self):
-        # Albany's gcc-hip job: hipcc as the compiler in a ROCm container.
+        # A gcc-hip job: hipcc as the compiler in a ROCm container.
         ci = "runs-on: ubuntu-latest\nsteps:\n  - run: cmake -D CMAKE_CXX_COMPILER=hipcc .\n"
         assert "AMD GPU (ROCm/HIP)" in self._sub(files={".github/workflows/ci.yml": ci})["value"]
 
     def test_release_binary_architecture(self):
-        # visit ships visit3_5_0.darwin24-arm64.dmg.
+        # A project ships tool3_5_0.darwin24-arm64.dmg.
         release = {"tag_name": "v3.5.0", "assets": [
-            {"name": "visit3_5_0.linux-x86_64-ubuntu22.tar.gz", "browser_download_url": "https://x/1"},
-            {"name": "visit3_5_0.darwin24-arm64.dmg", "browser_download_url": "https://x/2"}]}
+            {"name": "tool3_5_0.linux-x86_64-ubuntu22.tar.gz", "browser_download_url": "https://x/1"},
+            {"name": "tool3_5_0.darwin24-arm64.dmg", "browser_download_url": "https://x/2"}]}
         row = self._sub(files={".github/workflows/ci.yml": "runs-on: ubuntu-latest\n", "src/a.cpp": ""},
                         release_list=[release])
         assert row["passing"] and row["value"] == "x86-64 plus ARM64"
         assert row["evidence"]["found"] == [
-            {"text": "ARM64 release binary", "path": "visit3_5_0.darwin24-arm64.dmg", "url": "https://x/2"}]
+            {"text": "ARM64 release binary", "path": "tool3_5_0.darwin24-arm64.dmg", "url": "https://x/2"}]
 
     def test_release_listing_gap_is_no_evidence(self):
         row = self._sub(files={".github/workflows/ci.yml": "runs-on: ubuntu-latest\n", "src/a.cpp": ""},

@@ -85,7 +85,7 @@ _CHECKS: Dict[str, Dict[str, List[str]]] = {
 
 
 # Where a labelled build system is looked for below the root when the root
-# has none: a CMake or Autoconf build one directory down (llvm/, src/), and a
+# has none: a CMake or Autoconf build one directory down (tool/, src/), and a
 # Spack recipe in Spack's repository layout or a Spack environment anywhere.
 # These count for the same label, so the scored category and the row agree.
 _NON_BUILD_DIR = r"(?!(?:tests?|examples?|docs?|data|tutorials?|benchmarks?|demos?|sphinx)/)"
@@ -155,7 +155,7 @@ class AccessibilityCollector:
                     result["has_container"] = True
                     result["container_image"] = image
             if not result["has_container"] and tree is not COLLECTION_GAP:
-                # A published image the README names (pcms: ghcr.io/scorec/pcms),
+                # A published image the README names (ghcr.io/org/tool),
                 # the evidence 4.3.3 Containerization also credits.
                 readme = await self.forge.readme(client, ref)
                 image = readme_container_image(readme if isinstance(readme, str) else None)
@@ -287,8 +287,8 @@ class AccessibilityCollector:
         """The project's main file matching pattern below the root, or None.
 
         Shallowest first; among equals, a monorepo's main directory -- the
-        one the repository is named for (llvm/ in llvm-project) or src/ --
-        rather than the alphabetically first subproject (bolt/)."""
+        one the repository is named for (tool/ in tool-project) or src/ --
+        rather than the alphabetically first subproject (addons/)."""
         hits = [p for p in tree.find(pattern)
                 if not _VENDORED_DIR.search(p) and not _NON_BUILD_PATH.search(p)]
         repo = ref.rpartition("/")[2].lower()
@@ -301,7 +301,7 @@ class AccessibilityCollector:
 
     async def _probe_main_dir(self, client: httpx.AsyncClient, ref: str, result: Dict[str, Any]) -> None:
         """A truncated tree can stop before the directory a monorepo is
-        named for (llvm-project's listing ends in libc/, before llvm/), so a
+        named for (a listing that ends in sub/, before tool/), so a
         CMake build found below the root is replaced by that directory's,
         read directly, when it has one."""
         cmake = result["categories"]["build_systems"]["details"].get("CMake", {})

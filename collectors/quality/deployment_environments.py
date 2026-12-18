@@ -139,8 +139,8 @@ _ACCELERATOR_PATTERNS = {
 }
 
 # GPU targets the root build configuration offers: an option, language or
-# package for the GPU programming model (STRUMPACK's STRUMPACK_USE_HIP,
-# MFEM's find_package(HIP), superlu_dist's TPL_ENABLE_HIPLIB), or an
+# package for the GPU programming model (TOOL_USE_HIP, find_package(HIP),
+# TPL_ENABLE_HIPLIB), or an
 # Autoconf --with/--enable flag. Read with comments stripped.
 _BUILD_GPU_PATTERNS = {
     "NVIDIA GPU (CUDA)": re.compile(
@@ -160,8 +160,8 @@ _BUILD_GPU_PATTERNS = {
     ),
 }
 _BUILD_CONFIG_FILES = ["CMakeLists.txt", "configure.ac"]
-# Releases whose binaries are checked for CPU architectures (visit ships
-# darwin-arm64 builds no CI job names).
+# Releases whose binaries are checked for CPU architectures (a project can
+# ship darwin-arm64 builds no CI job names).
 _RELEASES_READ = 5
 
 # Source files that are compiled for a CPU, and files of interpreted code.
@@ -238,8 +238,8 @@ _RUNNER_EXAMPLES = {
 }
 
 # Cap on workflow files read, to bound the request count on repositories that
-# carry dozens of them. Raw reads spend no API quota, and llvm-project's
-# premerge.yaml, the only file with its macOS runners, is its 55th of 72.
+# carry dozens of them. Raw reads spend no API quota, and a large monorepo's
+# only workflow with macOS runners can be its 55th of 72.
 _MAX_WORKFLOW_FILES = 100
 
 
@@ -446,7 +446,7 @@ class DeploymentEnvironmentCollector:
             runner = runner_texts.get(path) or _runner_text(text)
             for arch, pattern in _ARCH_PATTERNS.items():
                 # A macOS runner label is Apple Silicon only where it can
-                # choose a runner (not PnetCDF's `if test $os = macos-latest`).
+                # choose a runner (not a shell step's `if test $os = macos-latest`).
                 m = next((m for m in pattern.finditer(text)
                           if not m.group(0).lower().startswith("macos-")
                           or runner[m.start():m.end()] == m.group(0)), None)

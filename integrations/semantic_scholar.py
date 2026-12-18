@@ -14,8 +14,8 @@ from integrations.base import BaseAPIClient
 
 # Semantic Scholar answers 429 with no Retry-After when it is busy -- the
 # shared unauthenticated pool almost always, and a key past 1 request a
-# second. Without a retry the 2026-12-17 run lost formal citations for 35 of
-# 78 packages and mentions for 52. Requests are paced process-wide (a run's
+# second. Without a retry a full run lost formal citations for 35 of 78
+# packages and mentions for 52. Requests are paced process-wide (a run's
 # packages share the key's budget) and a refused one is retried with
 # exponential backoff, or after Retry-After when one is sent.
 _RETRY_STATUSES = {429, 500, 502, 503, 504}
@@ -43,12 +43,12 @@ def names(name: str, text: Optional[str]) -> bool:
 
 def titled(name: str, title: Optional[str]) -> bool:
     """Whether `title` is a paper about the software, in the "<name>:
-    <subtitle>" form software papers take ("LLVM: A Compilation Framework
-    ...", "ParaView: An End-User Tool ..."). A title that merely contains the
-    name isn't enough: CAESAR was credited with 137 citations of an
+    <subtitle>" form software papers take ("Tool: A Compilation Framework
+    ..."). A title that merely contains the name isn't enough: a package
+    named for a common word was credited with 137 citations of an
     unrelated paper that way. Case is ignored only for an all-lower-case
-    name, so "CAESAR" doesn't match "Caesar: ..." while the catalog's
-    "deephyper" still matches "DeepHyper: ..."."""
+    name, so "ACRONYM" doesn't match "Acronym: ..." while a catalog name
+    "mytool" still matches "MyTool: ..."."""
     words = [w for w in re.split(r"[\s\-_]+", name.strip()) if w]
     if not title or not words:
         return False
@@ -243,7 +243,7 @@ class SemanticScholarClient(BaseAPIClient):
                         return count
                     params = {**params, "token": token}
                 # More papers than MENTION_PAGES pages hold: a name that
-                # common is an ordinary word (CAESAR: 5,000+ "mentions"), so
+                # common is an ordinary word (5,000+ "mentions"), so
                 # the count can't tell the software from the word. None, not
                 # a partial count that tops the scale.
                 self.logger.warning(f"Too many papers mention '{title}' to count; not collected")

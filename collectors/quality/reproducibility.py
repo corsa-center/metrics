@@ -607,8 +607,8 @@ class ReproducibilityCollector:
     ) -> Dict[str, Any]:
         """The newest `sample` releases, counting version tags that have no
         release object (the same merge 4.2.3 uses). The tags API lists in
-        name order, not date order: omega_h's first tags are v9.17.x from
-        2018 while it now tags scorec-v11.x."""
+        name order, not date order: a fork's first tags can be v9.17.x from
+        2018 while it now tags fork-v11.x."""
         releases = await self.forge.releases(client, ref, per_page=20)
         if releases is COLLECTION_GAP:
             return {
@@ -625,8 +625,8 @@ class ReproducibilityCollector:
             return await self._check_tags(client, ref, sample)
 
         # Dated by the earlier of publish date and the tagged commit's date,
-        # as 4.2.3 does: upcxx back-filled its whole release history in
-        # 2026, which put upcxx-2023.3.0 first by publish date.
+        # as 4.2.3 does: a project that back-filled its whole release history
+        # had an old version first by publish date.
         dated.sort(key=lambda r: min((d for d in (r.get("published_at"), r.get("created_at")) if d),
                                      default=""), reverse=True)
         tags = [r.get("tag_name", "") for r in dated[:sample]]

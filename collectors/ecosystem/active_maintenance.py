@@ -70,7 +70,7 @@ def _parse_date(value: Optional[str]) -> Optional[datetime]:
 def _release_date(release: Dict[str, Any]) -> Optional[datetime]:
     """When a version came out. GitHub's release `created_at` is the date of
     the tagged commit, so for a release object published years after its
-    tag (upcxx and gasnet back-filled their whole history in 2026) the
+    tag (a project that back-filled its whole release history) the
     earlier of the two dates is the real one."""
     dates = [d for d in (_parse_date(release.get("published_at")),
                          _parse_date(release.get("created_at"))) if d]
@@ -218,8 +218,8 @@ class ActiveMaintenanceCollector:
 
         The same outsider test and the same kinds of item as 4.2.4's
         Community Participation Assessment, so a tracker that section shows
-        the community using isn't called unused here (superlu: 4 outside
-        issues and 19 outside pull requests in a year).
+        the community using isn't called unused here (a tracker with 4
+        outside issues and 19 outside pull requests in a year).
 
         Issues come from forge.recent_issues() rather than issues(), which
         on GitHub also returns pull requests -- on a busy repository the
@@ -369,10 +369,10 @@ class ActiveMaintenanceCollector:
         self, client: httpx.AsyncClient, ref: str, analysis: Dict,
     ) -> Dict:
         """The commit analysis of the repository's most active branch, when
-        that isn't the default one. libensemble's default branch only takes
-        releases while develop had 764 commits in the year; torchbraid's
-        work went to a feature branch. Measured on the default branch alone
-        both read as declining or inactive."""
+        that isn't the default one. A default branch may only take releases
+        while develop has hundreds of commits in the year, or the work may go
+        to a feature branch. Measured on the default branch alone both read
+        as declining or inactive."""
         since_dt = datetime.now(timezone.utc) - timedelta(weeks=52)
         since = since_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
         info = await self.forge.branch_activity(client, ref, since)
@@ -414,8 +414,8 @@ class ActiveMaintenanceCollector:
 
         Release objects are read until they reach back a year, so a project
         releasing often isn't cut off at one page. Drafts, pre-releases,
-        dated snapshots and post-release aliases are dropped: they made
-        mpich's 11 releases a year 3, and dakota's daily snapshots 51.
+        dated snapshots and post-release aliases are dropped: counted, they
+        turn 3 releases a year into 11, and daily snapshots into 51.
         """
         year_ago = datetime.now(timezone.utc) - timedelta(days=365)
         releases: List[Dict] = []

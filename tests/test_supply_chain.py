@@ -807,7 +807,7 @@ packages:
   version: 25.4.0
   sha256: def
 - pypi: ./
-  name: nova-galaxy
+  name: my-tool
   version: 1.0.1
 """
 
@@ -869,9 +869,9 @@ class TestNotMeasuredIsNotScored:
         assert "Not measured: no dependency lockfile" in str(page)
 
 
-_LLVM_RELEASE = {"tag_name": "llvmorg-23.1.8", "html_url": "https://github.com/llvm/llvm-project/x",
+_SIGNED_RELEASE = {"tag_name": "tool-23.1.8", "html_url": "https://github.com/org/tool/x",
                  "assets": [{"name": n, "browser_download_url": f"https://x/{n}"} for n in (
-                     "LLVM-23.1.8-Linux-X64.tar.xz", "LLVM-23.1.8-Linux-X64.tar.xz.jsonl")]}
+                     "tool-23.1.8-Linux-X64.tar.xz", "tool-23.1.8-Linux-X64.tar.xz.jsonl")]}
 
 _BUILD_PUSH = """on: push
 jobs:
@@ -881,7 +881,7 @@ jobs:
       - uses: docker/build-push-action@v7
         with:
           push: true
-          tags: ghcr.io/ornl/postgis
+          tags: ghcr.io/org/tool
           provenance: true
           sbom: true
 """
@@ -889,12 +889,12 @@ jobs:
 
 class TestAttestationsOutsideNamedAssets:
     def test_sigstore_bundle_named_after_its_asset(self):
-        sub = _collect(files={"README.md": "x"}, release_list=[_LLVM_RELEASE])["sub_metrics"]
+        sub = _collect(files={"README.md": "x"}, release_list=[_SIGNED_RELEASE])["sub_metrics"]
         assert sub["build_provenance"]["passing"] is True
-        assert sub["build_provenance"]["value"].endswith("LLVM-23.1.8-Linux-X64.tar.xz.jsonl")
+        assert sub["build_provenance"]["value"].endswith("tool-23.1.8-Linux-X64.tar.xz.jsonl")
 
     def test_unrelated_jsonl_asset_is_not_provenance(self):
-        release = {**_LLVM_RELEASE, "assets": [{"name": "benchmarks.jsonl", "browser_download_url": "u"}]}
+        release = {**_SIGNED_RELEASE, "assets": [{"name": "benchmarks.jsonl", "browser_download_url": "u"}]}
         sub = _collect(files={"README.md": "x"}, release_list=[release])["sub_metrics"]
         assert sub["build_provenance"]["passing"] is False
 

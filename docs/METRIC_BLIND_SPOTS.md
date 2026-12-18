@@ -207,7 +207,7 @@ affected repos) · ⚪ latent (same code path, no portfolio hit yet)
 
 | § | Sub-metric | Exposure | Why |
 |---|---|---|---|
-| 4.1.1 | Formal Citations / Informal Mentions | 🟡 F8, F12 | literature-DB name matching: title matches need a "*name*: …" title; mentions of a common-word name (CAESAR) still over-count |
+| 4.1.1 | Formal Citations / Informal Mentions | 🟡 F8, F12 | literature-DB name matching: title matches need a "*name*: …" title; mentions of a common-word name still over-count |
 | 4.1.1 | Dependent Packages | 🟡 F8, F12 | registry proxy; same ecosyste.ms gap as 4.2.7 |
 | 4.2.1 | Enhanced Document Detection | ⚪ F2; F14 mitigated | only collector immune to F1; `.rst` gap fixed; the owner's `governance` and `.github` repositories are checked too |
 | 4.2.1 | Governance Keyword Analysis | ⚪ F6 | fixed keyword vocabulary |
@@ -244,7 +244,7 @@ affected repos) · ⚪ latent (same code path, no portfolio hit yet)
 | 4.3.4 | **Documentation Completeness** | ◐ F1 fixed, ⚪ F6 | **#54** — `Docs`/`DOC/` fixed; heading-regex rigidity pending |
 | 4.3.5 | Portable Build System | ✅ fixed | `GNUmakefile.in`, `Makefile.am` (6 autotools repos) both now detected |
 | 4.3.5 | Platform Documentation | ⚪ F6 | README platform-name regex |
-| 4.3.5 | Deployment Environment Testing | ✅ fixed | workflow scan cap raised from 25 to 100 (llvm-project's macOS runners were in its 55th of 72) |
+| 4.3.5 | Deployment Environment Testing | ✅ fixed | workflow scan cap raised from 25 to 100 (a monorepo's macOS runners were in its 55th of 72) |
 | 4.3.6 | Complexity / Code Quality / Docs Quality | ⚪ F8 | **immune to F1–F3** — reads the recursive tree |
 | 4.3.8 | SBOM / Build Provenance | ⚪ F2, F6, F10 | filename matching only; last 5 releases |
 | — | Catalog repository identity | ◐ pipeline-side fixed | pipeline now skips a 404'd entry loudly instead of scoring nothing silently; stale entries are fixed in metrics_packages' `package_config/` files |
@@ -606,6 +606,6 @@ zero the way there is for a path-matching heuristic.
 | — | Testing Framework Excellence | F2 | — | ✅ Fixed — CTest/pytest/GoogleTest read from CMake modules, pyproject.toml and setup.cfg (SUNDIALS 1/4 → 4/4) |
 | — | CERT Guidelines Compliance | F3, F6 | — | ✅ Fixed — compiler-setup CMake modules read; CMake sanitizer and warnings-as-errors options recognised (SUNDIALS 0 → 2 indicators) |
 | — | Software Citation and Adoption | F2 | — | ✅ Fixed — DOIs from BibTeX citation files when there's no CITATION.cff (SUNDIALS 0 → 2,681 citing works) |
-| — | Software Citation and Adoption | F1, F2, F8, F12 | — | ✅ Fixed — Semantic Scholar retried with backoff (formal citations were Unavailable for 35/78); CITATION.cff in any casing (CodeScribe 0 → 33), README citing sections and catalog `dois` read and combined; papers titled "*name*: …" added (superlu_dist, deephyper, kokkos-kernels); a title that only contains the name no longer counts (CAESAR 137 → 0); Dependent Packages is registry dependents, not forks; no Zenodo record is unscored, not 0 |
+| — | Software Citation and Adoption | F1, F2, F8, F12 | — | ✅ Fixed — Semantic Scholar retried with backoff (formal citations were Unavailable for 35/78); CITATION.cff in any casing (a lower-case citation.cff took one package from 0 to 33), README citing sections and catalog `dois` read and combined; papers titled "*name*: …" added; a title that only contains the name no longer counts (a common-word name went from 137 to 0); Dependent Packages is registry dependents, not forks; no Zenodo record is unscored, not 0 |
 | — | Decision-Making Visibility | F8 | — | ✅ Fixed — README-linked mailing lists/forums/chat count; empty wikis don't (same rule as #68) |
 | — | Platform Documentation Evaluation | F2 | — | ✅ Fixed — install guides read with the README (SUNDIALS 0 → 4 platforms) |

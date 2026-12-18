@@ -64,8 +64,8 @@ _ANALYSIS_CONFIGS = {
 _CERT_NOT_APPLICABLE = {"python", "jupyter notebook", "r", "julia", "javascript", "typescript", "matlab"}
 
 # GitHub's primary language is the byte majority, which notebooks distort:
-# xolotl is a C++ code whose 6.4 MB of notebooks outweigh 2.9 MB of C++, so
-# it was reported as a Jupyter Notebook project. CERT still applies when C or
+# a C++ code whose 6.4 MB of notebooks outweigh 2.9 MB of C++ was reported
+# as a Jupyter Notebook project. CERT still applies when C or
 # C++ is at least this share of the code; notebook bytes (mostly embedded
 # output) are left out of the total.
 _CERT_LANGUAGES = {"c", "c++", "cuda", "objective-c", "objective-c++"}
@@ -159,14 +159,13 @@ _HARDENING_LOOKED_FOR = {
 }
 
 # Comment lines in CMake, YAML, shell, Makefiles and configure.ac, and
-# trailing " # ..." comments. A commented-out option is not a setting: dyninst
-# was credited with sanitizers for "#  opts+=\"-DENABLE_TSAN=OFF \"".
+# trailing " # ..." comments. A commented-out option is not a setting: a
+# project was credited with sanitizers for "#  opts+=\"-DENABLE_TSAN=OFF \"".
 _COMMENT = re.compile(r"(?m)^[ \t]*(?:#|dnl\b).*$|[ \t]#[ \t].*$")
 
 # Labels projects use for defect reports, across the conventions in common use.
 # Used when the repository's own labels can't be listed (GitLab answers an
-# anonymous label listing with 401): HPCToolkit labels with GitLab's scoped
-# "type::bug". GitHub search caps a query at 256 characters, so the list
+# anonymous label listing with 401), such as GitLab's scoped "type::bug". GitHub search caps a query at 256 characters, so the list
 # stays short.
 _DEFECT_LABELS = ["bug", "defect", "crash", "regression", "type: bug", "type::bug",
                   "kind/bug", "kind::bug", "type/bug", "bug report"]
@@ -575,8 +574,8 @@ class ReliabilityCollector:
 
         # Both conventions are always counted, and an issue carrying either
         # counts once. Preferring whichever came first undercounted badly:
-        # Trilinos has 2 Bug-typed issues in the last year and 129 labelled
-        # "type: bug", and was reported as improving on the strength of the 2.
+        # a project with 2 Bug-typed issues in the last year and 129 labelled
+        # "type: bug" was reported as improving on the strength of the 2.
         # GitHub ANDs the type: and label: qualifiers, so the overlap is one
         # more query per window, made only when both conventions are in use.
         types = list(_DEFECT_ISSUE_TYPES)

@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 # Labels projects conventionally use to flag newcomer-friendly work. "help
 # wanted" and "up for grabs" aren't among them: they ask for any help, often
-# with hard problems, and counting them made ginkgo's 4 good first issues 19.
+# with hard problems, and counting them turned 4 good first issues into 19.
 _NEWCOMER_LABELS = ["good first issue", "good-first-issue", "newcomer"]
 # Projects name these labels their own way ("is:good-first-issue",
 # "difficulty: easy", "beginner-friendly"), so the repository's labels are

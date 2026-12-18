@@ -473,7 +473,7 @@ class TestNoIssues:
 
 class TestFirstResponseIgnoresTheReporter:
     def test_reporters_own_comment_is_not_a_response(self):
-        # nova-galaxy read "0 hours": the reporter added detail right away.
+        # This read "0 hours": the reporter added detail right away.
         forge = FakeForge(comments={7: [
             {"author": "reporter", "created_at": "2026-01-01T00:05:00Z"},
             {"author": "renovate[bot]", "created_at": "2026-01-01T01:00:00Z"},
