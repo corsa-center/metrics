@@ -9,7 +9,25 @@ import logging
 import re
 from typing import Dict, Any, Optional
 import httpx
+from collectors.rate_limit import _MinuteLimiter, rate_limit_wait
 from integrations.base import BaseAPIClient
+
+# Semantic Scholar answers 429 with no Retry-After when it is busy -- the
+# shared unauthenticated pool almost always, and a key past 1 request a
+# second. Without a retry the 2026-12-17 run lost formal citations for 35 of
+# 78 packages and mentions for 52. Requests are paced process-wide (a run's
+# packages share the key's budget) and a refused one is retried with
+# exponential backoff, or after Retry-After when one is sent.
+_RETRY_STATUSES = {429, 500, 502, 503, 504}
+_ATTEMPTS = 5
+# The longest wait before a retry; a longer Retry-After is not waited for.
+_MAX_BACKOFF_SECONDS = 60
+_keyed_limiter = _MinuteLimiter(50)
+_shared_limiter = _MinuteLimiter(20)
+
+
+async def _backoff(seconds: float) -> None:
+    await asyncio.sleep(seconds)
 
 
 def names(name: str, text: Optional[str]) -> bool:
@@ -21,6 +39,22 @@ def names(name: str, text: Optional[str]) -> bool:
         return False
     phrase = r"[\s\-_]+".join(re.escape(w) for w in words if w)
     return re.search(rf"(?<!\w){phrase}(?!\w)", text, re.IGNORECASE) is not None
+
+
+def titled(name: str, title: Optional[str]) -> bool:
+    """Whether `title` is a paper about the software, in the "<name>:
+    <subtitle>" form software papers take ("LLVM: A Compilation Framework
+    ...", "ParaView: An End-User Tool ..."). A title that merely contains the
+    name isn't enough: CAESAR was credited with 137 citations of an
+    unrelated paper that way. Case is ignored only for an all-lower-case
+    name, so "CAESAR" doesn't match "Caesar: ..." while the catalog's
+    "deephyper" still matches "DeepHyper: ..."."""
+    words = [w for w in re.split(r"[\s\-_]+", name.strip()) if w]
+    if not title or not words:
+        return False
+    phrase = r"[\s\-_]+".join(re.escape(w) for w in words)
+    flags = 0 if any(c.isupper() for c in name) else re.IGNORECASE
+    return re.match(rf"\s*{phrase}:\s", title, flags) is not None
 
 
 class SemanticScholarClient(BaseAPIClient):
@@ -51,6 +85,33 @@ class SemanticScholarClient(BaseAPIClient):
         self.headers = {}
         if api_key:
             self.headers["x-api-key"] = api_key
+        self._limiter = _keyed_limiter if api_key else _shared_limiter
+        if not api_key:
+            self.logger.info("No Semantic Scholar API key; using the shared, heavily throttled pool")
+
+    async def _get(self, client: httpx.AsyncClient, url: str, params: Dict[str, Any]) -> httpx.Response:
+        """GET under the shared pace, retrying a throttled or failed request
+        (see _RETRY_STATUSES). Returns the last response; a network error on
+        the last attempt is raised."""
+        for attempt in range(_ATTEMPTS):
+            await self._limiter.acquire()
+            try:
+                response = await client.get(url, headers=self.headers, params=params)
+            except httpx.TransportError:
+                if attempt == _ATTEMPTS - 1:
+                    raise
+                await _backoff(2 ** (attempt + 1))
+                continue
+            if response.status_code not in _RETRY_STATUSES or attempt == _ATTEMPTS - 1:
+                return response
+            wait = rate_limit_wait(response)
+            if wait is not None and wait > _MAX_BACKOFF_SECONDS:
+                self.logger.warning(f"Semantic Scholar asks to wait {wait:.0f}s; not waiting")
+                return response
+            delay = wait if wait is not None else 2 ** (attempt + 1)
+            self.logger.debug(f"Semantic Scholar {response.status_code}, retrying in {delay:.0f}s")
+            await _backoff(delay)
+        return response
 
     async def get_citations(
         self, doi: Optional[str] = None, title: Optional[str] = None
@@ -77,9 +138,7 @@ class SemanticScholarClient(BaseAPIClient):
                     url = f"{self.BASE_URL}/paper/DOI:{doi}"
                     params = {"fields": "citationCount,title,year,authors"}
 
-                    response = await client.get(
-                        url, headers=self.headers, params=params
-                    )
+                    response = await self._get(client, url, params)
 
                     if response.status_code == 200:
                         data = response.json()
@@ -99,8 +158,8 @@ class SemanticScholarClient(BaseAPIClient):
                         )
 
                 # Fallback to title search: the first of the top results
-                # whose title names the package, since relevance search
-                # returns a top hit for any query.
+                # titled "<name>: ..." (see `titled`), since relevance
+                # search returns a top hit for any query.
                 if title:
                     search_url = f"{self.BASE_URL}/paper/search"
                     params = {
@@ -109,14 +168,12 @@ class SemanticScholarClient(BaseAPIClient):
                         "limit": self.TITLE_CANDIDATES,
                     }
 
-                    response = await client.get(
-                        search_url, headers=self.headers, params=params
-                    )
+                    response = await self._get(client, search_url, params)
 
                     if response.status_code == 200:
                         data = response.json()
                         papers = [p for p in data.get("data") or []
-                                  if names(title, p.get("title"))]
+                                  if titled(title, p.get("title"))]
 
                         if papers:
                             paper = papers[0]
@@ -165,9 +222,7 @@ class SemanticScholarClient(BaseAPIClient):
             async with httpx.AsyncClient(timeout=30.0) as client:
                 for _ in range(self.MENTION_PAGES):
                     await self._check_rate_limit()
-                    response = await client.get(
-                        search_url, headers=self.headers, params=params
-                    )
+                    response = await self._get(client, search_url, params)
                     if response.status_code != 200:
                         # None, not 0: no answer isn't "no mentions".
                         self.logger.warning(f"Search failed: {response.status_code}")
@@ -212,7 +267,7 @@ class SemanticScholarClient(BaseAPIClient):
                     "fields": "citationCount,influentialCitationCount,title,year,authors,venue,publicationTypes"
                 }
 
-                response = await client.get(url, headers=self.headers, params=params)
+                response = await self._get(client, url, params)
 
                 if response.status_code == 200:
                     return response.json()
