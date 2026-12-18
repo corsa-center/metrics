@@ -12,7 +12,8 @@ from typing import Dict, Any, List, Optional
 from urllib.parse import quote
 import yaml
 
-from integrations.semantic_scholar import SemanticScholarClient
+from collectors.common import RepoTree
+from integrations.semantic_scholar import SemanticScholarClient, names
 from integrations.openalex import OpenAlexClient
 from integrations.zenodo import ZenodoClient
 from forge.base import COLLECTION_GAP, RetryingTransport
@@ -23,6 +24,11 @@ from forge.interface import Forge
 # has no CITATION.cff; its CITATIONS.md lists four papers' DOIs in BibTeX.
 _BIBTEX_CITATION_FILES = ["CITATIONS.md", "CITATION.md", "CITATION.bib", "CITATIONS.bib", "CITATION"]
 _DOI_IN_TEXT = re.compile(r"10\.\d{4,9}/[^\s{}\"'<>()\[\],;]+")
+# A Zenodo DOI, as in a README's DOI badge (".../10.5281/zenodo.123.svg").
+_ZENODO_DOI = re.compile(r"10\.5281/zenodo\.\d+", re.IGNORECASE)
+_README = r"^readme(\.(md|markdown|rst|txt))?$"
+# A README heading that introduces how to cite the software.
+_CITE_HEADING = re.compile(r"\bcit(e|es|ing|ation|ations)\b", re.IGNORECASE)
 _MAX_DECLARED_DOIS = 10
 
 
@@ -32,28 +38,40 @@ def _citation_evidence(declared: Dict[str, Any], trace: Dict[str, Any],
     a link to the citing works or matched paper, the DOIs looked up and
     where each was declared, or where a DOI was looked for."""
     found, missing, notes, searched = [], [], [], []
+    titled = trace.get("title_matches") or []
     openalex = trace.get("openalex") or {}
     if openalex.get("count") is not None and openalex.get("work_ids"):
         ids = openalex["work_ids"]
+        n_declared = len(ids) - len(titled)
+        if not titled:
+            what = "this DOI" if len(ids) == 1 else f"these {len(ids)} DOIs"
+        else:
+            what = " and ".join(
+                ([f"{n_declared} declared DOI{'s' if n_declared != 1 else ''}"] if n_declared else [])
+                + [f"{len(titled)} paper{'s' if len(titled) != 1 else ''} found by title"])
         found.append({
-            "text": f"{openalex['count']:,} distinct works citing "
-                    + ("this DOI" if len(ids) == 1 else f"these {len(ids)} DOIs"),
+            "text": f"{openalex['count']:,} distinct works citing {what}",
             "path": "OpenAlex", "url": "https://openalex.org/works?filter=cites:" + "|".join(ids),
         })
+    for work in titled:
+        found.append({"text": "Paper matched by its title, not declared by the project",
+                      "path": "OpenAlex", "url": work.get("openalex_id"),
+                      "quote": f"{work.get('title')}"
+                               + (f" ({work['publication_year']})" if work.get("publication_year") else "")})
     for doi in openalex.get("unresolved") or []:
         missing.append({"text": f"{doi} in OpenAlex (it has no work for this DOI)"})
 
     s2 = trace.get("semantic_scholar") or {}
+    on_title = bool(titled)
     if s2.get("status") == "found":
         paper = f"{s2.get('title') or 'untitled'}" + (f" ({s2['year']})" if s2.get("year") else "")
         url = (f"https://www.semanticscholar.org/paper/{s2['paper_id']}"
                if s2.get("paper_id") else None)
         if s2.get("via") == "title":
-            found.append({"text": f"{s2.get('citation_count', 0):,} citations of the top result "
-                                  f"for a title search on “{s2.get('query') or name}”",
+            on_title = True
+            found.append({"text": f"{s2.get('citation_count', 0):,} citations of a paper titled "
+                                  f"“{s2.get('query') or name}: …”, found by a title search",
                           "path": "Semantic Scholar", "url": url, "quote": paper})
-            notes.append({"text": "A title search on the package name can match an unrelated "
-                                  "paper; a DOI in CITATION.cff makes the lookup exact."})
         else:
             found.append({"text": f"{s2.get('citation_count', 0):,} citations of the paper",
                           "path": "Semantic Scholar", "url": url, "quote": paper})
@@ -61,7 +79,14 @@ def _citation_evidence(declared: Dict[str, Any], trace: Dict[str, Any],
         missing.append({"text": "a paper for "
                                 + ("the first DOI" if declared.get("all") else f"“{name}”")
                                 + " in Semantic Scholar"})
-    if len(found) > 1:
+    if on_title:
+        notes.append({"text": f"This count rests partly or wholly on a title match: a paper titled "
+                              f"“{name}: …” that the project doesn't declare, which can be an "
+                              "unrelated paper. Declaring the papers to credit (CITATION.cff, or "
+                              "`dois` in the catalog entry) makes the count exact."})
+    counted_by = {f["path"] for f in found
+                  if not f["text"].startswith("Paper matched by its title")}
+    if len(counted_by) > 1:
         notes.append({"text": "Formal Citations is the larger of these counts."})
 
     dois = declared.get("all") or []
@@ -101,7 +126,45 @@ def _zenodo_evidence(zenodo: Optional[Dict[str, Any]]) -> Dict[str, List[Dict[st
                                    f"{zenodo.get('views', 0):,} views",
                            "path": f"Zenodo record {zenodo['record_id']}",
                            "url": f"https://zenodo.org/records/{zenodo['record_id']}"}]}
-    return {"missing": [{"text": f"a Zenodo record for {zenodo['doi']}"}]}
+    if zenodo.get("doi"):
+        return {"missing": [{"text": f"a Zenodo record for {zenodo['doi']}"}]}
+    return {}
+
+
+def _weighted_score(sub_metrics: Dict[str, Dict[str, Any]]) -> float:
+    """The Citation Score: the weighted mean of the inputs that were
+    measured, on the scale of the full weights. An input not collected is
+    left out and the remaining weights rescaled, the convention the other
+    dimensions follow."""
+    measured = [m for m in sub_metrics.values() if m.get("normalized_score") is not None]
+    weight = sum(m["weight"] for m in measured)
+    if not weight:
+        return 0.0
+    full = sum(m["weight"] for m in sub_metrics.values())
+    return round(sum(m["normalized_score"] * m["weight"] for m in measured) / weight * full, 2)
+
+
+def credit_dependents(citation: Dict[str, Any], collaboration: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """`citation` (a CitationMetricCollector result) with Dependent Packages
+    taken from 4.2.7's registry data -- the largest dependent-package count
+    across the registries the package is in (ecosyste.ms, and Spack's own
+    count), the figure 4.1.1's Reverse-Dependency Analysis row shows -- and
+    the score recomputed. Unchanged when 4.2.7 has no result (turned off or
+    failed), so the input stays not collected.
+
+    Collaboration runs in the Ecosystem dimension, concurrently with this
+    one, so the orchestrator applies this once both have finished."""
+    registries = collaboration.get("registries") if isinstance(collaboration, dict) else None
+    subs = citation.get("sub_metrics") if isinstance(citation, dict) else None
+    if not isinstance(registries, list) or not isinstance(subs, dict) or "dependent_packages" not in subs:
+        return citation
+    count = max((r.get("dependent_packages") or 0 for r in registries if isinstance(r, dict)), default=0)
+    subs = {**subs, "dependent_packages": {
+        "raw_value": count,
+        "normalized_score": CitationMetricCollector._normalize_dependents(count),
+        "weight": subs["dependent_packages"].get("weight", 0),
+    }}
+    return {**citation, "sub_metrics": subs, "score": _weighted_score(subs)}
 
 
 class CitationMetricCollector:
@@ -112,7 +175,8 @@ class CitationMetricCollector:
     - Formal citations (OpenAlex and Semantic Scholar citing works)
     - Informal mentions (Semantic Scholar papers whose title or abstract
       names the software)
-    - Dependent packages (the repository's fork count)
+    - Dependent packages (registry dependents, from 4.2.7's data; see
+      credit_dependents)
     - DOI resolutions (Zenodo downloads and views)
     """
 
@@ -158,102 +222,70 @@ class CitationMetricCollector:
         Collect all citation metrics for a package
 
         Args:
-            package: Dict with package metadata including 'name', 'doi', 'repo_url'
+            package: Dict with package metadata including 'name', 'repo_url',
+                and optionally the catalog's 'doi' and 'dois'
 
         Returns:
-            Dict with citation metrics and sub-scores
+            Dict with citation metrics and sub-scores. Dependent Packages
+            is not_collected here: it comes from 4.2.7's registry data,
+            added by credit_dependents once the Ecosystem dimension has run.
         """
         self.logger.info(f"Collecting citation metrics for {package.get('name')}")
 
-        # The catalog carries no DOI, so without this every lookup fell back
-        # to a title search on the bare package name -- AMReX scored 0 formal
-        # citations while its JOSS paper has 500+ in OpenAlex.
+        # The catalog rarely carries a DOI, so without this every lookup fell
+        # back to a title search on the bare package name -- AMReX scored 0
+        # formal citations while its JOSS paper has 500+ in OpenAlex.
         declared = await self._declared_dois(package)
-        package = {**package, "dois": declared["all"],
-                   "doi": package.get("doi") or declared["software"]}
-        # What the formal-citation lookups found, for the report's evidence.
+        package = {**package, "dois": declared["all"], "doi": declared["software"]}
+        # What the lookups found, for the report's evidence.
         citation_trace: Dict[str, Any] = {}
 
-        # Collect all metrics concurrently
         async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
             results = await asyncio.gather(
                 self._get_formal_citations(package, citation_trace),
                 self._get_informal_mentions(package, citation_trace),
-                self._get_dependent_packages(client, package),
                 self._get_doi_resolutions(package, citation_trace),
                 self._get_repo_stats(client, package),
                 return_exceptions=True,
             )
 
-        # Unpack results (handle any exceptions)
         # None: every source failed -- not collected, rather than a
         # confident zero.
         formal_citations = results[0] if not isinstance(results[0], Exception) else None
         informal_mentions = results[1] if not isinstance(results[1], Exception) else None
-        dependent_packages = results[2] if not isinstance(results[2], Exception) else 0
-        doi_resolutions = results[3] if not isinstance(results[3], Exception) else None
-        repo_stats = results[4] if not isinstance(results[4], Exception) else {"stars": 0, "forks": 0}
+        doi_resolutions = results[2] if not isinstance(results[2], Exception) else None
+        repo_stats = results[3] if not isinstance(results[3], Exception) else {"stars": 0, "forks": 0}
 
-        # Log any exceptions
-        for i, result in enumerate(results):
+        for metric, result in zip(["formal_citations", "informal_mentions", "doi_resolutions",
+                                   "repo_stats"], results):
             if isinstance(result, Exception):
-                metric_names = [
-                    "formal_citations",
-                    "informal_mentions",
-                    "dependent_packages",
-                    "doi_resolutions",
-                    "repo_stats",
-                ]
-                self.logger.error(f"Error collecting {metric_names[i]}: {result}")
+                self.logger.error(f"Error collecting {metric}: {result}")
 
-        # Calculate normalized scores (0-100 scale)
-        normalized_scores = {
-            "formal_citations": (None if formal_citations is None
-                                 else self._normalize_citations(formal_citations)),
-            "informal_mentions": (None if informal_mentions is None
-                                  else self._normalize_mentions(informal_mentions)),
-            "dependent_packages": self._normalize_dependents(dependent_packages),
-            "doi_resolutions": (None if doi_resolutions is None
-                                else self._normalize_dois(doi_resolutions)),
+        weights = self.sub_metric_weights
+
+        def sub_metric(name: str, value: Optional[int], normalize) -> Dict[str, Any]:
+            return {"raw_value": value,
+                    "normalized_score": None if value is None else normalize(value),
+                    "weight": weights.get(name, 0),
+                    **({"not_collected": True} if value is None else {})}
+
+        sub_metrics = {
+            "formal_citations": sub_metric("formal_citations", formal_citations,
+                                           self._normalize_citations),
+            "informal_mentions": sub_metric("informal_mentions", informal_mentions,
+                                            self._normalize_mentions),
+            "dependent_packages": sub_metric("dependent_packages", None, self._normalize_dependents),
+            "doi_resolutions": sub_metric("doi_resolutions", doi_resolutions, self._normalize_dois),
         }
-
-        # Calculate weighted total score
-        # A sub-metric that wasn't collected is left out and the remaining
-        # weights rescaled, the convention the other dimensions follow.
-        collected = {m: w for m, w in self.sub_metric_weights.items()
-                     if normalized_scores.get(m) is not None}
-        weight_total = sum(collected.values())
-        total_score = (sum(normalized_scores[m] * w for m, w in collected.items()) / weight_total
-                       * sum(self.sub_metric_weights.values())) if weight_total else 0.0
+        # No DOI, or one with no Zenodo record: nothing to measure, so the
+        # input is left out of the score like a gap, but isn't shown as one.
+        if (citation_trace.get("zenodo") or {}).get("status") in ("no_doi", "not_found"):
+            sub_metrics["doi_resolutions"]["no_record"] = True
 
         return {
             "metric_name": "citation",
-            "score": round(total_score, 2),
-            "sub_metrics": {
-                "formal_citations": {
-                    "raw_value": formal_citations,
-                    "normalized_score": normalized_scores["formal_citations"],
-                    "weight": self.sub_metric_weights["formal_citations"],
-                    **({"not_collected": True} if formal_citations is None else {}),
-                },
-                "informal_mentions": {
-                    "raw_value": informal_mentions,
-                    "normalized_score": normalized_scores["informal_mentions"],
-                    "weight": self.sub_metric_weights["informal_mentions"],
-                    **({"not_collected": True} if informal_mentions is None else {}),
-                },
-                "dependent_packages": {
-                    "raw_value": dependent_packages,
-                    "normalized_score": normalized_scores["dependent_packages"],
-                    "weight": self.sub_metric_weights["dependent_packages"],
-                },
-                "doi_resolutions": {
-                    "raw_value": doi_resolutions,
-                    "normalized_score": normalized_scores["doi_resolutions"],
-                    "weight": self.sub_metric_weights["doi_resolutions"],
-                    **({"not_collected": True} if doi_resolutions is None else {}),
-                },
-            },
+            "score": _weighted_score(sub_metrics),
+            "sub_metrics": sub_metrics,
             # Unweighted evidence — stars/forks on the project's forge, shown
             # in reports but not part of the weighted score above. `platform`
             # labels them ("GitHub Stars", "GitLab Stars").
@@ -286,52 +318,107 @@ class CitationMetricCollector:
         }
 
     async def _declared_dois(self, package: Dict[str, Any]) -> Dict[str, Any]:
-        """DOIs the project asks to be cited by: from its CITATION.cff, or
-        failing that from a BibTeX/Markdown citation file at the root.
+        """DOIs the project asks to be cited by, from every place it may
+        declare them: the catalog entry's `doi` and `dois`, CITATION.cff
+        (any casing; its own DOI, preferred-citation and references), a
+        BibTeX/Markdown citation file at the root, and the README (DOIs in a
+        section headed "Citation", "Citing", "How to cite" ..., on a line
+        naming the package, or a Zenodo DOI badge).
 
-        Returns {"software": the record's own DOI or None, "all": every
-        distinct DOI -- the software DOI, preferred-citation, references}.
+        Returns {"software": the software record's own DOI or None, "all":
+        every distinct DOI, "sources": where each was found, "looked_in":
+        the places read}.
         """
-        result: Dict[str, Any] = {"software": None, "all": [], "sources": {}, "looked_in": []}
-        catalog = self._normalize_doi(package.get("doi"))
-        ref = self.forge.extract_ref(package.get("repo_url") or "")
-        if not ref:
-            if catalog:
-                result.update(all=[catalog], sources={catalog: "the catalog entry"})
-            return result
-        # Raw reads, not the REST API: no rate-limit quota spent on files
-        # most repositories don't have.
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
-            text = await self.forge.raw_text(client, ref, "CITATION.cff")
-            try:
-                cff = yaml.safe_load(text) if text else None
-            except Exception as e:
-                self.logger.debug(f"Could not parse CITATION.cff: {e}")
-                cff = None
-            # raw_text reads None for a missing file and a failed read alike;
-            # the raw host is rarely the one that fails, so "looked_in" says
-            # where the reads went, not that each file is confirmed absent.
-            looked_in = ["the catalog entry", "CITATION.cff"]
-            if isinstance(cff, dict):
-                result = {**self._dois_from_cff(cff, package.get("doi")), "looked_in": looked_in}
-                result["sources"] = {d: "CITATION.cff" for d in result["all"]}
-                if catalog:
-                    result["sources"][catalog] = "the catalog entry"
-            if result["all"]:
-                return result
+        result: Dict[str, Any] = {"software": None, "all": [], "sources": {},
+                                  "looked_in": ["the catalog entry"]}
 
-            for name in _BIBTEX_CITATION_FILES:
-                looked_in.append(name)
-                dois = self._dois_from_text(await self.forge.raw_text(client, ref, name) or "")
-                if dois:
+        def add(dois: List[Optional[str]], source: str) -> None:
+            for d in dois:
+                if d and d not in result["sources"] and len(result["all"]) < _MAX_DECLARED_DOIS:
+                    result["all"].append(d)
+                    result["sources"][d] = source
+
+        catalog_dois = package.get("dois")
+        catalog = [self._normalize_doi(package.get("doi"))] + [
+            self._normalize_doi(d) for d in (catalog_dois if isinstance(catalog_dois, list) else [])]
+        add(catalog, "the catalog entry")
+        software = catalog[0]
+
+        ref = self.forge.extract_ref(package.get("repo_url") or "")
+        if ref:
+            # Raw reads, not the REST API: no rate-limit quota spent on files
+            # most repositories don't have. The tree (shared with the other
+            # collectors) finds them in any casing: CodeScribe ships
+            # citation.cff.
+            async with httpx.AsyncClient(timeout=30.0, follow_redirects=True,
+                                         transport=RetryingTransport()) as client:
+                tree = await RepoTree.fetch(client, self.forge, ref)
+
+                def at_root(pattern: str, literal: str) -> Optional[str]:
+                    if tree is COLLECTION_GAP:
+                        return literal
+                    hits = tree.find(pattern)
+                    return hits[0] if hits else None
+
+                # raw_text reads None for a missing file and a failed read
+                # alike; "looked_in" says where the reads went, not that each
+                # file is confirmed absent.
+                path = at_root(r"^citation\.cff$", "CITATION.cff")
+                result["looked_in"].append(path or "CITATION.cff")
+                text = await self.forge.raw_text(client, ref, path) if path else None
+                try:
+                    cff = yaml.safe_load(text) if text else None
+                except Exception as e:
+                    self.logger.debug(f"Could not parse {path}: {e}")
+                    cff = None
+                if isinstance(cff, dict):
+                    from_cff = self._dois_from_cff(cff)
+                    software = software or from_cff["software"]
+                    add(from_cff["all"], path)
+
+                for name in _BIBTEX_CITATION_FILES:
+                    path = at_root(rf"^{re.escape(name)}$", name)
+                    if not path:
+                        continue
+                    result["looked_in"].append(path)
                     # These cite papers, not the software record itself, so
                     # none of them is taken as the software DOI.
-                    return {"software": None, "all": dois, "sources": {d: name for d in dois},
-                            "looked_in": looked_in}
-        if catalog and not result["all"]:
-            result.update(all=[catalog], sources={catalog: "the catalog entry"})
-        result["looked_in"] = looked_in
+                    add(self._dois_from_text(await self.forge.raw_text(client, ref, path) or ""), path)
+
+                path = at_root(_README, "README.md")
+                if path:
+                    result["looked_in"].append(path)
+                    readme = await self.forge.raw_text(client, ref, path) or ""
+                    add(self._dois_from_readme(readme, package.get("name") or ""), path)
+
+        # The Zenodo record DOI Resolutions reads: the declared software DOI,
+        # else any Zenodo DOI the project gives (a README badge, say).
+        result["software"] = software or next(
+            (d for d in result["all"] if _ZENODO_DOI.fullmatch(d)), None)
         return result
+
+    @classmethod
+    def _dois_from_readme(cls, text: str, name: str) -> List[str]:
+        """DOIs a README gives for citing the software: every DOI in a
+        section whose heading is about citing it, any DOI on a line that
+        names the package, and Zenodo DOIs (badges). Other DOIs -- papers
+        the README refers to for background or applications -- are not the
+        project's own."""
+        found: List[str] = []
+        lines = text.splitlines()
+        citing = False
+        for i, line in enumerate(lines):
+            heading = re.match(r"\s*#{1,6}\s+(.*)|\s*\*\*([^*]+)\*\*\s*:?\s*$", line)
+            underline = (i + 1 < len(lines) and line.strip()
+                         and re.fullmatch(r"\s*([=\-~^\"'`*+#])\1{2,}\s*", lines[i + 1]))
+            if heading or underline:
+                title = (heading.group(1) or heading.group(2)) if heading else line
+                citing = bool(_CITE_HEADING.search(title))
+                continue
+            if citing or (name and names(name, line)):
+                found += cls._dois_from_text(line)
+            found += [m.lower() for m in _ZENODO_DOI.findall(line)]
+        return list(dict.fromkeys(found))[:_MAX_DECLARED_DOIS]
 
     @classmethod
     def _dois_from_text(cls, text: str) -> List[str]:
@@ -343,7 +430,9 @@ class CitationMetricCollector:
         if not isinstance(value, str):
             return None
         m = re.search(r"10\.\d{4,9}/\S+", value)
-        return m.group(0).rstrip(".,;").lower() if m else None
+        if not m:
+            return None
+        return re.sub(r"\.(svg|png)$", "", m.group(0).rstrip(".,;").lower())
 
     @classmethod
     def _dois_from_cff(cls, cff: Dict[str, Any], catalog_doi: Optional[str] = None) -> Dict[str, Any]:
@@ -371,7 +460,13 @@ class CitationMetricCollector:
         """Formal academic citations: the larger of OpenAlex's distinct citing
         works and Semantic Scholar's count, or None if every lookup failed
         (not collected, rather than zero). `trace`, if given, records what
-        each source returned, for the report (see _citation_evidence)."""
+        each source returned, for the report (see _citation_evidence).
+
+        OpenAlex counts works citing any declared DOI or any paper titled
+        "<name>: ..." (see semantic_scholar.titled); Semantic Scholar is
+        asked about the first DOI -- the form most
+        software papers take, and how the papers a project never declared
+        are found (LLVM's CGO 2004 paper, ParaView's 2005 chapter)."""
         trace = {} if trace is None else trace
         doi = package.get("doi")
         dois = package.get("dois") or ([doi] if doi else [])
@@ -384,17 +479,32 @@ class CitationMetricCollector:
         citations: List[int] = []
         answered = False
 
-        if dois:
-            # OpenAlex first (often more comprehensive): distinct works
-            # citing any declared DOI, or the best single DOI if the
-            # combined query can't be made.
+        titled: List[Dict[str, Any]] = []
+        if name:
             try:
-                works = await self.openalex.citing_works(dois)
+                matches = await self.openalex.title_matches(name)
+                if matches is not None:
+                    answered = True
+                    # A declared paper is already counted by its DOI.
+                    titled = [w for w in matches
+                              if self._normalize_doi(w.get("doi")) not in dois]
+            except Exception as e:
+                self.logger.warning(f"OpenAlex title search failed: {e}")
+        trace["title_matches"] = titled
+
+        if dois or titled:
+            # OpenAlex first (often more comprehensive): distinct works
+            # citing any of them, or the best single DOI if the combined
+            # query can't be made.
+            try:
+                works = await self.openalex.citing_works(
+                    dois, [w["openalex_id"].rsplit("/", 1)[-1] for w in titled])
                 trace["openalex"] = works
                 if works["count"] is not None:
                     citations.append(works["count"])
                     answered = True
                 else:
+                    trace["title_matches"] = []
                     for d in dois:
                         openalex_data = await self.openalex.get_work_citations(d)
                         if openalex_data.get("status") != "failed":
@@ -403,16 +513,19 @@ class CitationMetricCollector:
             except Exception as e:
                 self.logger.warning(f"OpenAlex lookup failed: {e}")
 
-        try:
-            # Semantic Scholar: by DOI when there is one, else by title --
-            # a title search on a bare package name is the weakest signal.
-            ss_data = await self.semantic_scholar.get_citations(dois[0] if dois else None, name)
-            trace["semantic_scholar"] = ss_data
-            if ss_data.get("status") != "failed":
-                answered = True
-                citations.append(ss_data.get("citation_count", 0))
-        except Exception as e:
-            self.logger.warning(f"Semantic Scholar lookup failed: {e}")
+        # Semantic Scholar by DOI only. Its title search, a second title
+        # source, credited CAESAR with an unrelated "CAESAR: ..." FPGA paper
+        # that OpenAlex's search didn't rank; one title source is easier to
+        # check and costs a throttled request less per package.
+        if dois:
+            try:
+                ss_data = await self.semantic_scholar.get_citations(dois[0])
+                trace["semantic_scholar"] = ss_data
+                if ss_data.get("status") != "failed":
+                    answered = True
+                    citations.append(ss_data.get("citation_count", 0))
+            except Exception as e:
+                self.logger.warning(f"Semantic Scholar lookup failed: {e}")
 
         if not answered:
             return None
@@ -441,25 +554,6 @@ class CitationMetricCollector:
             trace["mentions"] = {"query": f'"{name}"', "count": count}
         return count
 
-    async def _get_dependent_packages(
-        self, client: httpx.AsyncClient, package: Dict[str, Any]
-    ) -> int:
-        """Get number of packages/repos that depend on this one (forks as a proxy)"""
-        ref = self.forge.extract_ref(package.get("repo_url", ""))
-        if not ref:
-            return 0
-
-        # Neither GitHub nor GitLab expose a "used by" count via their REST
-        # APIs (would need to scrape the web UI or use GraphQL); use forks
-        # as a proxy instead. This is independent of whether CITATION.cff
-        # exists. A collection gap reads the same as "0 forks" here --
-        # unweighted evidence, not scored, so this one field doesn't carry
-        # the same not_collected distinction the scored sub-metrics do.
-        stats = await self.forge.repo_info(client, ref)
-        if not stats or stats is COLLECTION_GAP:
-            return 0
-        return stats.get("forks", 0)
-
     async def _get_repo_stats(
         self, client: httpx.AsyncClient, package: Dict[str, Any]
     ) -> Dict[str, int]:
@@ -476,27 +570,42 @@ class CitationMetricCollector:
     async def _get_doi_resolutions(
         self, package: Dict[str, Any], trace: Optional[Dict[str, Any]] = None
     ) -> Optional[int]:
-        """Get DOI resolution statistics from Zenodo"""
-        doi = package.get("doi")
+        """Downloads plus views of the software's Zenodo record, or None
+        when there is nothing to measure (no software DOI, or no Zenodo
+        record for it; trace["zenodo"]["status"] says which) or the lookup
+        failed. Most projects have no Zenodo record, and scoring that as 0
+        cost them 10% of the Citation Score for a channel they don't use."""
+        trace = {} if trace is None else trace
+        # The software DOI, then any Zenodo DOI the project declares: a
+        # CITATION.cff's own DOI is often its paper's (CodeScribe), with the
+        # Zenodo record only in a README badge.
+        candidates = list(dict.fromkeys(
+            [package.get("doi")] + [d for d in package.get("dois") or [] if _ZENODO_DOI.fullmatch(d)]))
+        candidates = [d for d in candidates if d][:3]
 
-        if not doi:
-            return 0
+        if not candidates:
+            trace["zenodo"] = {"status": "no_doi"}
+            return None
 
-        try:
-            stats = await self.zenodo.get_doi_stats(doi)
-        except Exception as e:
-            self.logger.warning(f"Error fetching DOI stats: {e}")
-            return None
-        if stats.get("status") == "failed":
-            return None
-        if trace is not None:
+        for doi in candidates:
+            try:
+                stats = await self.zenodo.get_doi_stats(doi)
+            except Exception as e:
+                self.logger.warning(f"Error fetching DOI stats: {e}")
+                return None
+            if stats.get("status") == "failed":
+                return None
             trace["zenodo"] = {**stats, "doi": doi}
-        # Combine views and downloads
-        return stats.get("downloads", 0) + stats.get("views", 0)
+            if stats.get("status") == "found":
+                # Combine views and downloads
+                return stats.get("downloads", 0) + stats.get("views", 0)
+        trace["zenodo"]["doi"] = candidates[0]
+        return None
 
     # Normalization functions (0-100 scale)
 
-    def _normalize_citations(self, count: int) -> float:
+    @staticmethod
+    def _normalize_citations(count: int) -> float:
         """
         Normalize citation count to 0-100 scale
 
@@ -514,7 +623,8 @@ class CitationMetricCollector:
         normalized = min(100, (math.log10(count + 1) / math.log10(101)) * 100)
         return round(normalized, 2)
 
-    def _normalize_mentions(self, count: int) -> float:
+    @staticmethod
+    def _normalize_mentions(count: int) -> float:
         """
         Normalize informal mention count to 0-100 scale
 
@@ -529,7 +639,8 @@ class CitationMetricCollector:
         normalized = min(100, (count / 50) * 100)
         return round(normalized, 2)
 
-    def _normalize_dependents(self, count: int) -> float:
+    @staticmethod
+    def _normalize_dependents(count: int) -> float:
         """
         Normalize dependent package count to 0-100 scale
 
@@ -546,7 +657,8 @@ class CitationMetricCollector:
         normalized = min(100, (math.log10(count + 1) / math.log10(101)) * 100)
         return round(normalized, 2)
 
-    def _normalize_dois(self, count: int) -> float:
+    @staticmethod
+    def _normalize_dois(count: int) -> float:
         """
         Normalize DOI resolution count to 0-100 scale
 

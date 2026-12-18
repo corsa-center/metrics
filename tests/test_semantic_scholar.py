@@ -78,3 +78,113 @@ class TestTitleSearch:
         client, _ = _client(monkeypatch, lambda r: httpx.Response(200, json=data))
         result = asyncio.run(client.get_citations(None, "AMReX"))
         assert (result["status"], result["citation_count"], result["paper_id"]) == ("found", 12, "y")
+
+
+class TestTitled:
+    """A title-search hit is credited only when titled "<name>: ..." (audit:
+    CAESAR got 137 citations of an unrelated paper)."""
+
+    @pytest.mark.parametrize("name,title", [
+        ("LLVM", "LLVM: a compilation framework for lifelong program analysis & transformation"),
+        ("superlu_dist", "SuperLU_DIST: A scalable distributed-memory sparse direct solver"),
+        ("kokkos-kernels", "Kokkos Kernels: Performance Portable Sparse/Dense Linear Algebra"),
+        ("deephyper", "DeepHyper: Asynchronous Hyperparameter Search for Deep Neural Networks"),
+        ("CAESAR", "CAESAR: A Unified Framework for Foundation and Generative Models"),
+    ])
+    def test_name_colon_subtitle(self, name, title):
+        assert s2.titled(name, title)
+
+    @pytest.mark.parametrize("name,title", [
+        ("CAESAR", "CAESAR models for developmental toxicity"),
+        ("CAESAR", "Caesar: the life of a colossus"),
+        ("CAESAR", "Caesar : the life of a colossus"),
+        ("CodeScribe", "CoDescribe: An Intelligent Code Analyst"),
+        ("LLVM", "Numba: a LLVM-based Python JIT compiler"),
+        ("hdf5", None),
+    ])
+    def test_rejects_other_titles(self, name, title):
+        assert not s2.titled(name, title)
+
+    def test_title_search_takes_only_a_name_colon_title(self, monkeypatch):
+        data = {"data": [{"title": "CAESAR models for developmental toxicity", "citationCount": 137,
+                          "paperId": "x"}]}
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(200, json=data))
+        assert asyncio.run(client.get_citations(None, "CAESAR"))["status"] == "not_found"
+
+
+class TestRetries:
+    """Semantic Scholar throttles with 429 and no Retry-After; a refused
+    request is retried rather than reported Unavailable (audit: 35/78
+    packages lost formal citations, 52/78 mentions)."""
+
+    def test_429_is_retried_until_it_succeeds(self, monkeypatch):
+        replies = [httpx.Response(429), httpx.Response(503),
+                   httpx.Response(200, json={"citationCount": 9, "title": "T", "paperId": "p"})]
+        client, seen = _client(monkeypatch, lambda r: replies[len(seen) - 1])
+        result = asyncio.run(client.get_citations("10.1/a"))
+        assert (result["status"], result["citation_count"], len(seen)) == ("found", 9, 3)
+
+    def test_mentions_survive_a_throttled_page(self, monkeypatch):
+        replies = [httpx.Response(429), httpx.Response(200, json={"data": [{"title": "AMReX"}]})]
+        client, seen = _client(monkeypatch, lambda r: replies[len(seen) - 1])
+        assert asyncio.run(client.get_mentions("AMReX")) == 1
+
+    def test_backoff_grows_and_gives_up_after_the_last_attempt(self, monkeypatch):
+        waits = []
+
+        async def record(seconds):
+            waits.append(seconds)
+        monkeypatch.setattr(s2, "_backoff", record)
+        client, seen = _client(monkeypatch, lambda r: httpx.Response(429))
+        assert asyncio.run(client.get_citations("10.1/a"))["status"] == "failed"
+        assert len(seen) == s2._ATTEMPTS
+        assert waits == [2, 4, 8, 16]
+
+    def test_retry_after_is_honoured_up_to_the_cap(self, monkeypatch):
+        waits = []
+
+        async def record(seconds):
+            waits.append(seconds)
+        monkeypatch.setattr(s2, "_backoff", record)
+        replies = [httpx.Response(429, headers={"Retry-After": "7"}),
+                   httpx.Response(429, headers={"Retry-After": "3600"})]
+        client, seen = _client(monkeypatch, lambda r: replies[len(seen) - 1])
+        assert asyncio.run(client.get_citations("10.1/a"))["status"] == "failed"
+        assert waits == [7.0] and len(seen) == 2
+
+    def test_not_found_is_not_retried(self, monkeypatch):
+        client, seen = _client(monkeypatch, lambda r: httpx.Response(404))
+        assert asyncio.run(client.get_citations("10.1/a"))["status"] == "not_found"
+        assert len(seen) == 1
+
+
+def test_api_key_is_sent_on_every_request(monkeypatch):
+    seen = []
+    real = httpx.AsyncClient
+
+    def handler(request):
+        seen.append(request)
+        return httpx.Response(200, json={"data": []})
+    monkeypatch.setattr(s2.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    client = SemanticScholarClient({"api_key": "k"})
+    asyncio.run(client.get_citations("10.1/a", "AMReX"))
+    asyncio.run(client.get_mentions("AMReX"))
+    assert seen and all(r.headers.get("x-api-key") == "k" for r in seen)
+
+
+class TestCommonWordNames:
+    """A name that's an ordinary word matches thousands of unrelated papers
+    (CAESAR: 5,178); that count isn't credited."""
+
+    def test_more_papers_than_the_pages_hold_is_not_collected(self, monkeypatch):
+        client, seen = _client(monkeypatch, lambda r: httpx.Response(200, json={
+            "total": 250000, "data": [{"title": "CAESAR"}] * 1000, "token": "t"}))
+        assert asyncio.run(client.get_mentions("CAESAR")) is None
+        assert len(seen) == 1
+
+    def test_running_out_of_pages_is_not_collected(self, monkeypatch):
+        client, seen = _client(monkeypatch, lambda r: httpx.Response(200, json={
+            "data": [{"title": "CAESAR"}], "token": "t"}))
+        assert asyncio.run(client.get_mentions("CAESAR")) is None
+        assert len(seen) == SemanticScholarClient.MENTION_PAGES

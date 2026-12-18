@@ -102,20 +102,37 @@ shown only when it is above zero.
 
 | Rendered metric | Source | In the Citation Score? |
 |---|---|---|
-| Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's DOIs, and Semantic Scholar's citation count (by DOI, or by title when there is no DOI) | Yes, 40% |
-| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched) | Yes, 20% |
-| DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record | Yes, 10% |
+| Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count for the first DOI | Yes, 40% |
+| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched). Not collected when over 10,000 papers match the name: a name that common is an ordinary word (CAESAR, VisIt) | Yes, 20% |
+| DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record; no row, and not scored, when it has none | Yes, 10% |
 | GitHub (or GitLab) Stars | Forge API | No, context only |
-| GitHub (or GitLab) Forks | Forge API | No row of its own in the score, but see Dependent Packages below |
-| Reverse-Dependency Analysis | ecosyste.ms package registries: dependent packages and repositories (from 4.2.7's data) | No, evidence only |
+| GitHub (or GitLab) Forks | Forge API | No, context only |
+| Reverse-Dependency Analysis | ecosyste.ms package registries and Spack (from 4.2.7's data): the largest dependent-package count across registries, plus dependent repositories when any were found | The package count is Dependent Packages, 30% |
 | Package-Manager Downloads | ecosyste.ms package registries, per registry (from 4.2.7's data) | No, evidence only |
 | Citation Score | Computed, see below | (the composite) |
 
-**Dependent Packages** is the fourth input to the Citation Score (30%). GitHub
-and GitLab expose no "used by" count, so it is the repository's **fork count**.
-It has no row of its own, since the Forks row already shows that number; the
-real reverse dependencies are the Reverse-Dependency Analysis row, which is not
-part of the score.
+**The software's papers** are every DOI the project declares, wherever it
+declares it: the catalog entry's `doi` and `dois` (see
+[PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)); CITATION.cff in any casing (its own
+DOI, `preferred-citation` and `references`); a CITATION/CITATIONS `.md`/`.bib`
+file at the root; and the README -- DOIs in a section headed "Citation",
+"Citing", "How to cite" and the like, on a line that names the package, or in
+a Zenodo DOI badge. Other README DOIs (background reading, applications) are
+not counted. Up to 10 DOIs are used.
+
+To these OpenAlex adds up to 5 papers titled "*name*: …" (LLVM's "LLVM: A
+Compilation Framework…", ParaView's "ParaView: An End-User Tool…") from a
+search on the package name -- the form most software papers take, and the
+only way to find a paper the project doesn't declare. A title that merely
+contains the name doesn't count ("CAESAR models for developmental toxicity"
+isn't CAESAR), and case must match unless the catalog name is all lower case.
+The evidence says when the count rests on a title match; declaring the papers
+makes it exact.
+
+**Dependent Packages** is the fourth input to the Citation Score (30%): the
+dependent-package count the Reverse-Dependency Analysis row shows, from 4.2.7
+Collaboration's registry lookups. It is 0 for a package in no registry, and
+not collected when 4.2.7 didn't run. Forks are shown but not scored.
 
 #### How the Citation Score is calculated
 
@@ -124,15 +141,16 @@ Each input is first put on a 0–100 scale:
 | Input | Scale | Examples |
 |---|---|---|
 | Formal Citations (*n*) | 100 × log₁₀(*n*+1) / log₁₀(101), capped at 100 | 1 → 15, 10 → 52, 100+ → 100 |
-| Dependent Packages, i.e. forks (*n*) | the same log scale | 10 → 52, 100+ → 100 |
+| Dependent Packages (*n*) | the same log scale | 10 → 52, 100+ → 100 |
 | Informal Mentions (*n*) | 2 × *n*, capped at 100 | 5 → 10, 50+ → 100 |
 | DOI Resolutions (*n*) | 100 × log₁₀(*n*+1) / log₁₀(1001), capped at 100 | 10 → 35, 100 → 67, 1000+ → 100 |
 
 The Citation Score is the weighted sum: 0.40 × Formal Citations + 0.30 ×
 Dependent Packages + 0.20 × Informal Mentions + 0.10 × DOI Resolutions, on a
 0–100 scale. An input that couldn't be collected this run (Semantic Scholar
-rate-limited, say) is left out and the remaining weights are rescaled to add up
-to 1, so a gap isn't scored as zero. A fork lookup that fails reads as 0 forks.
+still refusing after its retries, say), or that doesn't apply (no Zenodo record
+for DOI Resolutions), is left out and the remaining weights are rescaled to add
+up to 1, so a gap isn't scored as zero.
 
 The weights can be changed under `metric_weights.impact_metrics.citation.sub_metrics`
 in the orchestrator config; the defaults above are in
@@ -611,7 +629,9 @@ section as unweighted evidence, the same way GitHub stars/forks already are:
 
 - **Reverse-Dependency Analysis** — the same `dependent_packages` /
   `dependent_repos` counts 4.2.7 scores against, rendered under 4.1.1 too
-  (the largest count across registries, not a sum).
+  (the largest count across registries, not a sum). The package count is the
+  Citation Score's Dependent Packages input; the repository count is shown
+  only when above zero.
 - **Package-Manager Downloads** — `downloads` / `downloads_period`
   per registry, shown when the total is above zero. Not scored: `downloads_period` differs by registry ("total"
   for conda, "last-month" for PyPI), so raw totals aren't comparable across

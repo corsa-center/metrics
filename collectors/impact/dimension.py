@@ -58,6 +58,24 @@ class ImpactDimensionCollector(DimensionCollector):
 
         return self.placeholder(package)
 
+    def credit_dependents(self, result: Dict[str, Any], ecosystem: Dict[str, Any]) -> Dict[str, Any]:
+        """`result` with the citation score's Dependent Packages input taken
+        from the Ecosystem dimension's 4.2.7 Collaboration result (see
+        citation.credit_dependents). The orchestrator calls this once both
+        dimensions have run; they run concurrently."""
+        citation = result.get("sub_results")
+        if not isinstance(citation, dict) or not citation.get("sub_metrics"):
+            return result
+        from collectors.impact.citation import credit_dependents
+
+        collaboration = ((ecosystem or {}).get("sub_results") or {}).get("collaboration")
+        citation = credit_dependents(citation, collaboration)
+        score = citation.get("score")
+        if not isinstance(score, (int, float)) or isinstance(score, bool):
+            return result
+        return {**result, "sub_results": citation, "score": score,
+                "score_components": {"citation": score}}
+
     def raw_metrics(self, result: Dict[str, Any]) -> Dict[str, Any]:
         """Impact's sub_results is the citation result itself, so it goes
         under `citation`, matching the other dimensions' layout."""
