@@ -8,7 +8,7 @@ one per scheduled invocation caps what any single run attempts.
 """
 
 import asyncio
-from unittest.mock import patch, AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 
 import pytest
 

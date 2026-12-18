@@ -140,7 +140,8 @@ class TestContainersAnywhereInTree:
 
 class TestPythonPackageAsPortableBuild:
     def _collect(self, collector, paths, pyproject=None):
-        import asyncio, base64
+        import asyncio
+        import base64
         from unittest.mock import AsyncMock, patch
         tree = RepoTree(FakeForge(), "o/r", paths, truncated=False)
         content = {"content": base64.b64encode(pyproject.encode()).decode()} if pyproject else None

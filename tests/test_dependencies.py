@@ -227,7 +227,7 @@ class TestSpackInItsOwnJob:
         from collectors.dependencies import spack_request
         pin = "https://github.com/SCOREC/scorec-spack-packages.git#" + "a" * 40
         request = spack_request([
-            {"name": "pcms", "repo_url": "https://github.com/SCOREC/pcms", "spack_repo": pin, "password_sha256": "x"},
+            {"name": "pcms", "repo_url": "https://github.com/SCOREC/pcms", "spack_repo": pin, "published": False},
             {"name": "darshan", "repo_url": "https://github.com/darshan-hpc/darshan", "spack_package": "darshan-runtime"},
             {"name": "no url"},
         ])

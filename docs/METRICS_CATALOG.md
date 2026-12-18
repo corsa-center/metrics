@@ -10,8 +10,8 @@ the report.
 
 The report defines three dimensions — **4.1 Impact**, **4.2 Sustainability**,
 **4.3 Quality** — and 19 sections beneath them. Sub-metric names below are the
-report's own; they are also the labels used by the `../package_config` override
-files and by `SECTIONS` in [`formatters/dashboard/__init__.py`](../formatters/dashboard/__init__.py).
+report's own; they are also the labels used by the overrides in metrics_packages'
+`package_config/` files and by `SECTIONS` in [`formatters/dashboard/__init__.py`](../formatters/dashboard/__init__.py).
 
 > [!NOTE]
 > Throughout the metrics collection framework and sustainability dashboard, we refer to 'Ecosystem' in place of the CASS 'Sustainability' dimension.
@@ -32,11 +32,13 @@ is a stub.
 | a value with ✓ | Measured, and meets its threshold. | Yes, as a pass |
 | a value with ✗, or 0 | Measured, and below its threshold -- including a lookup that succeeded and found nothing (no Code of Conduct file, no OpenSSF Scorecard published for the repository). | Yes, as a miss |
 | "Not yet implemented" | The framework has no collector for this sub-metric yet. It reads the same for every package and every run. | No |
-| "Unavailable this run" | A collector exists, but this run couldn't get an answer: an API call failed or was rate-limited, or the collector is turned off in the config. The next run may fill it in. | No |
+| "Unavailable this run" | A collector exists, but this run couldn't get an answer: an API call failed or was rate-limited. The next run may fill it in. | No |
 | "Not applicable", "Unavailable", or a short note (e.g. a sample too small to judge) | Measured, but the result can't fairly be called a pass or a miss; the row says why. | No |
 
 A section's "Score: X/Y" counts only the ✓ and ✗ rows, so neither "Not yet
-implemented" nor "Unavailable this run" lowers it.
+implemented" nor "Unavailable this run" lowers it. A collector turned off in the
+config usually removes its section altogether; the dashboard lists it as
+excluded by configuration.
 
 Each collected sub-metric below now lists a **Meets threshold when** column —
 the value it's checked against today. Framed as a threshold rather than
@@ -80,8 +82,9 @@ up yet.
 | 4.3.7 | Performance and Efficiency | ⬜ 0/10 |
 | 4.3.8 | Software Supply Chain Integrity | 4/5 |
 
-A stub section renders nothing unless the package's `../package_config` file
-supplies overrides, in which case it renders those values against a 0/N score.
+A stub section renders nothing unless the package's `package_config/` file
+supplies overrides, in which case it renders those values. Its score counts
+only override values that carry ✓ or ✗, and reads "Not collected" otherwise.
 
 ---
 
@@ -93,18 +96,48 @@ supplies overrides, in which case it renders those values against a 0/N score.
 
 This section renders its own labels rather than the report's five sub-metric
 names, because the underlying sources return directly comparable counts. None
-of these rows are evaluated against a threshold — they're reported as raw
-counts (or, for Citation Score, a computed composite), not a pass/fail bar.
+of these rows are evaluated against a threshold: they're reported as raw
+counts, plus the Citation Score composite, not a pass/fail bar. A count row is
+shown only when it is above zero.
 
-| Rendered metric | Status | Source |
+| Rendered metric | Source | In the Citation Score? |
 |---|---|---|
-| Formal Citations | ✅ | Semantic Scholar, OpenAlex |
-| Informal Mentions | ✅ | Semantic Scholar |
-| Dependent Packages | ✅ | GitHub API |
-| DOI Resolutions | ✅ | Zenodo |
-| GitHub Stars | ✅ | GitHub API |
-| GitHub Forks | ✅ | GitHub API |
-| Citation Score | ✅ | computed |
+| Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's DOIs, and Semantic Scholar's citation count (by DOI, or by title when there is no DOI) | Yes, 40% |
+| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched) | Yes, 20% |
+| DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record | Yes, 10% |
+| GitHub (or GitLab) Stars | Forge API | No, context only |
+| GitHub (or GitLab) Forks | Forge API | No row of its own in the score, but see Dependent Packages below |
+| Reverse-Dependency Analysis | ecosyste.ms package registries: dependent packages and repositories (from 4.2.7's data) | No, evidence only |
+| Package-Manager Downloads | ecosyste.ms package registries, per registry (from 4.2.7's data) | No, evidence only |
+| Citation Score | Computed, see below | (the composite) |
+
+**Dependent Packages** is the fourth input to the Citation Score (30%). GitHub
+and GitLab expose no "used by" count, so it is the repository's **fork count**.
+It has no row of its own, since the Forks row already shows that number; the
+real reverse dependencies are the Reverse-Dependency Analysis row, which is not
+part of the score.
+
+#### How the Citation Score is calculated
+
+Each input is first put on a 0–100 scale:
+
+| Input | Scale | Examples |
+|---|---|---|
+| Formal Citations (*n*) | 100 × log₁₀(*n*+1) / log₁₀(101), capped at 100 | 1 → 15, 10 → 52, 100+ → 100 |
+| Dependent Packages, i.e. forks (*n*) | the same log scale | 10 → 52, 100+ → 100 |
+| Informal Mentions (*n*) | 2 × *n*, capped at 100 | 5 → 10, 50+ → 100 |
+| DOI Resolutions (*n*) | 100 × log₁₀(*n*+1) / log₁₀(1001), capped at 100 | 10 → 35, 100 → 67, 1000+ → 100 |
+
+The Citation Score is the weighted sum: 0.40 × Formal Citations + 0.30 ×
+Dependent Packages + 0.20 × Informal Mentions + 0.10 × DOI Resolutions, on a
+0–100 scale. An input that couldn't be collected this run (Semantic Scholar
+rate-limited, say) is left out and the remaining weights are rescaled to add up
+to 1, so a gap isn't scored as zero. A fork lookup that fails reads as 0 forks.
+
+The weights can be changed under `metric_weights.impact_metrics.citation.sub_metrics`
+in the orchestrator config; the defaults above are in
+[`citation.py`](../collectors/impact/citation.py). The Citation Score is also the
+Impact dimension's score, since 4.1.1 is Impact's only collected section.
 
 ### 4.1.2 Field Research Impact
 **Path:** `impact/field_research`
@@ -128,11 +161,11 @@ literature. See "Remaining work" in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Enhanced Document Detection | ✅ | ≥2 of CoC / Governance / Contributing found | CODE_OF_CONDUCT / GOVERNANCE / CONTRIBUTING files at the root, `../.github`, `docs/`, or deeper in the project's own top-level documentation tree (`docs/source/…`, `src/docs/…`); contributor guidelines may also be a README "Contributing" section that describes a process (fork/branch/pull request/issues/style/tests/review) |
+| Enhanced Document Detection | ✅ | ≥2 of CoC / Governance / Contributing found | CODE_OF_CONDUCT / GOVERNANCE / CONTRIBUTING files at the root, `.github/`, `docs/`, or deeper in the project's own top-level documentation tree (`docs/source/…`, `src/docs/…`); contributor guidelines may also be a README "Contributing" section that describes a process (fork/branch/pull request/issues/style/tests/review). Documents still missing are looked for in the owner's `governance` and `.github` repositories |
 | Governance Keyword Analysis | ✅ | ≥2 of 4 concept groups (decision process, defined roles, membership lifecycle, conflict resolution) found in the text | read from the full governance/CoC/contributing documents |
-| OpenSSF Badge Integration | ✅ | badge progress ≥100%; or, when **substituted** by an *OpenSSF Scorecard* row, each individual check scores ≥7/10 | `bestpractices.dev`, level + percentage. Scorecard (`api.securityscorecards.dev`) substitutes in with a per-check breakdown of failing checks whenever scorecard data exists, so the section is always 5 rows. With neither a Scorecard nor a badge entry the row reads "No OpenSSF Scorecard found ✗"; only a failed lookup reads "Unavailable this run" |
+| OpenSSF Badge Integration | ✅ | the OpenSSF Scorecard's overall score is ≥7/10; with no Scorecard, a Best Practices badge at 100% | When a Scorecard exists (`api.securityscorecards.dev`) the row is labelled *OpenSSF Scorecard* and lists each check scoring below 7/10. Without one, a `bestpractices.dev` badge entry is shown instead, labelled *OpenSSF Best Practices Badge*. An override keyed "OpenSSF Badge Integration" therefore applies only when neither exists. With neither a Scorecard nor a badge entry the row reads "No OpenSSF Scorecard found ✗"; only a failed lookup reads "Unavailable this run" |
 | CHAOSS Governance Metrics | ✅ | weighted score ≥60/100 | [`chaoss_governance.py`](../collectors/ecosystem/chaoss_governance.py) — weighted 0–100 health score, with a per-category breakdown (popularity 15%, docs 20%, time-to-close 15%, issue age 10%, PR closure ratio 15%, release frequency 15%, issue inclusivity 10%). A category that couldn't be measured is dropped from both the score and its weight, not counted as 0 |
-| Governance Effectiveness Assessment | ✅ | CODEOWNERS present **and** governance docs touched within 1,095 days (3 years) | |
+| Governance Effectiveness Assessment | ✅ | CODEOWNERS present (root, `docs/` or `.github/`) **and** the GOVERNANCE or CONTRIBUTING document changed within 1,095 days (3 years) | the Code of Conduct's age isn't considered |
 
 > `community_health.py` is named for the report's older phrasing but is the
 > **4.2.1** collector: it detects governance documents. It has nothing to do
@@ -142,7 +175,7 @@ literature. See "Remaining work" in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
 case-sensitive, so the old enumerated pattern list could only match spellings
 somebody thought to write down. ADIOS2 names its guide `Contributing.md`, which
 no list of upper/lower variants catches, and the file was invisible. The root,
-`../.github` and `docs/` directories are now listed once and matched
+`.github/` and `docs/` directories are now listed once and matched
 case-insensitively — fewer requests as well as more hits.
 
 ### 4.2.2 Open-Source Licensing and FAIR Compliance
@@ -154,11 +187,11 @@ three)
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Enhanced License Detection | ✅ | a license is identified, from the API or the text fallback | GitHub License API and SPDX identifier, falling back to the family named in the licence text |
-| Automated FAIR4RS Assessment | ✅ | ≥3 of the 4 FAIR4RS principles satisfied: **Findable** (a DOI in CITATION.cff, or `.zenodo.json`), **Accessible** (a license identified), **Interoperable** (a CITATION.cff exists, or `codemeta.json`), **Reusable** (a license identified **and** ≥1 GitHub release or version tag exists) | each principle is an AND/OR of independently-fetched signals; one that couldn't be fully checked (a gap on one signal, with the others not yet enough to decide it either way) is excluded rather than counted against the total |
-| OSI License Validation | ✅ | the identified license is on the SPDX/OSI-approved list | a text-resolved family counts as approved too |
-| License Exception Handling | ✅ | a license family is identified — from the API, or recovered from the text when GitHub returns `NOASSERTION` | plus exception / extra-terms markers surfaced as detail |
-| FAIR Metadata Assessment | ✅ | ≥4 of 6 citation fields present (title, authors, version, license, repository-code, DOI) | CITATION.cff; without one, BibTeX entries in a root-level citation file (`CITATION.bib`, `CITATIONS.md`, …). BibTeX fields are scored here only — not in FAIR4RS, since a cited paper's DOI identifies the paper, not the software |
+| Enhanced License Detection | ✅ | a license is identified, from the API or the text fallback | the forge's license API and SPDX identifier. When it returns `NOASSERTION`, "Other" or nothing, falls back to the licence named in the text, then the licence's standard clauses reproduced without a name, then the licence declared in CITATION.cff |
+| Automated FAIR4RS Assessment | ✅ | ≥3 of the 4 FAIR4RS principles satisfied: **Findable** (a DOI in CITATION.cff, or `.zenodo.json` / `zenodo.json`), **Accessible** (a license identified), **Interoperable** (a CITATION.cff exists, or `codemeta.json`), **Reusable** (a license identified **and** ≥1 release, or a version tag among the 20 most recent tags) | each principle is an AND/OR of independently-fetched signals; one that couldn't be fully checked (a gap on one signal, with the others not yet enough to decide it either way) is excluded rather than counted against the total |
+| OSI License Validation | ✅ | the license is one of the 12 OSI-approved licenses the framework knows (`KNOWN_LICENSES` in [`licensing.py`](../collectors/ecosystem/licensing.py): MIT, Apache-2.0, GPL-2.0/3.0, LGPL-2.1/3.0, BSD-2/3-Clause, MPL-2.0, AGPL-3.0, Unlicense, ISC) | any other license reads "Unknown" ✗; a family resolved from the text counts as approved |
+| License Exception Handling | ✅ | a license family is identified — from the API, or recovered by the fallbacks above when the API can't name it | plus exception / extra-terms markers surfaced as detail |
+| FAIR Metadata Assessment | ✅ | ≥4 of 6 citation fields present (title, authors, version, license, repository-code, DOI) | CITATION.cff; without one, BibTeX entries in a root-level citation file (`CITATION.bib`, `CITATIONS.md`, …) or under the README's Citation / How to cite heading. BibTeX fields are scored here only — not in FAIR4RS, since a cited paper's DOI identifies the paper, not the software |
 
 **GitHub returns `NOASSERTION` for any licence it cannot match verbatim.** HDF5's
 LICENSE states plainly that the software "is covered by the 3-clause BSD
@@ -178,7 +211,7 @@ for every other project with a modified licence.)
 | Maintenance Mode Indicator Detection | ✅ | not archived, and no maintenance-mode keywords in the description | `archived` flag + description keywords |
 | Activity Trend Monitoring | ✅ | last 13 weeks' commit volume is stable or increasing vs. the previous 13 | `/stats/participation` |
 | Release Pattern Assessment | ✅ | ≥1 release in the last year | `/releases`, plus version tags without a Release object (dated by the annotated tag or its commit; release candidates, alphas, betas and `<name>-YYYY-MM-DD` compatibility snapshots excluded) |
-| Multi-Channel Communication Activity | ✅ | ≥2 of: Discussions, wiki, GitHub Issues, mailing list, chat, forum, help-desk link in the README | Discussions flag; wiki only if it has pages (GitHub's `has_wiki` flag is on by default); issue tracker only if ≥5 of the newest issues from the last year were filed from outside the maintainer group; links detected in the README |
+| Multi-Channel Communication Activity | ✅ | ≥2 of: Discussions, wiki, GitHub Issues, mailing list, chat, forum, help-desk link in the README | Discussions flag; wiki only if it has pages (GitHub's `has_wiki` flag is on by default); issue tracker only if ≥5 issues opened in the last year came from outside the maintainer group (up to 500 scanned); links detected in the README |
 | Contributor Abandonment Forecasting | ✅ | departure rate ≤50% (unmeasurable if there's no prior-year contributor history to compare against) | contributors active in the prior 52 weeks who committed nothing in the last 52, from `/stats/contributors` |
 
 ### 4.2.4 Engagement
@@ -191,14 +224,14 @@ for every other project with a modified licence.)
 | Issue Resolution Analysis | ✅ | median time to close < 720 hours (30 days), over up to 100 of the newest issues opened between a year ago and 30 days ago; still-open issues count as unresolved | search API, fixed cohort — not the recently-updated sample, which only sees recent closures of any age |
 | Pull Request Flow Assessment | ✅ | merge rate > 50% | `/pulls`, median cycle time |
 | Support Request Closure Analysis | ✅ | issues opened per issue closed between a year ago and 30 days ago < 2.0 | search API totals for that window (the report's "closed versus opened ... over time") |
-| Engagement Quality Metrics | ✅ | median comments per issue ≥2 | |
-| Communication Pattern Analysis | ✅ | ≥70% of issues answered within a week | |
-| Community Participation Assessment | ✅ | ≥15% of issues and PRs opened by non-maintainers (`author_association`) | |
+| Engagement Quality Metrics | ✅ | median comments per issue ≥2 | discussion issues only: maintainer-filed issues with no comments are left out |
+| Communication Pattern Analysis | ✅ | ≥70% of issues answered within a week | discussion issues only, as above |
+| Community Participation Assessment | ✅ | ≥15% of issues and PRs opened by non-maintainers (`author_association`) | discussion issues only, as above |
 
 **The issue sample was silently 4 items.** GitHub's `/issues` endpoint returns
 pull requests too and offers no way to exclude them, so one page of 30 yielded
 26 PRs and 4 real issues on HDF5 — every median in this section was computed
-from those four. Pages of 100 are now pulled until 30 issues are in hand.
+from those four. Pages of 100 are now pulled until 30 issues that aren't internal triage tickets are in hand (at most 4 pages).
 Fixing it moved HDF5's median first response from 301 hours to 26, its median
 close time from 1463 to 928, and its backlog ratio from 3.00 to 2.00.
 
@@ -226,8 +259,9 @@ ADIOS2 53%, zfp 93%.
 
 > "New" is inferred by comparing each author's all-time contribution count
 > against their commits in the window, rather than walking the whole log to find
-> each first commit. Cheap and accurate for normal repos; it misses anyone whose
-> recent commits exceed the 10-page pagination cap.
+> each first commit. Cheap and accurate for normal repos. When the 10-page
+> pagination cap ends the walk before a year is covered, the newcomer rows read
+> "Not measurable" unless newcomers were already found.
 
 ### 4.2.6 Welcomeness
 **Path:** `ecosystem/welcomeness`
@@ -241,7 +275,7 @@ ADIOS2 53%, zfp 93%.
 | Contributor Journey Mapping | 🔲 | — | — |
 | Language and Communication Review | 🔲 | — | needs NL analysis of documentation |
 | Leadership Role Representation | 🔲 | — | needs maintainer demographics |
-| Decision-Making Visibility | ✅ | ≥2 of: Discussions, wiki, Pages, roadmap doc, meeting notes, decision records, governance doc | `has_discussions` / `has_wiki` / `has_pages` plus roadmap, meeting notes, decision records, governance doc |
+| Decision-Making Visibility | ✅ | ≥2 of: Discussions, wiki (with pages), Pages, a mailing list / forum / chat linked from the README, roadmap doc, meeting notes, decision records, governance doc | `has_discussions` / `has_wiki` / `has_pages`, README links, plus roadmap, meeting notes, decision records, governance doc |
 
 ### 4.2.7 Collaboration
 **Path:** `ecosystem/collaboration`
@@ -249,7 +283,7 @@ ADIOS2 53%, zfp 93%.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Advanced Dependency Analysis | ✅ | ≥2 distinct package ecosystems carrying the software | |
+| Advanced Dependency Analysis | ✅ | ≥2 distinct package ecosystems carrying the software | ecosyste.ms by repository URL; Spack via the orchestrator's Spack match; conda-forge looked up by name on anaconda.org, counted only when its metadata links back to the repository |
 | Cross-project Reference Detection | 🔲 | — | the report specifies AI analysis of issues and PRs |
 | Interoperability Assessment | 🔲 | — | needs domain-specific standards knowledge |
 | Collaboration Network Analysis | ✅ | ≥10 dependent packages **or** ≥50 dependent repositories | registry dependents (ecosyste.ms, Spack, conda-forge), plus source-level dependents from the project's [dependency-audit](https://github.com/corsa-center/dependent-audit) graph in `corsa-center/project-dependent-tracking` (high/medium-confidence `DEPENDS_ON` edges from other organizations; vendored copies and mirrors excluded). The larger repository count stands. Without an audit graph, a registry shortfall is *not collected* — registries can't see code consumed from source — while a registry count that already clears the bar still passes |
@@ -321,14 +355,14 @@ only 9 packages); both are real evidence of ecosystem integration.
 
 ### 4.2.10 Project Longevity and Community Health
 **Path:** `ecosystem/project_longevity`
-**Collector:** none of its own — derived in the dashboard formatter (`formatters/dashboard/ecosystem.py`)
-([`../orchestrator.py`](../orchestrator.py)) from data `active_maintenance.py`
+**Collector:** none of its own — derived in the dashboard formatter
+([`formatters/dashboard/ecosystem.py`](../formatters/dashboard/ecosystem.py)) from data `active_maintenance.py`
 already fetched for 4.2.3. Costs **zero additional API calls**.
 
 | Sub-metric | Status | Meets threshold when | Derivation |
 |---|---|---|---|
 | Comprehensive Activity Analysis | ✅ | ≥2 of 3 dimensions active: >0 commits in 52w, ≥1 release/yr, active in ≥26 of the last 52 weeks | commits, releases and sustained activity |
-| Contributor Viability Assessment | ✅ | bus factor ≥3 (same threshold as 4.2.3 and 4.3.6, so the same number can't read healthy in one section and at-risk in another) | |
+| Contributor Viability Assessment | ✅ | bus factor ≥3 (same threshold as 4.3.6's Knowledge Distribution Analysis, so the same number can't read healthy in one section and at-risk in another; 4.2.3 shows it unscored) | |
 | Maintenance Mode Detection | ✅ | no warnings: not archived, no maintenance-mode keywords, pushed within the last 365 days | archived flag, description keywords, days since last push |
 | Community Health Trends | ✅ | 52-week commit trend is stable or increasing | |
 | Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
@@ -373,14 +407,14 @@ the CI workflow definitions.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Advanced Static Analysis | ✅ | ≥1 defect-finding tool found (Sonar, Coverity, cppcheck, Semgrep, clang-tidy, sanitizers; mypy, Pyright, Bandit for Python; hosted services CodeFactor, Codacy, SonarCloud, DeepSource, Coverity Scan) | configs and analysis workflows, plus a README badge for this repository for hosted services, which leave no config file; style linters (ruff, black, flake8) deliberately not counted |
-| Enhanced Security Analysis | ✅ | CodeQL runs, from a workflow file or GitHub's default setup (enabled in repository settings, no file in the tree) | workflow files; Actions workflows list for default setup |
+| Advanced Static Analysis | ✅ | ≥1 defect-finding tool found (Sonar, Coverity, cppcheck, Semgrep, clang-tidy, scan-build, Flawfinder, sanitizers; mypy, Pyright, Bandit for Python; hosted services CodeFactor, Codacy, SonarCloud, DeepSource, Coverity Scan) | configs and analysis workflows, plus a README badge for this repository for hosted services, which leave no config file; style linters (ruff, black, flake8) deliberately not counted |
+| Enhanced Security Analysis | ✅ | CodeQL runs, from a workflow file or GitHub's default setup (enabled in repository settings, no file in the tree); on GitLab, the SAST template is included in `.gitlab-ci.yml` | workflow files; Actions workflows list for default setup |
 | CERT Guidelines Compliance | ✅ | ≥1 hardening indicator found (warnings-as-errors, fortify source, stack protector, sanitizers, explicit CERT/MISRA reference) | hardening flags, sanitizers and explicit CERT/MISRA references. Not applicable (excluded, not failed) when none are found and the primary language is one CERT has no standard for (Python, R, Julia, JavaScript/TypeScript, MATLAB, notebooks) |
-| Test Coverage Excellence | ✅ | ≥80% line coverage | Codecov v2 public API. With no Codecov project, "not collected" rather than failed if CI shows coverage being measured (`--coverage`, gcovr/lcov, pytest-cov, Coveralls, a Coverage build) |
+| Test Coverage Excellence | ✅ | ≥80% line coverage | Codecov v2 public API. With no Codecov project, "Unavailable" (unscored) rather than failed if CI shows coverage being measured (`--coverage`, gcovr/lcov, pytest-cov, Coveralls, a Coverage build) |
 | Reliability Trend Analysis | ✅ | defect volume over the last 52 weeks is not significantly higher than the prior 52 weeks: over 1.25× **and** a one-sided binomial p < 0.05 counts as increasing; a rise within normal variation counts as stable. Unmeasurable below 5 total defects across both windows | defect reports over two 52-week windows, by issue type first then label. Only GitHub-filed reports are visible; defects reported by email or mailing list aren't |
 
-Codecov's `api.codecov.io/api/v2/github/{owner}/repos/{repo}/` is public and
-unauthenticated for public repos. Repos with no active Codecov integration
+Codecov's `api.codecov.io/api/v2/{provider}/{owner}/repos/{repo}/` (`github`
+or `gitlab`) is public and unauthenticated for public repos. Repos with no active Codecov integration
 render "No Codecov data found" rather than a number. Coveralls was evaluated
 and rejected — its public JSON endpoint returns HTTP 403 to non-browser clients.
 
@@ -392,9 +426,9 @@ and rejected — its public JSON endpoint returns HTTP 403 to non-browser client
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| CI/CD Effectiveness Assessment | ✅ | ≥1 of 6 internal checks met (workflow present, a recent successful run, deploy/release cadence at or above 1/year, elite-tier <24h cycle time, etc.) | `../.github/workflows` parsing + run status |
-| Testing Framework Excellence | ✅ | ≥2 of 4: test directory (at the root, or the shallowest `test/`/`../tests`/`testing/`/`unit_test(s)/` outside vendored and hidden trees), build-system test target (CTest config or `enable_testing`, an automake `TESTS`/`check-local` target, an fpm project with `test/`, or CI running `ctest` / `make check|test` / `fpm test`), pytest (config, `conftest.py`, or CI running pytest), unit-test framework | CI YAML comments are ignored |
-| Code Review Quality Analysis | ✅ | ≥70% of the last 50 merged PRs had ≥1 review | |
+| CI/CD Effectiveness Assessment | ✅ | ≥1 of 6 checks met: average workflow run under 1 hour; workflow success rate over 60%; ≥1 deployment a year (dropped from the count when the repository records no deployments); ≥1 release a year; average failed run under 1 hour; average PR cycle time under 168 hours | workflow runs, deployments, releases and pull requests from the forge API |
+| Testing Framework Excellence | ✅ | ≥2 of 4: test directory (at the root, or the shallowest `test/`/`tests/`/`testing/`/`unit_test(s)/` outside vendored and hidden trees), build-system test target (CTest config or `enable_testing`, an automake `TESTS`/`check-local` target, an fpm project with `test/`, or CI running `ctest` / `make check|test` / `fpm test`), pytest (config, `conftest.py`, or CI running pytest), unit-test framework | CI YAML comments are ignored |
+| Code Review Quality Analysis | ✅ | ≥70% of the merged PRs among the 50 most recently updated closed PRs had ≥1 review | PRs whose review lookup failed are left out; no merged PRs leaves the row unmarked |
 | Development Tool Integration | ✅ | ≥2 of 4: pre-commit hooks, formatter config, linter config, Dependabot/Renovate config | pre-commit hooks also as a committed git hook (`githooks/pre-commit`, `.husky/pre-commit`); formatter (clang-format, cmake-format, gersemi, fprettify, yapf, prettier, rustfmt, JuliaFormatter, astyle, uncrustify) and linter (clang-tidy, flake8, pylint, ruff, mypy, eslint, lintr, cpplint, cppcheck) configs anywhere outside vendored code, or as `[tool.*]` / `[flake8]` sections in pyproject.toml, setup.cfg or tox.ini |
 | Community Contribution Facilitation | ✅ | OpenSSF Best Practices badge progress = 100% (the *passing* level) | proxy — the report's own metric needs data this framework doesn't have another source for. A badge registered at 0% gets the repository scan for its criteria, like no badge |
 
@@ -405,16 +439,16 @@ and rejected — its public JSON endpoint returns HTTP 403 to non-browser client
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | FAIR4RS Compliance Assessment | ✅ | any of CITATION.cff, codemeta.json, `.zenodo.json` found | |
-| Containerization Excellence | ✅ | any of Dockerfile, Singularity/Apptainer definition found | |
-| Version Control Best Practices | ✅ | ≥1 of the last 5 releases (or tags, if no releases exist) follows semantic versioning | `/releases`, falling back to `/tags` |
-| Environment Management | ✅ | any dependency-pinning file found (`../requirements.txt`, `poetry.lock`, `conda-lock.yml`, `package-lock.json`, `Cargo.lock`, `uv.lock`, Julia `Manifest.toml`, `renv.lock`, `pixi.lock`, etc.), a root manifest that constrains dependency versions (`pyproject.toml` dependencies, `fpm.toml` tag/rev, Julia `[compat]`), Dependabot configured for the software's own packages (not only CI actions), **or** an environment specification (Spack `spack.yaml`/`spack.lock` or an in-repo Spack recipe, conda `environment*.yml`, Nix, pixi, `.devcontainer`, uberenv config) | the report's "dependency management practices, environment specification completeness" |
+| Containerization Excellence | ✅ | any of Dockerfile, Containerfile, docker-compose file, Singularity/Apptainer definition found | |
+| Version Control Best Practices | ✅ | ≥1 of the last 5 releases (or tags, if no releases exist) follows a recognized versioning scheme: semantic versioning, calendar versioning (YY.MM), plain major.minor, or a compact date | `/releases`, falling back to `/tags`; a project-name prefix is stripped and `-`/`_` read as dots |
+| Environment Management | ✅ | any dependency-pinning file found (`requirements.txt`, `poetry.lock`, `conda-lock.yml`, `package-lock.json`, `Cargo.lock`, `uv.lock`, Julia `Manifest.toml`, `renv.lock`, `pixi.lock`, etc.), a root manifest that constrains dependency versions (`pyproject.toml` dependencies, `fpm.toml` tag/rev, Julia `[compat]`), Dependabot configured for the software's own packages (not only CI actions), **or** an environment specification (Spack `spack.yaml`/`spack.lock` or an in-repo Spack recipe, conda `environment*.yml`, Nix, pixi, `.devcontainer`, uberenv config) | the report's "dependency management practices, environment specification completeness" |
 | Reproducibility Documentation | ✅ | any of an install/build guide, release notes, or environment spec (`environment.yml`, `spack.yaml`, devcontainer) found | |
 
-Each of the 5 rows is itself a weighted blend (containers 20%, dependency
-pinning 30%, FAIR4RS metadata 20%, docs 15%, semantic versioning 15% of the
-section's overall percentage) rather than a single file check — a category
-that couldn't be measured at all (every candidate path gapped) is dropped from
-both the score and its weight, not counted as 0.
+Each row is a plain pass or fail. Separately, the collector combines its five
+categories into one percentage for the Quality dimension score (containers
+20%, dependency pinning 30%, FAIR4RS metadata 20%, docs 15%, versioning 15%);
+a category that couldn't be measured at all (every candidate path gapped) is
+dropped and the remaining weights renormalized, not counted as 0.
 
 ### 4.3.4 Usability
 **Path:** `quality/usability`
@@ -424,7 +458,7 @@ both the score and its weight, not counted as 0.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | User Experience Assessment | 🔲 | — | the report specifies the UEQ instrument, which needs a survey |
-| Documentation Completeness Analysis | ✅ | README covers ≥3 of 4 core sections (installation / usage / examples / support); or, with ≥1 section, a `` tree **and** a published site | README headings, and link text that starts with a section keyword ("Getting Started…", "Contact Us"); `` tree, published site |
+| Documentation Completeness Analysis | ✅ | README covers ≥3 of 4 core sections (installation / usage / examples / support); or, with ≥1 section, a `docs/` tree **and** a published site | README headings, and link text that starts with a section keyword ("Getting Started…", "Contact Us"); `docs/` tree, published site |
 | Accessibility Feature Detection | 🔲 | — | — |
 | Installation Success Tracking | ✅ | ≥1 package manager with a documented install command | from 4.2.7's registry data |
 | Usage Analytics Integration | 🔲 | — | — |
@@ -432,7 +466,7 @@ both the score and its weight, not counted as 0.
 README sections are matched against **heading text only**, so "you can install
 it somehow" in a paragraph doesn't count as an installation section.
 
-A thin README still meets the threshold when it is backed by both a `` tree and a
+A thin README still meets the threshold when it is backed by both a `docs/` tree and a
 published site — HDF5's README covers 2 of 4 sections but its real
 documentation lives elsewhere.
 
@@ -465,14 +499,14 @@ plus the bus factor reused from `active_maintenance.py`.
 | Knowledge Distribution Analysis | ✅ | bus factor ≥3 (same threshold as 4.2.3 and 4.2.10) | top-contributor share shown as context, not scored separately |
 | Refactoring and Evolution Tracking | ✅ | ≥2% of a 300-commit sample are refactor-intent commits | |
 
-The whole section comes from three calls: the recursive git tree, the language
-breakdown, and recent commit messages.
+The whole section comes from the recursive git tree, the language breakdown,
+and three pages of recent commit messages (300 commits).
 
 **Complexity is a structural proxy, not static analysis.** The report asks for
 tools that measure computational complexity; that needs the source checked out.
 What this reports is file size and nesting, and says so in the rendered row.
 
-**Two counting rules that materially change the numbers.** Files under a ``
+**Two counting rules that materially change the numbers.** Files under a `docs/`
 tree only count as documentation if they are prose — HDF5's docs tree holds 165
 `.gif`, 82 `.png` and 33 `.c` files, which had doubled its documentation figure.
 And `.txt` counts only at the repo root or under a doc directory, since deeper in
@@ -503,18 +537,17 @@ All ten require running benchmarks on target hardware, profiling
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| SBOM Detection and Validation | ✅ | an SPDX/CycloneDX-named file found at the repo root, or among the last 5 releases' assets | filename matching only — no SBOM content is parsed or validated |
-| Build Provenance Assessment | ✅ | a SLSA/in-toto-attestation-named file found among the last 5 releases' assets | filename matching only |
-| Dependency Vulnerability Posture | ✅ | no pinned dependency in `../requirements.txt`, `uv.lock`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, or `go.sum` has a known OSV.dev vulnerability | [OSV.dev](https://osv.dev) batch query API — free, unauthenticated, no Dependabot alert access needed on the target repo |
-| Dependency Freshness (libyears) | 🔲 | — | needs a machine-readable dependency manifest with enough history to compute a lag, not just pinned versions |
-| Badge and Scorecard Level | ✅ | not independently scored — display-only, read from the 4.2 OpenSSF Badge / Scorecard collectors | passthrough, not re-fetched |
+| SBOM Detection | ✅ | an SPDX/CycloneDX-named file found at the repo root, or among the last 5 releases' assets | filename matching only — no SBOM content is parsed or validated |
+| Build Provenance | ✅ | a SLSA/in-toto-attestation-named file found among the last 5 releases' assets | filename matching only |
+| Dependency Vulnerability Posture | ✅ | no pinned dependency in `requirements.txt` (or `requirements/requirements.txt`), `uv.lock`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, or `go.sum` has a known OSV.dev vulnerability. Also passes when there is no supported lockfile, or one with no exact pins to check | [OSV.dev](https://osv.dev) batch query API — free, unauthenticated, no Dependabot alert access needed on the target repo |
+| Dependency Freshness | 🔲 | — | needs a machine-readable dependency manifest with enough history to compute a lag, not just pinned versions |
 
-Score is out of 3 (SBOM + Build Provenance + Dependency Vulnerability
-Posture): the one still-not-collected row is excluded from the denominator
-per §3.5 rather than scored as failure, and Badge/Scorecard is display-only
-context rather than an independently scored row, since this section
-explicitly "does not restate practices already assessed by the OpenSSF Best
-Practices Badge."
+The score counts SBOM Detection, Build Provenance and Dependency
+Vulnerability Posture, each when it was measured; Dependency Freshness isn't
+collected and is left out rather than scored as a failure (§3.5). When the
+project has an OpenSSF Best Practices badge or a Scorecard, its level is shown
+as an unscored context line, since this section explicitly "does not restate
+practices already assessed by the OpenSSF Best Practices Badge."
 
 SBOM/Build Provenance remain file-presence and filename matching against a
 small hint list (`sbom`, `spdx`, `cyclonedx`, `intoto`, `slsa`, `.sigstore`,
@@ -522,8 +555,9 @@ small hint list (`sbom`, `spdx`, `cyclonedx`, `intoto`, `slsa`, `.sigstore`,
 SPDX/CycloneDX/SLSA specs.
 
 **Dependency Vulnerability Posture's coverage is real but narrow.** Six
-kinds of lockfiles are read, all at the repository root only, all resolved
-against `RepoTree`: `../requirements.txt` and `Pipfile.lock` (PyPI, only exact
+kinds of lockfiles are read, all at the repository root (plus
+`requirements/requirements.txt`), all resolved
+against `RepoTree`: `requirements.txt` and `Pipfile.lock` (PyPI, only exact
 `==` pins — OSV.dev's query API takes a single version, not a range, so
 `numpy>=1.20` names a real dependency the check can't evaluate; `Pipfile.lock`
 is checked in both its `default` and `develop` sections, since a dev/test-only
@@ -539,7 +573,7 @@ are deliberately not matched, since a stale doc-theme or sub-tool pin isn't a
 supply-chain finding the way a stale runtime dependency is. `package-lock.json`
 and `yarn.lock` (npm) aren't parsed yet.
 
-Of the 71 tracked repositories, 9 pin `../requirements.txt` at the repository
+Of the 71 tracked repositories, 9 pin `requirements.txt` at the repository
 root and 1 has a root-level `uv.lock` — this check found two real, currently
 unpatched vulnerabilities during development: a **CRITICAL**
 remote-code-execution in `torch==2.2.0+cu118`
@@ -562,9 +596,10 @@ fetches from ecosyste.ms and are surfaced in the 4.1.1 Citation and Adoption
 section as unweighted evidence, the same way GitHub stars/forks already are:
 
 - **Reverse-Dependency Analysis** — the same `dependent_packages` /
-  `dependent_repos` counts 4.2.7 scores against, rendered under 4.1.1 too.
-- **Package-Manager Download Telemetry** — `downloads` / `downloads_period`
-  per registry. Not scored: `downloads_period` differs by registry ("total"
+  `dependent_repos` counts 4.2.7 scores against, rendered under 4.1.1 too
+  (the largest count across registries, not a sum).
+- **Package-Manager Downloads** — `downloads` / `downloads_period`
+  per registry, shown when the total is above zero. Not scored: `downloads_period` differs by registry ("total"
   for conda, "last-month" for PyPI), so raw totals aren't comparable across
   ecosystems and the report's own 4.1.1 Considerations says as much.
 
@@ -572,11 +607,21 @@ section as unweighted evidence, the same way GitHub stars/forks already are:
 
 ## Scoring
 
-Each section reports `Score: n/N`, where `N` is the number of sub-metrics the
-report defines for it and `n` is how many currently meet their threshold.
-Section scores roll up into three dimension scores, which combine into an
-overall score using the weights in
-[`../config/orchestrator.yaml`](../config/orchestrator.yaml):
+Four levels, each computed differently:
+
+- **Section score** (`Score: X/Y` on the dashboard): X is the rows marked ✓
+  and Y the rows marked ✓ or ✗. Rows that read "Not yet implemented",
+  "Unavailable this run", "Not applicable" or a sample too thin to judge are
+  neither, so they are left out of Y. With no marked rows the score reads
+  "Not collected". Section scores are for display; they don't feed the
+  dimension score.
+- **Dimension score** (0–100): the average of the dimension's enabled
+  sub-collectors' own percentages (test_coverage contributes its coverage
+  %, for example). A sub-collector that failed, returned nothing, or is
+  turned off is left out of the average.
+- **Impact**: the Citation Score (see 4.1.1), its only collected section.
+- **Overall score**: the weighted sum of the three dimension scores, rounded,
+  using the weights in [`../config/orchestrator.yaml`](../config/orchestrator.yaml):
 
 ```yaml
 metric_weights:
@@ -585,8 +630,9 @@ metric_weights:
   quality: 0.33
 ```
 
-Sections with no collector contribute 0 and are excluded from their dimension's
-average rather than dragging it down.
+The weights aren't renormalized: a dimension turned off under `collectors:`
+scores 0 and still carries its weight. Stub sections (4.1.2, 4.3.7) play no
+part in any score.
 
 ---
 
@@ -611,6 +657,7 @@ ecosystem_collectors:
   openssf_scorecard: true   # 4.2.1 OpenSSF Scorecard
   openssf_badge: true       # 4.2.1 + 4.3.2
   licensing: true           # 4.2.2
+  fair_licensing: true      # 4.2.2 FAIR4RS, licence exceptions, metadata
   active_maintenance: true  # 4.2.3, and 4.2.10 + 4.3.6 derive from it
   engagement: true          # 4.2.4
   outreach: true            # 4.2.5
@@ -621,6 +668,7 @@ ecosystem_collectors:
 quality_collectors:
   test_coverage: true       # 4.3.1
   static_analysis: true     # 4.3.1
+  reliability: true         # 4.3.1 static analysis tools, hardening, defect trend
   ci_cd: true               # 4.3.2
   dev_tooling: true         # 4.3.2
   reproducibility: true     # 4.3.3
@@ -628,13 +676,21 @@ quality_collectors:
   maintainability: true     # 4.3.6
   accessibility: true       # 4.3.5
   deployment_environments: true  # 4.3.5
+  supply_chain: true        # 4.3.8
 ```
 
-Omitted keys default to `true`, so deleting a block runs everything. Disabling
+Within `ecosystem_collectors` and `quality_collectors`, omitted keys default
+to `true`, so deleting either block runs all of its sub-collectors. Under
+`collectors:` it's the reverse: a dimension that isn't listed is off. Disabling
 a sub-collector skips its API calls and drops it from the dimension average
 rather than scoring it zero; the sections it feeds render "Unavailable this run".
-Turning off `active_maintenance` also empties 4.2.10 and 4.3.6, which are
-derived from it.
+Turning off `active_maintenance` also empties 4.2.10, which is derived from
+it, and 4.3.6's Knowledge Distribution Analysis row reads "Unavailable this run".
+
+Every "Meets threshold when" value above comes from
+[`../config/thresholds.yaml`](../config/thresholds.yaml). A deployment can
+change one under `thresholds:` in its orchestrator config; unknown keys are
+rejected when the run starts.
 
 Each package's catalog entry in the
 [metrics_packages](https://github.com/corsa-center/metrics_packages) repository
@@ -655,13 +711,19 @@ package recipes to `spack/spack-packages`).
 
 | Service | Auth | Used for |
 |---|---|---|
-| GitHub REST API | token | most sections |
+| GitHub REST and GraphQL APIs | token | GitHub-hosted packages, most sections; the package catalog itself |
+| GitLab REST API | optional token per host | GitLab-hosted packages, most sections |
 | Semantic Scholar | optional key | 4.1.1 citations, mentions |
 | OpenAlex | polite-pool email | 4.1.1 citations |
-| Zenodo | none | 4.1.1 DOI resolutions |
-| OpenSSF Scorecard | none | 4.2.1 |
-| OpenSSF Best Practices | none | 4.2.1, 4.3.2 |
+| Zenodo | none (optional token) | 4.1.1 DOI resolutions |
+| OpenSSF Scorecard | none | 4.2.1, and the 4.3.8 context line |
+| OpenSSF Best Practices | none | 4.2.1, 4.3.2, and the 4.3.8 context line |
 | Codecov v2 | none | 4.3.1 test coverage |
+| OSV.dev | none | 4.3.8 Dependency Vulnerability Posture |
+| ecosyste.ms packages, anaconda.org, packages.spack.io | none | 4.2.7, 4.1.1 reverse dependencies and downloads, 4.3.4 install paths |
+| raw.githubusercontent.com | none | E4S's `spack.yaml` (4.3.5 Container Availability); corsa-center/project-dependent-tracking (4.2.7) |
+| CDash GraphQL | none | the dashboard's clang-tidy link (`clang_tidy_metrics` metadata), not a row |
+| Spack (`spack python`, run locally) | — | Spack recipe matching, and the dashboard's dependency pages |
 
 ---
 

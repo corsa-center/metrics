@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from collectors.common import COLLECTION_GAP, RepoTree
 from collectors.quality.reliability import (
     ReliabilityCollector, _ANALYSIS_WORKFLOW_HINT, _HARDENING_MARKERS,
-    _FLAG_FILE_HINT, _DEFECT_LABELS, _ANALYSIS_CONFIGS, _MAX_FLAG_FILES,
+    _FLAG_FILE_HINT, _DEFECT_LABELS, _MAX_FLAG_FILES,
 )
 from tests.fakes import FakeForge
 from forge.github import GitHubForge

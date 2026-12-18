@@ -20,7 +20,7 @@ import logging
 import re
 from datetime import datetime, timezone, timedelta
 from statistics import mean, median
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 from collectors.common import (
     COLLECTION_GAP, RepoTree, RetryingTransport,

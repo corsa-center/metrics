@@ -19,7 +19,7 @@ import httpx
 import logging
 import statistics
 from datetime import datetime, timezone, timedelta
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 from collectors.common import RetryingTransport, get_threshold
 from forge.interface import Forge
@@ -244,8 +244,6 @@ class EngagementCollector:
         self, issues: List[Dict], response_times: List[Optional[float]]
     ) -> Dict[str, Any]:
         close_times = []
-        maintainer_first = 0
-        total_with_response = 0
 
         for issue in issues:
             created = _parse_dt(issue.get("created_at"))

@@ -6,7 +6,7 @@ Provides access to DOI statistics and download metrics from Zenodo.
 
 import asyncio
 import logging
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 import httpx
 from integrations.base import BaseAPIClient
 

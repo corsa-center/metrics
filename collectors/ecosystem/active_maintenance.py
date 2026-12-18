@@ -368,7 +368,6 @@ class ActiveMaintenanceCollector:
 
         # Weekly commit counts for last 52 weeks
         all_weeks = participation.get("all", [])
-        owner_weeks = participation.get("owner", [])
 
         if not all_weeks:
             return {

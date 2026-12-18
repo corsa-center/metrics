@@ -205,8 +205,8 @@ class WelcomenessCollector:
         found, missing, searched = [], [], []
         readme = looked.get("readme_source") or {"path": "README", "url": None}
 
-        for label, excerpt in looked.get("readme_matches", {}).items():
-            found.append({"text": label, **readme, "quote": excerpt})
+        for label, quote in looked.get("readme_matches", {}).items():
+            found.append({"text": label, **readme, "quote": quote})
         if looked.get("settings"):
             forge = self.forge.display_name
             # GitLab has no Discussions feature to enable.

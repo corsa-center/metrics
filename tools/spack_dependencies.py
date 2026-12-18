@@ -1,4 +1,4 @@
-"""
+r"""
 Spack dependency analyzer (CORSA metrics framework)
 
 For each repository: the Spack package built from it, what that package
@@ -31,7 +31,7 @@ Writes {repo_url: {"name", "dependencies", "dependents"}} to --output, with
 null for a repository Spack has no package for.
 
 Must run under Spack's own interpreter:
-    spack python tools/spack_dependencies.py --output spack.json \\
+    spack python tools/spack_dependencies.py --output spack.json \
         https://github.com/HDFGroup/hdf5 https://github.com/SCOREC/core
 """
 

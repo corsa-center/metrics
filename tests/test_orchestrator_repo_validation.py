@@ -7,7 +7,7 @@ instead of one clear "this repository doesn't exist".
 """
 
 import asyncio
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 import pytest
 

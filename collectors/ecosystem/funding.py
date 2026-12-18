@@ -327,10 +327,10 @@ class FundingCollector:
                                        "source": source["path"], "url": source["url"]})
         # Per file, so each acknowledgment keeps the file it was found in.
         for source, text in texts:
-            for agency, excerpt in self._agency_mentions(text):
+            for agency, quote in self._agency_mentions(text):
                 if agency not in seen:
                     seen.add(agency)
-                    grants.append({"value": agency, "kind": "acknowledgment", "excerpt": excerpt,
+                    grants.append({"value": agency, "kind": "acknowledgment", "excerpt": quote,
                                    "source": source["path"], "url": source["url"]})
         return grants, saw_gap, read
 

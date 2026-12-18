@@ -109,10 +109,11 @@ class CitationMetricCollector:
     Collects citation metrics from academic sources
 
     Sub-metrics:
-    - Formal citations (from papers, DOI resolutions)
-    - Informal mentions (blog posts, documentation)
-    - Dependent packages/projects
-    - Download/usage statistics
+    - Formal citations (OpenAlex and Semantic Scholar citing works)
+    - Informal mentions (Semantic Scholar papers whose title or abstract
+      names the software)
+    - Dependent packages (the repository's fork count)
+    - DOI resolutions (Zenodo downloads and views)
     """
 
     def __init__(self, config: Dict[str, Any], forge: Forge):
@@ -519,8 +520,8 @@ class CitationMetricCollector:
 
         Scale:
         - 0 mentions = 0
-        - 5 mentions = 50
-        - 50+ mentions = 100
+        - 5 mentions = 10
+        - 50+ mentions = 100 (linear, 2 points per mention)
         """
         if count <= 0:
             return 0.0
@@ -551,8 +552,8 @@ class CitationMetricCollector:
 
         Scale:
         - 0 resolutions = 0
-        - 100 resolutions = 50
-        - 1000+ resolutions = 100
+        - 100 resolutions = 67
+        - 1000+ resolutions = 100 (logarithmic)
         """
         if count <= 0:
             return 0.0

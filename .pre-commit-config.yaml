@@ -1,0 +1,9 @@
+# Runs ruff on staged files before each commit and applies its safe fixes.
+# Set up once with `pip install pre-commit && pre-commit install`.
+# Keep rev in step with the ruff version in .github/workflows/lint.yml.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff-check
+        args: [--fix]

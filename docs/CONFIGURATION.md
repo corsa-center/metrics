@@ -107,6 +107,7 @@ GitHub quota partway through, which is why the shipped config uses 1.
 - Keep tokens in environment variables, or in your CI system's secrets; the
   config only names them.
 - A token for public repositories needs no scopes. Give it no more.
-- Nothing in the per-package output contains credentials. A package file's
-  `password_sha256` (see [PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)) is also left
-  out of `metrics.json`.
+- Nothing in the per-package output contains credentials. `metrics.json`'s
+  `metadata` is a copy of the package file, including an unpublished
+  package's `preview_key` (see [PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)); that
+  key is a public key, so publishing it is safe.

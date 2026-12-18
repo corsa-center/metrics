@@ -367,7 +367,6 @@ class TestFetchIssuesSamplesDiscussion:
     def test_pages_until_enough_discussion_issues(self, collector):
         triage = [{"number": n, "comments": 0, "author_association": "MEMBER", "is_outsider": False} for n in range(80)]
         community = [{"number": 100 + n, "comments": 1, "author_association": "NONE", "is_outsider": True} for n in range(60)]
-        pages = [triage + community[:20], community[20:], []]
 
         collector.forge.issue_list = triage + community
         issues = asyncio.run(collector._fetch_issues(None, "o/r"))
