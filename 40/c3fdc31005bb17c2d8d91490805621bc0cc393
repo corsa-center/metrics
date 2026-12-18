@@ -1,0 +1,31 @@
+collectors/quality/deployment_environments.py
+  s_59f537bf72ca26::t_fef178571afdd8 298-311
+  s_59f537bf72ca26::t_9e8d38d24b1750 27-36,80-86,125,132,141-182,232-297,312-324,394-400,409-412,423,442-452,461,473,476,485,522,558-578,611,666-671,682-683,686
+tests/test_accessibility.py
+  s_59f537bf72ca26::t_b331cec2e01371 426-437
+tests/test_deployment_environments.py
+  s_59f537bf72ca26::t_2a0c1d7b55d4d0 485
+  s_59f537bf72ca26::t_17d94e4f3055d4 358,360,417-484,486-557
+formatters/dashboard/quality.py
+  s_59f537bf72ca26::t_95708b4aad1bb2 304-307,310,315,360-365
+docs/METRICS_CATALOG.md
+  s_59f537bf72ca26::t_4076bc6466d321 485-487,492-494
+docs/METRIC_BLIND_SPOTS.md
+  s_59f537bf72ca26::t_f34bdcee6ba88d 247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "40c3fdc31005bb17c2d8d91490805621bc0cc393",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
