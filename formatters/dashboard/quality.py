@@ -314,7 +314,13 @@ def format_accessibility(ctx: Context) -> Optional[str]:
                 row += f'<p class="sub-detail">{detail}</p>'
             return row
 
-        build_found = cats.get("build_systems", {}).get("found", [])
+        build_cat = cats.get("build_systems", {})
+        # A build found below the root names its file: llvm-project's CMake
+        # build is llvm/CMakeLists.txt.
+        build_found = [
+            f"{label} ({file})" if "/" in (file := build_cat.get("details", {}).get(label, {}).get("file") or "")
+            else label
+            for label in build_cat.get("found", [])]
         if accessibility.get("other_build"):
             build_found = build_found + [accessibility["other_build"]]
         if accessibility.get("python_package"):

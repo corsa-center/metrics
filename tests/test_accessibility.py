@@ -196,9 +196,6 @@ class TestOtherBuildPaths:
     @pytest.mark.parametrize("paths,label", [
         (["meson.build"], "Meson"),
         (["fpm.toml", "src/a.f90"], "Fortran Package Manager"),
-        (["spack/packages/py-x/package.py"], "Spack"),
-        (["environments/gnu/spack.yaml"], "Spack"),
-        (["src/CMakeLists.txt", "src/a.c"], "CMake"),
         (["src/configure"], "Autoconf / configure"),
         (["configure", "src/a.c"], "Autoconf / configure"),
         (["install.sh"], "Install script"),
@@ -213,6 +210,97 @@ class TestOtherBuildPaths:
     ])
     def test_not_a_build(self, collector, paths):
         assert collector._other_build(RepoTree(FakeForge(), "o/r", paths, False)) is None
+
+
+class TestBuildSystemsBelowTheRoot:
+    """The scored build-system category and the row read the same files
+    (llvm-project's row said "CMake (bolt/CMakeLists.txt) ✓" while the
+    category found nothing)."""
+
+    @pytest.mark.parametrize("paths,label,file", [
+        (["src/CMakeLists.txt", "src/a.c"], "CMake", "src/CMakeLists.txt"),
+        (["spack/packages/py-x/package.py"], "Spack", "spack/packages/py-x/package.py"),
+        (["environments/gnu/spack.yaml"], "Spack", "environments/gnu/spack.yaml"),
+        (["lib/configure.ac"], "Autoconf", "lib/configure.ac"),
+    ])
+    def test_counted_in_the_category(self, collector, paths, label, file):
+        r = collector._scan(_tree(paths), "r", "o/r")
+        assert r["has_portable_build_system"] is True
+        assert r["categories"]["build_systems"]["details"][label]["file"] == file
+
+    @pytest.mark.parametrize("paths", [
+        ["docs/CMakeLists.txt"], ["examples/CMakeLists.txt"], ["lib/pkg/package.py"],
+        ["docs/spack.yaml"], ["var/test_repos/packages/mock/package.py"],
+        ["third_party/zlib/CMakeLists.txt"], ["a/b/CMakeLists.txt"],
+    ])
+    def test_not_a_build(self, collector, paths):
+        assert collector._scan(_tree(paths), "r", "o/r")["has_portable_build_system"] is False
+
+    def test_monorepo_prefers_the_directory_it_is_named_for(self, collector):
+        tree = RepoTree(FakeForge(), "llvm/llvm-project",
+                        ["bolt/CMakeLists.txt", "clang/CMakeLists.txt", "llvm/CMakeLists.txt"], False)
+        r = collector._scan(tree, "llvm-project", "llvm/llvm-project")
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "llvm/CMakeLists.txt"
+
+    def test_src_is_preferred_over_a_sibling(self, collector):
+        r = collector._scan(_tree(["app/CMakeLists.txt", "src/CMakeLists.txt"]), "r", "o/repo")
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "src/CMakeLists.txt"
+
+    def test_root_file_wins(self, collector):
+        r = collector._scan(_tree(["CMakeLists.txt", "src/CMakeLists.txt"]), "r", "o/r")
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "CMakeLists.txt"
+
+    def test_dashboard_row_names_the_file(self):
+        result = _collect_on(FakeForge(files={"llvm/CMakeLists.txt": "", "bolt/CMakeLists.txt": ""}))
+        rows = _dashboard_435(result)
+        assert "CMake (bolt/CMakeLists.txt)" in rows  # o/r: no directory named for the repo
+
+
+def _dashboard_435(accessibility, deployment_environments=None):
+    sub = {"accessibility": accessibility}
+    if deployment_environments:
+        sub["deployment_environments"] = deployment_environments
+    metrics = {"dimensions": {"quality": {"sub_results": sub}}}
+    return DashboardFormatter().format(metrics, {})["quality"]["accessibility"]["data"]
+
+
+class TestScoreMatchesRows:
+    """The collector's percentage is the two rows it fills, each passing on
+    any one alternative (a CMake project scored 9.1 with "CMake ✓")."""
+
+    def test_one_build_system_and_no_container_is_half(self, collector):
+        r = collector._scan(_tree(["CMakeLists.txt"]), "r", "o/r")
+        assert r["overall_score"]["percentage"] == 50.0
+        assert r["overall_score"]["sub_scores"]["portable_build"]["passing"] is True
+        assert r["overall_score"]["sub_scores"]["container"]["passing"] is False
+
+    def test_build_and_container_is_full(self, collector):
+        r = collector._scan(_tree(["CMakeLists.txt", "docker/Dockerfile"]), "r", "o/r")
+        assert r["overall_score"]["percentage"] == 100.0
+
+    def test_e4s_image_counts_in_the_score(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", {"r"})
+        result = _collect_on(FakeForge(files={"CMakeLists.txt": ""}))
+        assert result["container_image"]
+        assert result["overall_score"]["sub_scores"]["container"]["passing"] is True
+        assert result["overall_score"]["percentage"] == 100.0
+
+    def test_other_build_counts_in_the_score(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", set())
+        result = _collect_on(FakeForge(files={"meson.build": ""}))
+        assert result["other_build"] == "Meson (meson.build)"
+        assert result["overall_score"]["percentage"] == 50.0
+
+    def test_score_agrees_with_the_rendered_rows(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", {"r"})
+        result = _collect_on(FakeForge(files={"llvm/CMakeLists.txt": ""}))
+        data = _dashboard_435(result)
+        assert "<strong>Portable Build System Detection:</strong> ✓" in data
+        assert "<strong>Container Availability Assessment:</strong> ✓" in data
+        assert result["overall_score"]["percentage"] == 100.0
 
 
 class TestE4SContainerImage:
