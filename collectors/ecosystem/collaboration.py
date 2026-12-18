@@ -76,7 +76,7 @@ _DEPENDENCY_AUDIT = ("https://raw.githubusercontent.com/corsa-center/project-dep
 _AUDIT_CONFIDENCE = {"high", "medium"}
 
 # ecosyste.ms answers 429 to requests with a default client User-Agent
-# (python-httpx/...), which made every lookup fail (corsa-center/metrics#141).
+# (python-httpx/...), which made every lookup fail.
 _USER_AGENT = "CASS-Metrics-Collector"
 
 # Python packaging files read for the package name they declare.
