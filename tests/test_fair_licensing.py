@@ -133,8 +133,15 @@ class TestLicenseTextResolution:
     def test_multiple_copyright_holders_flagged(self, collector):
         # Copyright lines are separated by blank lines in real licences, so
         # they are counted rather than matched as consecutive lines.
-        out = collector._analyze_license_text({"spdx_id": None, "text": HDF5_LICENSE})
+        text = HDF5_LICENSE + "\nCopyright (c) 2010 Another Holder.\n"
+        out = collector._analyze_license_text({"spdx_id": None, "text": text})
         assert "Multiple copyright holders" in out["exception_markers"]
+
+    def test_a_copyright_heading_is_not_a_holder(self, collector):
+        # HDF5's "Copyright Notice and License Terms" heading made its two
+        # holders read as three.
+        out = collector._analyze_license_text({"spdx_id": None, "text": HDF5_LICENSE})
+        assert "Multiple copyright holders" not in out["exception_markers"]
 
     def test_single_copyright_holder_not_flagged(self, collector):
         out = collector._analyze_license_text(
@@ -182,6 +189,33 @@ class TestAuditedLicenses:
     def test_real_dual_licensing_is_flagged(self, collector, text):
         r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
         assert "Dual licensing" in r["exception_markers"]
+
+    def test_standard_licence_bodies_carry_no_markers(self, collector):
+        # GPL-3 section 7 is "Additional Terms", Apache-2.0's section 4 says
+        # "additional terms", and both bodies wrap "copyright" onto new lines.
+        body = ("Copyright (C) 2007 Free Software Foundation, Inc.\n\n"
+                "                       TERMS AND CONDITIONS\n"
+                "  7. Additional Terms.\n  \"Additional permissions\" are terms...\n"
+                "copyright license to reproduce, prepare Derivative Works of,\n"
+                "copyright holder, and you cure the violation\n"
+                "                     END OF TERMS AND CONDITIONS\n\n"
+                "    Copyright (C) <year>  <name of author>\n"
+                "    the Free Software Foundation, either version 3 of the License, or\n")
+        text = ("Copyright (C) 2011-2017 OpenFOAM Foundation\n"
+                "Copyright (C) 2023-2026 Oak Ridge National Laboratory\n" + body)
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
+        assert r["exception_markers"] == []
+
+    def test_exception_after_the_standard_body_still_counts(self, collector):
+        text = ("TERMS AND CONDITIONS\n4. You may add additional terms.\nEND OF TERMS AND CONDITIONS\n"
+                "---- LLVM Exceptions to the Apache 2.0 License ----\n"
+                "Licensed with the LLVM exception; additional terms apply.\n")
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
+        assert "Additional terms" in r["exception_markers"]
+        ev = collector._exception_evidence(r, {"text": text, "file_path": "LICENSE"}, LICENSE_SRC,
+                                           {}, False, {})
+        assert any(f["text"] == "Additional terms" and "LLVM exception" in f["quote"]
+                   for f in ev["found"])
 
     def test_hpnd_in_a_comment_box_is_recognised(self, collector):
         # tau2
@@ -610,7 +644,7 @@ class TestExceptionEvidence:
         assert ev["found"][0] == {
             "text": "BSD-3-Clause named", **LICENSE_SRC,
             "quote": "This software library and utilities is covered by the 3-clause BSD License."}
-        assert ev["found"][1]["text"] == "Multiple copyright holders (3 copyright lines)"
+        assert len(ev["found"]) == 1
 
     def test_reproduced_clauses_quote_the_distinguishing_one(self, collector):
         quote = self._evidence(collector, AMREX_LICENSE)["found"][0]["quote"]

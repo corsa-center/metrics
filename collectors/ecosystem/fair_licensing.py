@@ -111,9 +111,21 @@ _EXCEPTION_MARKERS = [
                        r"|\beither (?:of )?the (?!GNU)[\w .-]{1,40}?licen[sc]e,? (?:\(\S+\) )?or (?:the )?\S"),
 ]
 
+# The body of a standard licence, which itself says "additional terms" (GPL-3
+# section 7, Apache-2.0 section 4, MPL-2.0 section 3.3) and so isn't searched
+# for markers: the project's own additions are in the header, or after the
+# body, where LLVM's exception to Apache-2.0 sits.
+_STANDARD_BODY = re.compile(
+    r"(?ms)^[ \t]*TERMS AND CONDITIONS\b.*?^[ \t]*END OF TERMS AND CONDITIONS[ \t]*$"
+    r"|^1\. Definitions\b.*?(?=^Exhibit A\b)")
+
 # Counted rather than matched: copyright lines are usually separated by blank
 # lines, so a regex requiring consecutive lines never fires on a real licence.
-_COPYRIGHT_LINE = re.compile(r"(?im)^\s*copyright\b.*$")
+# Only notices -- "Copyright" then a year, (c) or © -- count, not licence
+# prose that wraps onto "copyright license to reproduce"; and not the
+# licence's own notice (the FSF's) or its "<year> <name of author>" template.
+_COPYRIGHT_LINE = re.compile(
+    r"(?im)^[ \t]*copyright[ \t]*(?:\(c\)|©|\d{4})(?!.*(?:<|free software foundation)).*$")
 _MULTIPLE_HOLDERS = 3
 
 # Recent tags searched for a version number when there are no releases.
@@ -138,6 +150,11 @@ _BIBTEX_TO_CITATION_FIELD = {
     "title": "title", "author": "authors", "version": "version",
     "license": "license", "doi": "doi",
 }
+
+
+def _outside_standard_body(text: str) -> str:
+    """`text` without the body of a standard licence it reproduces."""
+    return _STANDARD_BODY.sub("", text)
 
 
 def _flatten(text: str) -> str:
@@ -345,11 +362,12 @@ class FairLicensingCollector:
                 resolved = self._license_from_declaration(declared)
                 resolved_via = "citation" if resolved else None
 
+        own = _outside_standard_body(text)
         markers = [
             label for label, pattern in _EXCEPTION_MARKERS
-            if text and re.search(pattern, text, re.IGNORECASE)
+            if own and re.search(pattern, own, re.IGNORECASE)
         ]
-        if text and len(_COPYRIGHT_LINE.findall(text)) >= _MULTIPLE_HOLDERS:
+        if own and len(_COPYRIGHT_LINE.findall(own)) >= _MULTIPLE_HOLDERS:
             markers.append("Multiple copyright holders")
         identified = classified or bool(resolved)
         result = {
@@ -691,12 +709,13 @@ class FairLicensingCollector:
                           "quote": license_data.get("name") or license_data.get("key")})
 
         markers = exceptions.get("exception_markers", [])
+        own = _outside_standard_body(text)
         for label, pattern in _EXCEPTION_MARKERS:
             if label in markers:
                 found.append({"text": label, **license_src,
-                              "quote": _excerpt(text, re.search(pattern, text, re.IGNORECASE))})
+                              "quote": _excerpt(own, re.search(pattern, own, re.IGNORECASE))})
         if "Multiple copyright holders" in markers:
-            count = len(_COPYRIGHT_LINE.findall(text))
+            count = len(_COPYRIGHT_LINE.findall(own))
             found.append({"text": f"Multiple copyright holders ({count} copyright lines)",
                           **license_src})
 
