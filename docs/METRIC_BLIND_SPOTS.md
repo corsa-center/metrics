@@ -207,7 +207,7 @@ affected repos) · ⚪ latent (same code path, no portfolio hit yet)
 
 | § | Sub-metric | Exposure | Why |
 |---|---|---|---|
-| 4.1.1 | Formal Citations / Informal Mentions | ⚪ F8, F12 | literature-DB name matching |
+| 4.1.1 | Formal Citations / Informal Mentions | 🟡 F8, F12 | literature-DB name matching: title matches need a "*name*: …" title; mentions of a common-word name (CAESAR) still over-count |
 | 4.1.1 | Dependent Packages | 🟡 F8, F12 | registry proxy; same ecosyste.ms gap as 4.2.7 |
 | 4.2.1 | Enhanced Document Detection | ⚪ F2; F14 mitigated | only collector immune to F1; `.rst` gap fixed; the owner's `governance` and `.github` repositories are checked too |
 | 4.2.1 | Governance Keyword Analysis | ⚪ F6 | fixed keyword vocabulary |
@@ -606,5 +606,6 @@ zero the way there is for a path-matching heuristic.
 | — | Testing Framework Excellence | F2 | — | ✅ Fixed — CTest/pytest/GoogleTest read from CMake modules, pyproject.toml and setup.cfg (SUNDIALS 1/4 → 4/4) |
 | — | CERT Guidelines Compliance | F3, F6 | — | ✅ Fixed — compiler-setup CMake modules read; CMake sanitizer and warnings-as-errors options recognised (SUNDIALS 0 → 2 indicators) |
 | — | Software Citation and Adoption | F2 | — | ✅ Fixed — DOIs from BibTeX citation files when there's no CITATION.cff (SUNDIALS 0 → 2,681 citing works) |
+| — | Software Citation and Adoption | F1, F2, F8, F12 | — | ✅ Fixed — Semantic Scholar retried with backoff (formal citations were Unavailable for 35/78); CITATION.cff in any casing (CodeScribe 0 → 33), README citing sections and catalog `dois` read and combined; papers titled "*name*: …" added (superlu_dist, deephyper, kokkos-kernels); a title that only contains the name no longer counts (CAESAR 137 → 0); Dependent Packages is registry dependents, not forks; no Zenodo record is unscored, not 0 |
 | — | Decision-Making Visibility | F8 | — | ✅ Fixed — README-linked mailing lists/forums/chat count; empty wikis don't (same rule as #68) |
 | — | Platform Documentation Evaluation | F2 | — | ✅ Fixed — install guides read with the README (SUNDIALS 0 → 4 platforms) |

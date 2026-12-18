@@ -125,6 +125,27 @@ class TestCollectAllMetrics:
         # two that were scored.
         assert metrics["overall_score"] == 50
 
+    def test_impact_dependents_come_from_the_ecosystem_result(self):
+        o = MetricsOrchestrator(config_path="config/orchestrator.yaml")
+        citation = {"score": 0.0, "sub_metrics": {
+            "formal_citations": {"raw_value": 0, "normalized_score": 0.0, "weight": 0.4},
+            "dependent_packages": {"raw_value": None, "normalized_score": None, "weight": 0.3,
+                                   "not_collected": True}}}
+        impact = {"dimension": "impact", "score": 0.0, "max_score": 100.0,
+                  "sub_results": citation, "score_components": {"citation": 0.0}}
+        eco = {"dimension": "ecosystem", "score": 50.0, "max_score": 100.0, "score_components": {"c": 50.0},
+               "sub_results": {"collaboration": {"registries": [{"dependent_packages": 100}]}}}
+        with patch.object(o, "_update_repo_info", new=AsyncMock(return_value=(True, ""))), \
+             patch.object(o.dependency_collector, "collect", new=AsyncMock(return_value={})), \
+             patch.object(o.dimensions["impact"], "collect", new=AsyncMock(return_value=impact)), \
+             patch.object(o.dimensions["ecosystem"], "collect", new=AsyncMock(return_value=eco)), \
+             patch.object(o.dimensions["quality"], "collect", new=AsyncMock(return_value=eco)):
+            metrics = asyncio.run(o.collect_all_metrics(dict(PACKAGE)))
+        result = metrics["dimensions"]["impact"]
+        assert result["sub_results"]["sub_metrics"]["dependent_packages"]["raw_value"] == 100
+        # 100 dependents is the top of the scale; 0 citations scores 0.
+        assert result["score"] == result["score_components"]["citation"] == 30.0
+
 
 def _dim(score):
     """A dimension result that was scored over one sub-collector."""

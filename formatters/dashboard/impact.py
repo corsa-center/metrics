@@ -29,13 +29,14 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
             citation_lines.append(
                 f'<p><strong>Informal Mentions:</strong> {informal["raw_value"]:,}</p>'
             )
-        # The citation collector's "dependent_packages" is the fork
-        # count (GitHub exposes no used-by count); the real reverse
-        # dependencies are the Reverse-Dependency Analysis row below.
-        # It is already listed as Forks below, so it isn't repeated
-        # under a name that claims more than it measures.
+        # The score's Dependent Packages input is the Reverse-Dependency
+        # Analysis row's dependent-package count below, so it has no row of
+        # its own. No DOI or no Zenodo record (no_record) isn't a failed
+        # lookup, so it isn't shown as one.
         dois = sub_metrics.get("doi_resolutions", {})
-        if dois.get("not_collected"):
+        if dois.get("no_record"):
+            pass
+        elif dois.get("not_collected"):
             citation_lines.append('<p><strong>DOI Resolutions:</strong> Unavailable this run</p>')
         elif (dois.get("raw_value") or 0) > 0:
             citation_lines.append(
@@ -53,15 +54,21 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
         # Reverse-Dependency Analysis and Package-Manager Download Telemetry
         # (new measurement methods, PDF §4.1.1) — sourced from the same
         # ecosyste.ms data collaboration.py already collects for §4.2.7,
-        # not re-fetched here. Evidence only, not part of Citation Score.
+        # not re-fetched here. The dependent-package count is the score's
+        # Dependent Packages input; downloads are evidence only.
         collab = eco.get("collaboration", {})
         registries = collab.get("registries", [])
         if registries:
             max_packages = max((r["dependent_packages"] for r in registries), default=0)
-            max_repos = max((r["dependent_repos"] for r in registries), default=0)
+            # ecosyste.ms's dependent_repos is 0 for nearly every package, so
+            # a repository count is shown only when one was found (in a
+            # registry or 4.2.7's dependency audit), not as a dead "0".
+            max_repos = max(max((r["dependent_repos"] for r in registries), default=0),
+                            (collab.get("source_dependents") or {}).get("count") or 0)
+            repos = f', {max_repos:,} dependent repositories' if max_repos else ''
             citation_lines.append(
                 f'<p><strong>Reverse-Dependency Analysis:</strong> '
-                f'{max_packages:,} dependent packages, {max_repos:,} dependent repositories</p>'
+                f'{max_packages:,} dependent packages{repos}</p>'
             )
         downloads = collab.get("package_downloads", {})
         if downloads.get("total", 0) > 0:
