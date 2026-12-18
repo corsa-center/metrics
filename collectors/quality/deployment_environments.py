@@ -175,6 +175,13 @@ _INTERPRETED_SOURCE = re.compile(r"\.(?:py|jl|r|js|ts)$", re.I)
 # Words that make a platform mention a statement it isn't supported or
 # tested ("The programs have not been evaluated on Windows or MacOS").
 _NEGATION = re.compile(r"\b(?:not|never|no|cannot|unsupported|nor)\b|n't\b", re.I)
+# The same, said after the mention in its own clause ("Windows is not
+# supported"). Only the clause up to a comma or "but" is read, so "Linux
+# works, Windows is not supported" still credits Linux.
+_TRAILING_NEGATION = re.compile(
+    r"\b(?:is|are)\s+(?:not|no\s+longer|currently\s+not)\s+(?:supported|tested|evaluated|available)\b"
+    r"|\b(?:isn't|aren't)\s+(?:supported|tested|evaluated|available)\b|\bunsupported\b", re.I)
+_CLAUSE_END = re.compile(r"[,;:.!?)]|\bbut\b|\n", re.I)
 # Where the sentence holding a mention starts: a full stop, a blank line, or
 # a new list item, table row or heading.
 _SENTENCE_BREAK = re.compile(r"[.!?;](?=\s)|\n[ \t]*\n|\n[ \t]*(?:[-*+|#]|\d+[.)])")
@@ -303,7 +310,10 @@ def _doc_mention(pattern: "re.Pattern", text: str) -> Optional["re.Match"]:
         before = text[max(0, m.start() - 300):m.start()]
         breaks = list(_SENTENCE_BREAK.finditer(before))
         sentence = before[breaks[-1].end():] if breaks else before
-        if not _NEGATION.search(sentence):
+        after = text[m.end():m.end() + 200]
+        end = _CLAUSE_END.search(after)
+        clause = after[:end.start()] if end else after
+        if not _NEGATION.search(sentence) and not _TRAILING_NEGATION.search(clause):
             return m
     return None
 

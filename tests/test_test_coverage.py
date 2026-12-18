@@ -105,6 +105,8 @@ class TestCoverageInCi:
 
     @pytest.mark.parametrize("text", [
         "name: coverage", "# improve test coverage later", "runs-on: ubuntu-latest",
+        # ompi's CodeQL workflow: a job checking scheduled runs, not code coverage.
+        "  check-scheduled-coverage:",
     ])
     def test_prose_is_not(self, text):
         from collectors.quality.test_coverage import _COVERAGE_IN_CI

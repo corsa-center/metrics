@@ -561,7 +561,7 @@ def format_project_longevity(ctx: Context) -> Optional[str]:
             )
         if indicators.get("created_at"):
             age_parts.append(
-                f'GitHub repo created {indicators["created_at"][:10]} '
+                f'repository created {indicators["created_at"][:10]} '
                 f'({indicators.get("repo_age_years")} yrs)'
             )
         age_text = "; ".join(age_parts) if age_parts else "age unknown"

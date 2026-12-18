@@ -80,8 +80,20 @@ class TestCalculateScore:
         r = self._base_results()
         r["num_of_deployments_last_365_days"] = None
         r["num_of_releases_last_365_days"] = None
+        r["average_time_to_failure"] = 3600
         result = collector._calculate_score(r)
         assert result["max_score"] == 4  # 6 - 2
+
+    def test_no_failed_runs_is_not_scored(self, collector):
+        # CI that never failed has no time-to-failure to judge; it used to
+        # cost the project a point.
+        r = self._base_results()
+        r["average_time_to_failure"] = 60
+        timed = collector._calculate_score(r)
+        r["average_time_to_failure"] = 0
+        untimed = collector._calculate_score(r)
+        assert untimed["max_score"] == timed["max_score"] - 1
+        assert untimed["score"] == timed["score"] - 1  # a minute is under the cap, so it was a point
 
     def test_percentage_computed(self, collector):
         r = self._base_results()
@@ -228,7 +240,7 @@ class TestNoCI:
             "impact": {"sub_results": {}}, "ecosystem": {"sub_results": {}},
             "quality": {"sub_results": {"ci_cd": scored}}}}
         html = str(DashboardFormatter().format(metrics, {}))
-        assert "CI/CD Effectiveness Assessment:</strong> 0/5 ✗" in html
+        assert "CI/CD Effectiveness Assessment:</strong> 0/4 ✗" in html
         assert "No CI workflow or pipeline found" in html
 
     def test_collect_marks_a_repo_without_workflow_files(self):

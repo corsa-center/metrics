@@ -225,7 +225,7 @@ class TestProjectAgeDates:
     def test_both_dates_are_reported(self):
         html = _render(_maint())
         assert "first commit 1997-07-30 (29.1 yrs)" in html
-        assert "GitHub repo created 2020-04-24 (6.3 yrs)" in html
+        assert "repository created 2020-04-24 (6.3 yrs)" in html
 
     def test_lifecycle_uses_the_longer_age(self):
         # Repo created 2 years ago but history imported from 29 years back:
@@ -246,7 +246,7 @@ class TestProjectAgeDates:
             )
         )
         assert "Project Lifecycle Assessment:</strong> Mature" in html
-        assert "GitHub repo created 2019-01-01 (7.7 yrs)" in html
+        assert "repository created 2019-01-01 (7.7 yrs)" in html
         assert "first commit" not in html
 
     def test_no_dates_reads_as_unknown(self):

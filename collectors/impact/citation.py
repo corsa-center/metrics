@@ -159,6 +159,12 @@ def credit_dependents(citation: Dict[str, Any], collaboration: Optional[Dict[str
     if not isinstance(registries, list) or not isinstance(subs, dict) or "dependent_packages" not in subs:
         return citation
     count = max((r.get("dependent_packages") or 0 for r in registries if isinstance(r, dict)), default=0)
+    # A registry lookup that failed may have held the dependents: 4.2.7 then
+    # marks its dependency row not collected, and a zero here isn't a real one.
+    lookup_gap = ((collaboration.get("overall_score") or {}).get("sub_scores") or {}) \
+        .get("advanced_dependency_analysis", {}).get("not_collected")
+    if not count and lookup_gap:
+        return citation
     subs = {**subs, "dependent_packages": {
         "raw_value": count,
         "normalized_score": CitationMetricCollector._normalize_dependents(count),

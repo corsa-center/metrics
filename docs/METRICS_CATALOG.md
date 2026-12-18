@@ -414,11 +414,11 @@ by decades and neither alone is honest:
   history size. GitLab sends no such header and ignores `sort=asc`, so there
   the date is found by bisecting `until=` (about 16 one-commit requests).
   Reset by a history rewrite.
-- **GitHub repository creation** — `created_at`. Understates any project that
-  moved to GitHub from another VCS.
+- **Repository creation** — `created_at` on GitHub or GitLab. Understates any
+  project that moved to its current host from another VCS or forge.
 
 Lifecycle staging uses the longer of the two. HDF5 renders as
-`first commit 1997-07-30 (29.1 yrs); GitHub repo created 2020-04-24 (6.3 yrs)`
+`first commit 1997-07-30 (29.1 yrs); repository created 2020-04-24 (6.3 yrs)`
 — a 23-year gap. A repo created empty has its first commit land *after*
 creation (zfp, by one day), so the repo date is sometimes the longer span.
 

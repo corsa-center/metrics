@@ -194,11 +194,16 @@ class CICDMetricsCollector:
         # Average time to failure under the cap (0 means no failed runs — skip)
         max_time_to_failure_hours = get_threshold("quality/development_practices", "CI/CD Effectiveness Assessment", "max_time_to_failure_hours")
         time_to_failure = results.get("average_time_to_failure")
-        failure_ok = (time_to_failure is not None and time_to_failure > 0
-                      and (time_to_failure / 3600) < max_time_to_failure_hours)
-        score += failure_ok
-        checks.append(("Average time to a failed run", _duration(time_to_failure) if time_to_failure
-                       else "no failed runs measured", f"under {max_time_to_failure_hours:g} h", failure_ok))
+        if not time_to_failure:
+            # No failed runs to time: nothing to judge, not a fail. A project
+            # whose CI never failed used to lose this point.
+            max_score -= 1
+            checks.append(("Average time to a failed run", "no failed runs measured", None, None))
+        else:
+            failure_ok = (time_to_failure / 3600) < max_time_to_failure_hours
+            score += failure_ok
+            checks.append(("Average time to a failed run", _duration(time_to_failure),
+                           f"under {max_time_to_failure_hours:g} h", failure_ok))
 
         # Average cycle time under the configured cap (168h / 1 week by default --
         # see config/thresholds.yaml for why that's the default and not DORA's

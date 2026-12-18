@@ -436,6 +436,21 @@ class TestScoredInputs:
         credited = credit_dependents(_collect(collector), {"registries": []})
         assert credited["sub_metrics"]["dependent_packages"]["raw_value"] == 0
 
+    def test_failed_registry_lookup_leaves_dependents_not_collected(self, collector):
+        # A registry that didn't answer may have held the dependents.
+        from collectors.impact.citation import credit_dependents
+        result = _collect(collector)
+        gap = {"registries": [], "overall_score": {"sub_scores": {
+            "advanced_dependency_analysis": {"not_collected": True}}}}
+        assert credit_dependents(result, gap) is result
+
+    def test_dependents_found_despite_a_failed_lookup_still_count(self, collector):
+        from collectors.impact.citation import credit_dependents
+        partial = {"registries": [{"dependent_packages": 12}], "overall_score": {"sub_scores": {
+            "advanced_dependency_analysis": {"not_collected": True}}}}
+        credited = credit_dependents(_collect(collector), partial)
+        assert credited["sub_metrics"]["dependent_packages"]["raw_value"] == 12
+
     def test_without_collaboration_dependents_stay_not_collected(self, collector):
         from collectors.impact.citation import credit_dependents
         result = _collect(collector)

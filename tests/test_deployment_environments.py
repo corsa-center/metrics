@@ -493,6 +493,13 @@ class TestNegatedAndCodeBlockPlatforms:
         readme = ("Tested on Linux.\n\nThe programs have not been evaluated on Windows or MacOS.\n")
         assert self._docs(readme) == ["Linux"]
 
+    def test_negation_after_the_mention_is_not_support(self):
+        assert self._docs("Builds on Linux. Windows is not supported.") == ["Linux"]
+        assert self._docs("Windows and macOS are not supported.") == []
+
+    def test_trailing_negation_of_another_clause_does_not_carry(self):
+        assert self._docs("Linux works, but Windows isn't supported.") == ["Linux"]
+
     def test_negation_in_an_earlier_sentence_does_not_carry(self):
         assert self._docs("No GPU is needed. Builds on macOS and Linux.") == ["Linux", "macOS"]
 

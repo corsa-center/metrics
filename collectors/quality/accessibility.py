@@ -25,7 +25,7 @@ from typing import Any, Dict, List, Optional
 
 from collectors.common import (
     _VENDORED_DIR, COLLECTION_GAP, CONTAINER_FILE_PATTERNS, NON_BUILD_PATH, RepoTree,
-    RetryingTransport,
+    RetryingTransport, readme_container_image,
 )
 from forge.interface import Forge
 
@@ -154,6 +154,14 @@ class AccessibilityCollector:
                 if image:
                     result["has_container"] = True
                     result["container_image"] = image
+            if not result["has_container"] and tree is not COLLECTION_GAP:
+                # A published image the README names (pcms: ghcr.io/scorec/pcms),
+                # the evidence 4.3.3 Containerization also credits.
+                readme = await self.forge.readme(client, ref)
+                image = readme_container_image(readme if isinstance(readme, str) else None)
+                if image:
+                    result["has_container"] = True
+                    result["container_image"] = f"Published image named in the README: {image}"
             if not result["has_portable_build_system"] and tree is not COLLECTION_GAP:
                 package, pyproject_read = await self._python_package(client, ref, result)
                 if package:
@@ -198,7 +206,10 @@ class AccessibilityCollector:
                                   "paths": root_files("build_systems", "python_packaging")}]
 
         container: Dict[str, List] = {"found": found_files("containers")}
-        if result.get("container_image"):
+        image = result.get("container_image") or ""
+        if image.startswith("Published image named in the README"):
+            container["found"].append({"text": image, "path": "README"})
+        elif image:
             container["found"].append({"text": "Listed in the E4S image environment",
                                        "path": "E4S-Project/e4s spack.yaml", "url": _E4S_ENVIRONMENT_PAGE})
         if not result["has_container"]:

@@ -295,6 +295,28 @@ class TestScoreMatchesRows:
         assert result["overall_score"]["sub_scores"]["container"]["passing"] is True
         assert result["overall_score"]["percentage"] == 100.0
 
+    def test_readme_published_image_counts(self, monkeypatch):
+        # pcms has no recipe in the tree and isn't in E4S, but its README
+        # documents ghcr.io/scorec/pcms -- the image 4.3.3 also credits.
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", set())
+        forge = FakeForge(files={"CMakeLists.txt": ""})
+        forge.readme_text = "Run it with `docker pull ghcr.io/scorec/pcms:latest`."
+        result = _collect_on(forge)
+        assert result["has_container"] is True
+        assert "ghcr.io/scorec/pcms" in result["container_image"]
+        assert result["overall_score"]["percentage"] == 100.0
+        found = result["row_evidence"]["container"]["evidence"]["found"]
+        assert any("README" in f["text"] for f in found)
+
+    def test_readme_without_an_image_is_no_container(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", set())
+        forge = FakeForge(files={"CMakeLists.txt": ""})
+        forge.readme_text = "Build with CMake."
+        result = _collect_on(forge)
+        assert result["has_container"] is False
+
     def test_other_build_counts_in_the_score(self, monkeypatch):
         from collectors.quality import accessibility
         monkeypatch.setattr(accessibility, "_e4s_specs", set())
