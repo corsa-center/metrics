@@ -69,6 +69,7 @@ class SemanticScholarClient(BaseAPIClient):
     TITLE_CANDIDATES = 10
     # Bulk-search pages (up to 1,000 papers each) read for mentions.
     MENTION_PAGES = 10
+    MENTION_PAGE_SIZE = 1000
 
     def __init__(self, credentials: Dict[str, Any]):
         """
@@ -202,7 +203,8 @@ class SemanticScholarClient(BaseAPIClient):
 
         Uses the bulk search, which supports exact-phrase queries, then keeps
         only papers whose title or abstract contains the name as a whole
-        phrase (see `names`). Reads at most MENTION_PAGES pages.
+        phrase (see `names`). Reads at most MENTION_PAGES pages; a name
+        matched by more papers than that is too common to count (None).
 
         Args:
             title: Name/title of the software
@@ -228,21 +230,24 @@ class SemanticScholarClient(BaseAPIClient):
                         self.logger.warning(f"Search failed: {response.status_code}")
                         return None
                     data = response.json()
+                    total = data.get("total")
+                    if isinstance(total, int) and total > self.MENTION_PAGES * self.MENTION_PAGE_SIZE:
+                        break
                     count += sum(
                         1 for p in data.get("data") or []
                         if names(phrase, p.get("title")) or names(phrase, p.get("abstract"))
                     )
                     token = data.get("token")
                     if not token:
-                        break
+                        self.logger.info(f"Found {count} papers mentioning '{title}'")
+                        return count
                     params = {**params, "token": token}
-                else:
-                    self.logger.warning(
-                        f"Stopped after {self.MENTION_PAGES} pages of mentions of '{title}'"
-                    )
-
-            self.logger.info(f"Found {count} papers mentioning '{title}'")
-            return count
+                # More papers than MENTION_PAGES pages hold: a name that
+                # common is an ordinary word (CAESAR: 5,000+ "mentions"), so
+                # the count can't tell the software from the word. None, not
+                # a partial count that tops the scale.
+                self.logger.warning(f"Too many papers mention '{title}' to count; not collected")
+                return None
 
         except Exception as e:
             self.logger.error(f"Error searching for mentions: {e}")

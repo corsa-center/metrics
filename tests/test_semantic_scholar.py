@@ -171,3 +171,20 @@ def test_api_key_is_sent_on_every_request(monkeypatch):
     asyncio.run(client.get_citations("10.1/a", "AMReX"))
     asyncio.run(client.get_mentions("AMReX"))
     assert seen and all(r.headers.get("x-api-key") == "k" for r in seen)
+
+
+class TestCommonWordNames:
+    """A name that's an ordinary word matches thousands of unrelated papers
+    (CAESAR: 5,178); that count isn't credited."""
+
+    def test_more_papers_than_the_pages_hold_is_not_collected(self, monkeypatch):
+        client, seen = _client(monkeypatch, lambda r: httpx.Response(200, json={
+            "total": 250000, "data": [{"title": "CAESAR"}] * 1000, "token": "t"}))
+        assert asyncio.run(client.get_mentions("CAESAR")) is None
+        assert len(seen) == 1
+
+    def test_running_out_of_pages_is_not_collected(self, monkeypatch):
+        client, seen = _client(monkeypatch, lambda r: httpx.Response(200, json={
+            "data": [{"title": "CAESAR"}], "token": "t"}))
+        assert asyncio.run(client.get_mentions("CAESAR")) is None
+        assert len(seen) == SemanticScholarClient.MENTION_PAGES

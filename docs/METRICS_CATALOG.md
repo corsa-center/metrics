@@ -102,8 +102,8 @@ shown only when it is above zero.
 
 | Rendered metric | Source | In the Citation Score? |
 |---|---|---|
-| Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count (by the first DOI, or else a paper titled "*name*: …") | Yes, 40% |
-| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched) | Yes, 20% |
+| Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count for the first DOI | Yes, 40% |
+| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched). Not collected when over 10,000 papers match the name: a name that common is an ordinary word (CAESAR, VisIt) | Yes, 20% |
 | DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record; no row, and not scored, when it has none | Yes, 10% |
 | GitHub (or GitLab) Stars | Forge API | No, context only |
 | GitHub (or GitLab) Forks | Forge API | No, context only |

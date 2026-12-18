@@ -463,7 +463,8 @@ class CitationMetricCollector:
         each source returned, for the report (see _citation_evidence).
 
         OpenAlex counts works citing any declared DOI or any paper titled
-        "<name>: ..." (see semantic_scholar.titled) -- the form most
+        "<name>: ..." (see semantic_scholar.titled); Semantic Scholar is
+        asked about the first DOI -- the form most
         software papers take, and how the papers a project never declared
         are found (LLVM's CGO 2004 paper, ParaView's 2005 chapter)."""
         trace = {} if trace is None else trace
@@ -512,16 +513,19 @@ class CitationMetricCollector:
             except Exception as e:
                 self.logger.warning(f"OpenAlex lookup failed: {e}")
 
-        try:
-            # Semantic Scholar: by DOI when there is one, else a paper
-            # titled "<name>: ...".
-            ss_data = await self.semantic_scholar.get_citations(dois[0] if dois else None, name)
-            trace["semantic_scholar"] = ss_data
-            if ss_data.get("status") != "failed":
-                answered = True
-                citations.append(ss_data.get("citation_count", 0))
-        except Exception as e:
-            self.logger.warning(f"Semantic Scholar lookup failed: {e}")
+        # Semantic Scholar by DOI only. Its title search, a second title
+        # source, credited CAESAR with an unrelated "CAESAR: ..." FPGA paper
+        # that OpenAlex's search didn't rank; one title source is easier to
+        # check and costs a throttled request less per package.
+        if dois:
+            try:
+                ss_data = await self.semantic_scholar.get_citations(dois[0])
+                trace["semantic_scholar"] = ss_data
+                if ss_data.get("status") != "failed":
+                    answered = True
+                    citations.append(ss_data.get("citation_count", 0))
+            except Exception as e:
+                self.logger.warning(f"Semantic Scholar lookup failed: {e}")
 
         if not answered:
             return None

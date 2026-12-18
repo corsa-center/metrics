@@ -79,12 +79,13 @@ class TestFormalCitations:
         self._stub(collector, distinct=5)
         pkg = {"name": "amrex", "dois": ["10.1/a"]}
         asyncio.run(collector._get_formal_citations(pkg))
-        collector.semantic_scholar.get_citations.assert_awaited_once_with("10.1/a", "amrex")
+        collector.semantic_scholar.get_citations.assert_awaited_once_with("10.1/a")
 
-    def test_no_doi_uses_title_search_only(self, collector):
+    def test_no_doi_and_no_paper_titled_after_it_is_zero(self, collector):
         self._stub(collector, distinct=999, ss=7)
-        assert asyncio.run(collector._get_formal_citations({"name": "amrex"})) == 7
+        assert asyncio.run(collector._get_formal_citations({"name": "amrex"})) == 0
         collector.openalex.citing_works.assert_not_awaited()
+        collector.semantic_scholar.get_citations.assert_not_awaited()
 
 
 class TestDeclaredDois:
