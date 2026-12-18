@@ -1,0 +1,28 @@
+tests/test_semantic_scholar.py
+  s_59f537bf72ca26::t_375ba8e42d8ebe 174-190
+docs/METRICS_CATALOG.md
+  s_59f537bf72ca26::t_4c3516d1a1e3e6 105
+  s_59f537bf72ca26::t_f1284c1cbd2041 106
+collectors/impact/citation.py
+  s_59f537bf72ca26::t_51dd60f2ba2a67 466-467,516-528
+integrations/semantic_scholar.py
+  s_59f537bf72ca26::t_375ba8e42d8ebe 72,206-207,233-235,242-243,245-250
+tests/test_citation.py
+  s_59f537bf72ca26::t_51dd60f2ba2a67 82,84,86,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "37c168038d9a8d7d9a7c438d078c5c4ea0b0288c",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
