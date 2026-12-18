@@ -183,12 +183,15 @@ def format_development_practices(ctx: Context) -> Optional[str]:
         if ci_cd:
             cicd_score = ci_cd.get("score", 0)
             cicd_max   = ci_cd.get("max_score", 6)
-            passing    = cicd_score > get_threshold("quality/development_practices", "CI/CD Effectiveness Assessment", "min_score")
+            passing    = (cicd_score > get_threshold("quality/development_practices", "CI/CD Effectiveness Assessment", "min_score")
+                          and not ci_cd.get("no_ci"))
             dp_pts    += 1 if passing else 0
             mark       = "✓" if passing else "✗"
             section_432_lines.append(
                 f'<p><strong>CI/CD Effectiveness Assessment:</strong> {cicd_score}/{cicd_max} {mark}</p>'
             )
+            if ci_cd.get("no_ci"):
+                section_432_lines.append('<p class="sub-detail">No CI workflow or pipeline found</p>')
         else:
             section_432_lines.append(
                 '<p><strong>CI/CD Effectiveness Assessment:</strong> Unavailable this run</p>'
