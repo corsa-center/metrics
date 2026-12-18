@@ -633,7 +633,7 @@ class FundingCollector:
         }
         if affiliations.get("sampled"):
             # Profiles say where someone works now, not where they worked
-            # when they contributed (corsa-center/metrics#141).
+            # when they contributed.
             affil_entry["evidence"] = {"searched": [{
                 "text": f"The company field of the top {affiliations['sampled']} contributors' "
                         "GitHub profiles, as it reads today: a contributor who has changed "
