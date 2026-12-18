@@ -1,0 +1,51 @@
+collectors/impact/citation.py
+  s_59f537bf72ca26::t_49b7f95d9755c3 162-167
+collectors/quality/accessibility.py
+  s_59f537bf72ca26::t_7885eff25f1915 28,157-164,209-212
+collectors/quality/deployment_environments.py
+  s_83600be5b38911::t_7c06fd6c640584 178-184,313-316
+collectors/quality/development_practices/ci_cd.py
+  s_59f537bf72ca26::t_b9c6845c1139ac 197-206
+collectors/quality/test_coverage.py
+  s_59f537bf72ca26::t_844f7308f7d345 38-44
+docs/METRICS_CATALOG.md
+  s_59f537bf72ca26::t_c4f84366f22977 417-418,421
+formatters/dashboard/ecosystem.py
+  s_59f537bf72ca26::t_5419db504b9e3c 564
+tests/test_accessibility.py
+  s_59f537bf72ca26::t_aafe8578371f56 298-319
+tests/test_cicd.py
+  s_59f537bf72ca26::t_91ac8aa313b01b 83,87-97,243
+tests/test_citation.py
+  s_59f537bf72ca26::t_eb5d4ea6b0d754 439-453
+tests/test_deployment_environments.py
+  s_59f537bf72ca26::t_67193e26afb144 496-502
+tests/test_project_longevity.py
+  s_59f537bf72ca26::t_f1bd799dc32b7e 228,249
+tests/test_test_coverage.py
+  s_59f537bf72ca26::t_d8de35ea860ed6 108-109
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "206b3568b4fbf74a53061e70c6bb9ebd45a6b6bd",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    },
+    "s_83600be5b38911": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58f4e0a9-d6cb-4c59-979c-93cbf73eaabe",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
