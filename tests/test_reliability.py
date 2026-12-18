@@ -1,6 +1,8 @@
 """Unit tests for ReliabilityCollector (CASS Section 4.3.1)."""
 
 import asyncio
+from datetime import datetime, timedelta, timezone
+
 import pytest
 from formatters.dashboard import DashboardFormatter
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -380,19 +382,26 @@ class TestDefectTrendGapHandling:
         assert "not_collected" not in result
 
 
+def _trend_from_counts(typed=(0, 0), labelled=(0, 0), both=(0, 0), labels=None):
+    """_defect_trend against (recent, previous) counts of Bug-typed issues,
+    of labelled ones, and of issues with both."""
+    cutoff = str(datetime.now(timezone.utc).date() - timedelta(days=365))
+    calls = []
+
+    def count(**f):
+        calls.append(f)
+        pair = (both if f.get("issue_types") and f.get("labels")
+                else typed if f.get("issue_types") else labelled)
+        return pair[0] if f["created_after"] == cutoff else pair[1]
+
+    forge = FakeForge(issue_count=count, label_list=[{"name": n} for n in labels or []])
+    trend = asyncio.run(ReliabilityCollector(forge)._defect_trend(MagicMock(), "o/r"))
+    return trend, calls
+
+
 class TestDefectTrendSignificance:
     def _trend(self, collector, recent, previous):
-        def resp(n):
-            r = MagicMock()
-            r.status_code = 200
-            r.json.return_value = {"total_count": n}
-            return r
-
-        async def go():
-            with patch("forge.github.search_get",
-                       new=AsyncMock(side_effect=[resp(recent), resp(previous)])):
-                return await collector._defect_trend(MagicMock(), "o/r")
-        return asyncio.run(go())
+        return _trend_from_counts(typed=(recent, previous))[0]
 
     def test_small_rise_within_normal_variation_is_stable(self, collector):
         t = self._trend(collector, 18, 11)
@@ -417,6 +426,69 @@ class TestDefectTrendSignificance:
         })["sub_scores"]["reliability_trend"]
         assert info["passing"]
         assert "within normal variation" in info["value"]
+
+
+class TestDefectTrendCountsBothConventions:
+    def test_larger_label_count_is_not_hidden_by_a_few_typed_issues(self):
+        # 2 vs 12 Bug-typed issues read as "improving", while 129 vs 115
+        # issues carry the project's "type: bug" label.
+        trend, _ = _trend_from_counts(typed=(2, 12), labelled=(129, 115), both=(1, 10),
+                                      labels=["type: bug"])
+        assert (trend["recent"], trend["previous"]) == (130, 117)
+        assert trend["source"] == "issue type and label"
+        assert trend["direction"] == "stable"
+        assert trend["labels_searched"] == ["type: bug"]
+
+    def test_overlap_is_only_queried_when_both_conventions_are_used(self):
+        trend, calls = _trend_from_counts(labelled=(40, 12))
+        assert trend["source"] == "label" and trend["direction"] == "increasing"
+        assert not any(c.get("issue_types") and c.get("labels") for c in calls)
+
+    def test_typed_only_project_is_counted_by_type(self):
+        trend, _ = _trend_from_counts(typed=(9, 16))
+        assert trend["source"] == "issue type"
+        assert (trend["recent"], trend["previous"]) == (9, 16)
+
+    @pytest.mark.parametrize("label", ["type::bug", "kind::bug", "type: bug"])
+    def test_scoped_bug_labels_are_in_the_default_list(self, label):
+        # GitLab labels can't be listed anonymously, so the defaults are
+        # what gets searched; scoped labels like "type::bug" must be among them.
+        assert label in _DEFECT_LABELS
+
+    @pytest.mark.parametrize("label", ["type::bug", "type: bug", "kind/bug"])
+    def test_scoped_repo_labels_are_recognised(self, collector, label):
+        trend, calls = _trend_from_counts(labelled=(10, 10), labels=[label, "docs"])
+        assert calls[-1]["labels"] == [label]
+
+
+class TestCommentsAreNotSettings:
+    def _hardening(self, text, path="CMakeLists.txt"):
+        forge = FakeForge(files={path: text})
+        c = ReliabilityCollector(forge)
+        tree = RepoTree(forge, "o/r", list(forge.files), truncated=False)
+        markers, _, _ = asyncio.run(c._find_hardening(MagicMock(), "o/r", tree, []))
+        return markers
+
+    @pytest.mark.parametrize("text", [
+        '      #  opts+="-DENABLE_TSAN=OFF "\n',            # a CI matrix file
+        "# set(CMAKE_C_FLAGS -fsanitize=address)\n",
+        "dnl CFLAGS=-fsanitize=address\n",
+        "cmake .. # later: -fsanitize=address\n",
+        "cmake -DENABLE_ASAN=OFF ..\n",
+    ])
+    def test_commented_out_or_disabled_sanitizer_is_not_found(self, text):
+        assert "Sanitizers" not in self._hardening(text)
+
+    def test_live_setting_after_a_comment_is_found(self):
+        assert self._hardening("# sanitizers\ncmake -DENABLE_ASAN=ON ..\n") == ["Sanitizers"]
+
+    def test_cert_named_in_a_comment_is_still_a_reference(self):
+        assert self._hardening("# Follows the CERT C coding standard\n") == ["CERT / MISRA reference"]
+
+    def test_commented_out_ci_tool_is_not_found(self, collector):
+        tools, _, _ = asyncio.run(collector._find_analysis_tools(
+            COLLECTION_GAP, [(".github/workflows/ci.yml", "steps:\n  # - run: cppcheck src\n")]))
+        assert tools == []
 
 
 class TestHardeningMarkerVariants:
@@ -454,6 +526,25 @@ class TestCertApplicability:
     def test_unknown_or_misreported_language_is_still_scored(self, collector, language):
         # GitHub misreports some C/C++ repositories as "LLVM" or "HTML".
         assert "not_applicable" not in self._cert(collector, [], language)
+
+    def test_cpp_code_outweighed_by_notebooks_is_still_applicable(self, collector):
+        # GitHub's byte majority is 6.4 MB of notebooks over 2.9 MB of C++.
+        languages = {"Jupyter Notebook": 6398756, "C++": 2882566, "Python": 141601,
+                     "CMake": 60220, "C": 10291}
+        row = collector._calculate_score([], [], {"measurable": False}, language="Jupyter Notebook",
+                                         languages=languages)["sub_scores"]["cert_compliance"]
+        assert "not_applicable" not in row and row["passing"] is False
+
+    def test_python_with_a_little_c_is_not_applicable(self, collector):
+        row = collector._calculate_score([], [], {"measurable": False}, language="Python",
+                                         languages={"Python": 900, "C": 50})["sub_scores"]["cert_compliance"]
+        assert row["not_applicable"] is True
+
+    def test_language_breakdown_is_fetched_for_a_non_c_primary_language(self):
+        forge = FakeForge(files={"a.ipynb": ""},
+                          languages_data={"Jupyter Notebook": 600, "C++": 300})
+        sub = _collect_on(forge, language="Jupyter Notebook")["overall_score"]["sub_scores"]
+        assert "not_applicable" not in sub["cert_compliance"]
 
     def test_hardening_found_in_a_python_project_still_counts(self, collector):
         assert self._cert(collector, ["-fstack-protector-strong"], "Python")["passing"] is True
@@ -582,6 +673,7 @@ class TestEvidence:
         forge = FakeForge(label_list=[{"name": "type-bug"}, {"name": "docs"}])
         sub = _collect_on(forge)["overall_score"]["sub_scores"]
         types, labels = sub["reliability_trend"]["evidence"]["searched"]
+        assert labels["text"] == "Defect reports counted by label"
         assert [p["path"] for p in types["paths"]] == ["Bug", "Defect"]
         assert [p["path"] for p in labels["paths"]] == ["type-bug"]
 

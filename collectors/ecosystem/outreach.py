@@ -25,6 +25,7 @@ from typing import Any, Dict, List
 import httpx
 
 from collectors.common import COLLECTION_GAP, RepoTree, RetryingTransport, get_threshold
+from forge.base import is_automation_account
 from forge.interface import Forge
 from collectors.ecosystem.community_health import _DEEP_DOC_PATTERNS, readme_contributing_section
 from collectors.common import readme_source
@@ -32,14 +33,16 @@ from collectors.quality.usability import readme_mentions
 
 logger = logging.getLogger(__name__)
 
-# Labels projects conventionally use to flag newcomer-friendly work.
-_NEWCOMER_LABELS = ["good first issue", "help wanted", "good-first-issue", "newcomer"]
+# Labels projects conventionally use to flag newcomer-friendly work. "help
+# wanted" and "up for grabs" aren't among them: they ask for any help, often
+# with hard problems, and counting them turned 4 good first issues into 19.
+_NEWCOMER_LABELS = ["good first issue", "good-first-issue", "newcomer"]
 # Projects name these labels their own way ("is:good-first-issue",
 # "difficulty: easy", "beginner-friendly"), so the repository's labels are
 # read and every one matching this is queried.
 _NEWCOMER_LABEL_PATTERN = re.compile(
-    r"good[\s:_-]*first|help[\s:_-]*wanted|newcomer|beginner|first[\s_-]*timer"
-    r"|starter|up[\s_-]*for[\s_-]*grabs"
+    r"good[\s:_-]*first|newcomer|beginner|first[\s_-]*timer"
+    r"|starter"
     r"|^(?:[\w ]+[:/]\s*)?easy(?:[\s_-]*(?:fix|pick|issue|task))?$",
     re.I,
 )
@@ -211,7 +214,7 @@ class OutreachCollector:
                 # never appear there, and counting it by display name made
                 # every such author read as "beyond the contributor list".
                 identity = commit.get("author_account")
-                if identity:
+                if identity and not is_automation_account(identity):
                     counts[identity] = counts.get(identity, 0) + 1
             if len(batch) < 100:
                 break
@@ -361,7 +364,7 @@ class OutreachCollector:
         totals = {
             c["identity"]: c.get("commit_count", 0)
             for c in contributors
-            if c.get("identity")
+            if c.get("identity") and not c.get("is_bot") and not is_automation_account(c["identity"])
         }
 
         unlisted = [login for login in recent_counts if login not in totals]
@@ -544,8 +547,8 @@ class OutreachCollector:
         }]}
         if source == "default":
             evidence["missing"] = [{"text": "a newcomer label among the repository's own labels "
-                                            "(such as good first issue, help wanted, beginner, "
-                                            "starter or easy, in any spelling)"}]
+                                            "(such as good first issue, beginner, starter or "
+                                            "easy, in any spelling)"}]
         return evidence
 
     def _onboarding_evidence(self, onboarding: Dict[str, Any]) -> Dict[str, Any]:

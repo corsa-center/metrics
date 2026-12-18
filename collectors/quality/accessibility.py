@@ -11,6 +11,10 @@ Checks (per the report):
                            Autoconf (configure.ac / configure.in)
   - Python packaging     : pyproject.toml, setup.py, setup.cfg
   - Documentation        : INSTALL, INSTALL.md
+
+The score is the two rows this collector fills (Portable Build System,
+Container Availability), each passing on any one alternative; the categories
+record every alternative found, for the report.
 """
 
 import asyncio
@@ -21,7 +25,7 @@ from typing import Any, Dict, List, Optional
 
 from collectors.common import (
     _VENDORED_DIR, COLLECTION_GAP, CONTAINER_FILE_PATTERNS, NON_BUILD_PATH, RepoTree,
-    RetryingTransport,
+    RetryingTransport, readme_container_image,
 )
 from forge.interface import Forge
 
@@ -80,25 +84,30 @@ _CHECKS: Dict[str, Dict[str, List[str]]] = {
 }
 
 
-# Build and install paths beyond the labelled root files, in order of
-# preference: other portable build systems, a Spack recipe or environment
-# kept below the root, a build one directory down (llvm/, src/), and a root
-# installation script -- which the report names alongside build systems.
+# Where a labelled build system is looked for below the root when the root
+# has none: a CMake or Autoconf build one directory down (tool/, src/), and a
+# Spack recipe in Spack's repository layout or a Spack environment anywhere.
+# These count for the same label, so the scored category and the row agree.
 _NON_BUILD_DIR = r"(?!(?:tests?|examples?|docs?|data|tutorials?|benchmarks?|demos?|sphinx)/)"
 _NON_BUILD_PATH = NON_BUILD_PATH
+_BUILD_BELOW_ROOT = {
+    "CMake": rf"^{_NON_BUILD_DIR}[^/.][^/]*/CMakeLists\.txt$",
+    "Spack": r"(?:^|/)packages/[^/]+/package\.py$|(?:^|/)spack\.yaml$",
+    "Autoconf": rf"^{_NON_BUILD_DIR}[^/.][^/]*/configure\.(?:ac|in)$",
+}
+# Other portable build and install paths, in order of preference: other
+# build systems, a configure script, and a root installation script -- which
+# the report names alongside build systems.
 _OTHER_BUILD_PATTERNS = [
     ("Meson", r"^meson\.build$"),
     ("Fortran Package Manager", r"^fpm\.toml$"),
-    # A recipe in Spack's repository layout, or a Spack environment.
-    ("Spack", r"(?:^|/)packages/[^/]+/package\.py$|(?:^|/)spack\.yaml$"),
-    ("CMake", rf"^{_NON_BUILD_DIR}[^/.][^/]*/CMakeLists\.txt$"),
-    ("Autoconf / configure", rf"^(?:{_NON_BUILD_DIR}[^/.][^/]*/)?configure(?:\.ac|\.in)?$"),
+    ("Autoconf / configure", rf"^(?:{_NON_BUILD_DIR}[^/.][^/]*/)?configure$"),
     ("Install script", r"^(?:install|build)\.sh$"),
 ]
 # The same, in words, for the report's "not found" line.
-_OTHER_BUILD_LOOKED_FOR = ("a root meson.build or fpm.toml, a Spack recipe or spack.yaml anywhere, "
-                           "a CMakeLists.txt one directory down, a configure script at the root or "
-                           "one directory down, or a root install.sh or build.sh")
+_OTHER_BUILD_LOOKED_FOR = ("a CMakeLists.txt or configure.ac one directory down, a Spack recipe or "
+                           "spack.yaml anywhere, a root meson.build or fpm.toml, a configure script at "
+                           "the root or one directory down, or a root install.sh or build.sh")
 
 # Labels also searched across the whole tree when no candidate path matches.
 _TREE_PATTERNS = {
@@ -133,8 +142,10 @@ class AccessibilityCollector:
         async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
             tree = await RepoTree.fetch(client, self.forge, ref)
             result = self._scan(tree, repo_name, ref)
+            if tree is not COLLECTION_GAP and tree.truncated:
+                await self._probe_main_dir(client, ref, result)
             if not result["has_portable_build_system"] and tree is not COLLECTION_GAP:
-                other = self._other_build(tree)
+                other = self._other_build(tree, ref)
                 if other:
                     result["has_portable_build_system"] = True
                     result["other_build"] = other
@@ -143,11 +154,20 @@ class AccessibilityCollector:
                 if image:
                     result["has_container"] = True
                     result["container_image"] = image
+            if not result["has_container"] and tree is not COLLECTION_GAP:
+                # A published image the README names (ghcr.io/org/tool),
+                # the evidence 4.3.3 Containerization also credits.
+                readme = await self.forge.readme(client, ref)
+                image = readme_container_image(readme if isinstance(readme, str) else None)
+                if image:
+                    result["has_container"] = True
+                    result["container_image"] = f"Published container image ({image})"
             if not result["has_portable_build_system"] and tree is not COLLECTION_GAP:
                 package, pyproject_read = await self._python_package(client, ref, result)
                 if package:
                     result["has_portable_build_system"] = True
                     result["python_package"] = package
+        result["overall_score"] = self._row_score(result)
         if tree is not COLLECTION_GAP:
             result["row_evidence"] = self._row_evidence(result, e4s_names, pyproject_read)
         return result
@@ -186,7 +206,10 @@ class AccessibilityCollector:
                                   "paths": root_files("build_systems", "python_packaging")}]
 
         container: Dict[str, List] = {"found": found_files("containers")}
-        if result.get("container_image"):
+        image = result.get("container_image") or ""
+        if image.startswith("Published container image"):
+            container["found"].append({"text": f"{image}, named in the README", "path": "README"})
+        elif image:
             container["found"].append({"text": "Listed in the E4S image environment",
                                        "path": "E4S-Project/e4s spack.yaml", "url": _E4S_ENVIRONMENT_PAGE})
         if not result["has_container"]:
@@ -260,15 +283,47 @@ class AccessibilityCollector:
         return min(hits, key=lambda p: (p.count("/"), p), default=None)
 
     @staticmethod
-    def _other_build(tree) -> Optional[str]:
-        """A portable build or install path the root-level labels miss,
-        described with its file, or None. Kept out of the labelled
-        categories so their percentages don't change for every project."""
+    def _build_file(tree, pattern: str, ref: str) -> Optional[str]:
+        """The project's main file matching pattern below the root, or None.
+
+        Shallowest first; among equals, a monorepo's main directory -- the
+        one the repository is named for (tool/ in tool-project) or src/ --
+        rather than the alphabetically first subproject (addons/)."""
+        hits = [p for p in tree.find(pattern)
+                if not _VENDORED_DIR.search(p) and not _NON_BUILD_PATH.search(p)]
+        repo = ref.rpartition("/")[2].lower()
+
+        def main_dir(path: str) -> bool:
+            top = path.split("/", 1)[0].lower()
+            return (top in (repo, "src", "source")
+                    or bool(re.match(re.escape(top) + r"[-_.]", repo)))
+        return min(hits, key=lambda p: (p.count("/"), not main_dir(p), p), default=None)
+
+    async def _probe_main_dir(self, client: httpx.AsyncClient, ref: str, result: Dict[str, Any]) -> None:
+        """A truncated tree can stop before the directory a monorepo is
+        named for (a listing that ends in sub/, before tool/), so a
+        CMake build found below the root is replaced by that directory's,
+        read directly, when it has one."""
+        cmake = result["categories"]["build_systems"]["details"].get("CMake", {})
+        if "/" not in (cmake.get("file") or ""):
+            return
+        repo = ref.rpartition("/")[2]
+        for name in dict.fromkeys([repo, re.split(r"[-_.]", repo)[0]]):
+            path = f"{name}/CMakeLists.txt"
+            if path.lower() == cmake["file"].lower():
+                return
+            if await self.forge.raw_text(client, ref, path):
+                cmake.update(file=path, url=self.forge.web_url(ref, path))
+                return
+
+    @classmethod
+    def _other_build(cls, tree, ref: str = "") -> Optional[str]:
+        """A portable build or install path none of the build-system labels
+        covers, described with its file, or None."""
         for label, pattern in _OTHER_BUILD_PATTERNS:
-            hits = [p for p in tree.find(pattern)
-                    if not _VENDORED_DIR.search(p) and not _NON_BUILD_PATH.search(p)]
-            if hits:
-                return f"{label} ({min(hits, key=lambda p: (p.count('/'), p))})"
+            hit = cls._build_file(tree, pattern, ref)
+            if hit:
+                return f"{label} ({hit})"
         return None
 
     async def _python_package(
@@ -304,9 +359,6 @@ class AccessibilityCollector:
         one literal path at a time -- see METRIC_BLIND_SPOTS.md class F1/F2.
         """
         category_results: Dict[str, Any] = {}
-        all_found: List[str] = []
-        all_missing: List[str] = []
-        all_not_collected: List[str] = []
 
         for category, items in _CHECKS.items():
             found: List[str] = []
@@ -326,6 +378,9 @@ class AccessibilityCollector:
                     matched_path = (self._packaging_file(tree, pattern)
                                     if category == "python_packaging" else tree.find_owned(pattern))
                     url = tree.url_for(matched_path) if matched_path else None
+                if not matched_path and category == "build_systems" and label in _BUILD_BELOW_ROOT:
+                    matched_path = self._build_file(tree, _BUILD_BELOW_ROOT[label], ref)
+                    url = tree.url_for(matched_path) if matched_path else None
                 if matched_path:
                     found.append(label)
                     details[label] = {
@@ -338,9 +393,6 @@ class AccessibilityCollector:
                     missing.append(label)
                     details[label] = {"exists": False}
 
-            all_found.extend(found)
-            all_missing.extend(missing)
-            all_not_collected.extend(not_collected)
             count_total = len(items) - len(not_collected)
             category_results[category] = {
                 "found": found,
@@ -352,25 +404,46 @@ class AccessibilityCollector:
                 "percentage": round(len(found) / count_total * 100, 1) if count_total else None,
             }
 
-        total_checks = len(all_found) + len(all_missing)
-        overall_pct = round(len(all_found) / total_checks * 100, 1) if total_checks else None
-
-        has_container = bool(category_results["containers"]["found"])
-        has_portable_build = bool(category_results["build_systems"]["found"])
-
-        return {
+        result = {
             "package_name": repo_name,
             "repository": ref,
             "timestamp": self.forge.get_timestamp(),
-            "has_container": has_container,
-            "has_portable_build_system": has_portable_build,
+            "has_container": bool(category_results["containers"]["found"]),
+            "has_portable_build_system": bool(category_results["build_systems"]["found"]),
             "categories": category_results,
-            "overall_score": {
-                "score": len(all_found) if total_checks else None,
-                "max_score": total_checks,
-                "percentage": overall_pct,
-                **({"status": "not_collected"} if not total_checks else {}),
-            },
+        }
+        result["overall_score"] = self._row_score(result)
+        return result
+
+    @staticmethod
+    def _row_score(result: Dict[str, Any]) -> Dict[str, Any]:
+        """Score the two 4.3.5 rows this collector fills, each passing on any
+        one of its alternatives, exactly as the dashboard renders them.
+
+        The categories list every alternative found, but a project needs one
+        build system and one container route, not all of them: scoring the
+        fraction of every listed file held a CMake project near 9%.
+        """
+        cats = result["categories"]
+        rows = {
+            "portable_build": ("Portable Build System Detection",
+                               result["has_portable_build_system"], "build_systems"),
+            "container": ("Container Availability Assessment", result["has_container"], "containers"),
+        }
+        sub = {}
+        for key, (label, passing, category) in rows.items():
+            sub[key] = {"label": label, "passing": bool(passing)}
+            # A tree that couldn't be read is a gap, not a miss.
+            if not passing and cats.get(category, {}).get("not_collected"):
+                sub[key]["not_collected"] = True
+        scored = [v for v in sub.values() if not v.get("not_collected")]
+        score = sum(1 for v in scored if v["passing"])
+        return {
+            "score": score if scored else None,
+            "max_score": len(scored),
+            "percentage": round(score / len(scored) * 100, 1) if scored else None,
+            "sub_scores": sub,
+            **({"status": "not_collected"} if not scored else {}),
         }
 
     def _empty_result(self, repo_name: str) -> Dict[str, Any]:

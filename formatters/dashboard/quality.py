@@ -3,6 +3,7 @@
 from typing import Optional
 
 from collectors.common import get_threshold
+from collectors.quality.reproducibility import reproducibility_rows
 from formatters.dashboard.common import Context, sub_row
 
 
@@ -115,58 +116,23 @@ def format_reproducibility(ctx: Context) -> Optional[str]:
     # 1. FAIR4RS Compliance   2. Containerization   3. Version Control Best Practices
     # 4. Environment Management   5. Reproducibility Documentation
     if reproducibility:
-        cats = reproducibility.get("categories", {})
+        # The rows come from the same pass/fail the collector scores, so this
+        # section's "Score: x/5" and its share of the Quality score agree.
         repr_pts = 0
-
-        def _repr_row(label, passing, detail=None, not_collected=False):
-            nonlocal repr_pts
-            # A False built on a gap (at least one candidate in this
-            # category gapped and nothing was confirmed found/absent)
-            # isn't a confirmed miss -- don't count it against repr_pts
+        repr_lines = []
+        for row in reproducibility_rows(reproducibility.get("categories", {})):
+            label = row["label"]
+            # A miss built on a gap isn't a confirmed miss -- don't count it
             # or show it as a confident ✗ alongside real fails.
-            if not passing and not_collected:
-                return f'<p><strong>{label}:</strong> Unavailable this run</p>'
-            repr_pts += 1 if passing else 0
-            mark = "✓" if passing else "✗"
-            row = f'<p><strong>{label}:</strong> {mark}</p>'
-            if detail:
-                row += f'<p class="sub-detail">{detail}</p>'
-            return row
-
-        fair4rs_found = cats.get("fair4rs_metadata", {}).get("found", [])
-        container_found = cats.get("containers", {}).get("found", [])
-        dep_found = cats.get("dependency_pinning", {}).get("found", [])
-        env_detail = cats.get("reproducibility_docs", {}).get("details", {}).get("Environment specification", {})
-        env_spec = env_detail.get("file") if env_detail.get("exists") else None
-        semver = cats.get("semantic_versioning", {})
-
-        repr_lines = [
-            _repr_row("FAIR4RS Compliance Assessment",
-                      reproducibility.get("has_fair4rs_metadata"),
-                      ", ".join(fair4rs_found) if fair4rs_found else None,
-                      bool(cats.get("fair4rs_metadata", {}).get("not_collected"))),
-            _repr_row("Containerization Excellence",
-                      reproducibility.get("has_container"),
-                      ", ".join(container_found) if container_found else None,
-                      bool(cats.get("containers", {}).get("not_collected"))),
-            _repr_row("Version Control Best Practices",
-                      reproducibility.get("uses_semantic_versioning"),
-                      ", ".join(semver.get("example_tags", [])[:2]) if semver.get("example_tags") else None,
-                      bool(semver.get("not_collected"))),
-            # A lockfile, or an environment specification (Spack env,
-            # conda environment, devcontainer): the report's "dependency
-            # management practices, environment specification".
-            _repr_row("Environment Management",
-                      reproducibility.get("has_dependency_pinning") or env_spec is not None,
-                      ", ".join(dep_found + ([env_spec] if env_spec else [])) or None,
-                      bool(cats.get("dependency_pinning", {}).get("not_collected"))),
-            _repr_row("Reproducibility Documentation",
-                      reproducibility.get("has_reproducibility_docs"),
-                      ", ".join(cats.get("reproducibility_docs", {}).get("found", []))
-                      or None,
-                      bool(cats.get("reproducibility_docs", {}).get("not_collected"))),
-            f'<p><strong>Score:</strong> {repr_pts}/5</p>',
-        ]
+            if not row["passing"] and row["not_collected"]:
+                repr_lines.append(f'<p><strong>{label}:</strong> Unavailable this run</p>')
+                continue
+            repr_pts += 1 if row["passing"] else 0
+            line = f'<p><strong>{label}:</strong> {"✓" if row["passing"] else "✗"}</p>'
+            if row["detail"]:
+                line += f'<p class="sub-detail">{row["detail"]}</p>'
+            repr_lines.append(line)
+        repr_lines.append(f'<p><strong>Score:</strong> {repr_pts}/5</p>')
         section_433_data = "\n".join(repr_lines)
     else:
         section_433_data = None
@@ -188,12 +154,15 @@ def format_development_practices(ctx: Context) -> Optional[str]:
         if ci_cd:
             cicd_score = ci_cd.get("score", 0)
             cicd_max   = ci_cd.get("max_score", 6)
-            passing    = cicd_score > get_threshold("quality/development_practices", "CI/CD Effectiveness Assessment", "min_score")
+            passing    = (cicd_score > get_threshold("quality/development_practices", "CI/CD Effectiveness Assessment", "min_score")
+                          and not ci_cd.get("no_ci"))
             dp_pts    += 1 if passing else 0
             mark       = "✓" if passing else "✗"
             section_432_lines.append(
                 f'<p><strong>CI/CD Effectiveness Assessment:</strong> {cicd_score}/{cicd_max} {mark}</p>'
             )
+            if ci_cd.get("no_ci"):
+                section_432_lines.append('<p class="sub-detail">No CI workflow or pipeline found</p>')
         else:
             section_432_lines.append(
                 '<p><strong>CI/CD Effectiveness Assessment:</strong> Unavailable this run</p>'
@@ -300,20 +269,31 @@ def format_accessibility(ctx: Context) -> Optional[str]:
     if accessibility:
         cats = accessibility.get("categories", {})
         acc_pts = 0
+        # Rows with a mark: one that's unavailable, unmeasured or not
+        # applicable is neither a pass nor a fail, as in the collectors' own
+        # scores.
+        acc_max = 0
 
         def _acc_row(label, passing, detail=None, not_collected=False):
-            nonlocal acc_pts
+            nonlocal acc_pts, acc_max
             # Same "gap isn't a confirmed miss" rule as _repr_row above.
             if not passing and not_collected:
                 return f'<p><strong>{label}:</strong> Unavailable this run</p>'
             acc_pts += 1 if passing else 0
+            acc_max += 1
             mark = "✓" if passing else "✗"
             row = f'<p><strong>{label}:</strong> {mark}</p>'
             if detail:
                 row += f'<p class="sub-detail">{detail}</p>'
             return row
 
-        build_found = cats.get("build_systems", {}).get("found", [])
+        build_cat = cats.get("build_systems", {})
+        # A build found below the root names its file, such as
+        # tool/CMakeLists.txt.
+        build_found = [
+            f"{label} ({file})" if "/" in (file := build_cat.get("details", {}).get(label, {}).get("file") or "")
+            else label
+            for label in build_cat.get("found", [])]
         if accessibility.get("other_build"):
             build_found = build_found + [accessibility["other_build"]]
         if accessibility.get("python_package"):
@@ -345,9 +325,12 @@ def format_accessibility(ctx: Context) -> Optional[str]:
         ]
         for key in ["deployment_environment_testing", "architecture_compatibility",
                     "platform_documentation"]:
-            if dep_sub.get(key, {}).get("passing"):
-                acc_pts += 1
-        acc_lines.append(f'<p><strong>Score:</strong> {acc_pts}/5</p>')
+            row = dep_sub.get(key, {})
+            if row and not any(row.get(k) for k in ("not_applicable", "insufficient_sample",
+                                                    "unmeasured", "not_implemented", "not_collected")):
+                acc_max += 1
+                acc_pts += 1 if row.get("passing") else 0
+        acc_lines.append(f'<p><strong>Score:</strong> {acc_pts}/{acc_max}</p>')
         section_435_data = "\n".join(acc_lines)
     else:
         section_435_data = None
@@ -394,9 +377,12 @@ def format_maintainability(ctx: Context) -> Optional[str]:
             section_436_lines.append(
                 f'<p><strong>Knowledge Distribution Analysis:</strong> Bus factor {bus_factor} {mark}</p>'
             )
+            window = contributor_activity.get("commit_window")
             section_436_lines.append(
                 f'<p class="sub-detail">Top contributor: {top_pct}% of commits '
-                f'({contributor_activity.get("total_contributors", 0)} total contributors)</p>'
+                f'({contributor_activity.get("total_contributors", 0)} '
+                + (f'contributors in the latest {window:,} commits)</p>' if window
+                   else 'total contributors)</p>')
             )
         else:
             section_436_lines.append(

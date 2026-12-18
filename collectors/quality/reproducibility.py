@@ -22,7 +22,8 @@ from typing import Any, Dict, List, Optional
 
 from collectors.quality.usability import README_SECTION_TERMS, readme_covers
 from collectors.common import (
-    COLLECTION_GAP, CONTAINER_FILE_PATTERNS, ENVIRONMENT_SPEC_PATTERN, RepoTree, RetryingTransport,
+    COLLECTION_GAP, CONTAINER_FILE_PATTERNS, ENVIRONMENT_SPEC_PATTERN, LOCKFILES, RepoTree,
+    RetryingTransport, readme_container_image, requirements_pins,
 )
 from forge.interface import Forge
 
@@ -96,21 +97,8 @@ _FILE_CHECKS: Dict[str, Dict[str, List[str]]] = {
             "apptainer/Apptainer",
         ],
     },
-    "dependency_pinning": {
-        "pip lock (requirements.txt)": [
-            "requirements.txt",
-            "requirements/requirements.txt",
-        ],
-        "Poetry lock": ["poetry.lock"],
-        "Pipfile.lock": ["Pipfile.lock"],
-        "conda-lock": ["conda-lock.yml", "conda-lock.yaml"],
-        "package-lock.json": ["package-lock.json"],
-        "yarn.lock": ["yarn.lock"],
-        "Cargo.lock": ["Cargo.lock"],
-        "go.sum": ["go.sum"],
-        "uv.lock / pdm.lock": ["uv.lock", "pdm.lock"],
-        "Other lockfile": ["Manifest.toml", "renv.lock", "pixi.lock"],
-    },
+    # The same list 4.3.8 reads, so the two sections agree on what a lockfile is.
+    "dependency_pinning": dict(LOCKFILES),
     "fair4rs_metadata": {
         "CITATION.cff": ["CITATION.cff"],
         "codemeta.json": ["codemeta.json"],
@@ -265,12 +253,15 @@ def _environment_evidence(
     if "Environment specification" in docs.get("missing", []):
         searched += _searched_files("reproducibility_docs", ["Environment specification"],
                                     "Environment specification paths checked (any capitalization)")
-    return {
-        "missing": [{"text": "a lockfile, a manifest that constrains dependency versions, "
-                             "Dependabot updating the project's own dependencies, or an "
-                             "environment specification"}],
-        "searched": searched,
-    }
+    missing = [{"text": "a lockfile, a manifest that constrains dependency versions, "
+                        "Dependabot updating the project's own dependencies, or an "
+                        "environment specification"}]
+    unpinned = pinning["details"].get("pip lock (requirements.txt)", {}).get("unpinned")
+    if unpinned:
+        missing.append({"text": f"exact (==) pins for every requirement: only {unpinned['pinned']} "
+                                f"of {unpinned['total']} are pinned, so it isn't a lock",
+                        "path": unpinned["path"], "url": unpinned["url"]})
+    return {"missing": missing, "searched": searched}
 
 
 # Dependency management shown by content rather than by a lockfile: a
@@ -309,14 +300,52 @@ _VERSIONED_MANIFESTS = ["pyproject.toml", "fpm.toml", "Project.toml"]
 _DEPENDABOT_PATHS = [".github/dependabot.yml", ".github/dependabot.yaml"]
 _DEPENDABOT_CI_ONLY = {"github-actions", "pre-commit", "docker", "docker-compose", "devcontainers"}
 
-# Weights used to compute the overall percentage score.
-_WEIGHTS = {
-    "containers": 0.20,
-    "dependency_pinning": 0.30,
-    "fair4rs_metadata": 0.20,
-    "reproducibility_docs": 0.15,
-    "semantic_versioning": 0.15,
-}
+
+def reproducibility_rows(categories: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """The five 4.3.3 rows, each a plain pass or fail on any one qualifying
+    item. The collector scores these and the dashboard renders them, so the
+    section's "Score: x/5" and the percentage in the Quality score agree.
+
+    `not_collected` is set when the row's evidence couldn't be read; a row
+    that didn't pass on such evidence isn't a confirmed miss.
+    """
+    def category(key: str) -> tuple:
+        # Absent, or every candidate gapped (no percentage), is unmeasured.
+        cat = categories.get(key) or {}
+        gap = not cat or bool(cat.get("not_collected")) or cat.get("percentage", 0) is None
+        return list(cat.get("found", [])), gap
+
+    fair, fair_gap = category("fair4rs_metadata")
+    containers, containers_gap = category("containers")
+    pinning, pinning_gap = category("dependency_pinning")
+    docs, docs_gap = category("reproducibility_docs")
+    env = categories.get("reproducibility_docs", {}).get("details", {}).get("Environment specification", {})
+    env_spec = [env["file"]] if env.get("exists") and env.get("file") else []
+    semver = categories.get("semantic_versioning", {})
+    tags = semver.get("example_tags") or []
+
+    def row(key, label, passing, detail, gap):
+        return {"key": key, "label": label, "passing": bool(passing),
+                "detail": ", ".join(detail) or None, "not_collected": gap}
+
+    return [
+        row("fair4rs_metadata", "FAIR4RS Compliance Assessment", fair, fair, fair_gap),
+        row("containers", "Containerization Excellence", containers, containers, containers_gap),
+        row("semantic_versioning", "Version Control Best Practices", semver.get("uses_semver"),
+            tags[:2], not semver or bool(semver.get("not_collected"))),
+        # A lockfile or managed dependencies, or an environment specification
+        # (Spack env, conda environment, devcontainer): the report's
+        # "dependency management practices, environment specification".
+        row("environment", "Environment Management", pinning or env_spec,
+            pinning + env_spec, pinning_gap),
+        row("reproducibility_docs", "Reproducibility Documentation", docs, docs, docs_gap),
+    ]
+
+
+def _refresh(category: Dict[str, Any]) -> None:
+    """Recount a file category after an item was credited outside the scan."""
+    category["count_found"] = len(category["found"])
+    category["percentage"] = 100.0 if category["found"] else 0.0
 
 
 class ReproducibilityCollector:
@@ -343,22 +372,33 @@ class ReproducibilityCollector:
             )
             categories = {**self._scan_files(tree), "semantic_versioning": semver}
             pinning = categories["dependency_pinning"]
-            managed_read = None
-            if tree is not COLLECTION_GAP and not pinning["found"]:
-                managed, managed_read = await self._managed_dependencies(client, ref, tree)
-                for label, path in managed:
-                    pinning["found"].append(label)
-                    pinning["details"][label] = {"exists": True, "file": path, "url": tree.url_for(path)}
+            containers = categories["containers"]
             docs = categories["reproducibility_docs"]
+            managed_read = None
             readme_read = False
-            if tree is not COLLECTION_GAP and "Install / build guide" in docs["missing"]:
-                readme, readme_read = await self._readme_install_section(client, ref)
-                if readme:
-                    docs["missing"].remove("Install / build guide")
-                    docs["found"].append("Install / build guide")
-                    docs["details"]["Install / build guide"] = {"exists": True, **readme}
-                    docs["count_found"] = len(docs["found"])
-                    docs["percentage"] = round(len(docs["found"]) / docs["count_total"] * 100, 1)
+            if tree is not COLLECTION_GAP:
+                await self._drop_unpinned_requirements(client, ref, pinning)
+                if not pinning["found"]:
+                    managed, managed_read = await self._managed_dependencies(client, ref, tree)
+                    for label, path in managed:
+                        pinning["found"].append(label)
+                        pinning["details"][label] = {"exists": True, "file": path, "url": tree.url_for(path)}
+                    _refresh(pinning)
+                install_missing = "Install / build guide" in docs["missing"]
+                readme_text = None
+                if install_missing or not containers["found"]:
+                    readme_text = await self.forge.readme(client, ref)
+                if not containers["found"]:
+                    await self._container_image(client, ref, package, containers, readme_text)
+                if install_missing:
+                    readme_read = isinstance(readme_text, str)
+                    if readme_text and readme_covers(readme_text, "Installation"):
+                        docs["missing"].remove("Install / build guide")
+                        docs["found"].append("Install / build guide")
+                        docs["details"]["Install / build guide"] = {
+                            "exists": True, "file": "README (installation section)",
+                            "url": f"https://{self.forge.host}/{ref}"}
+                        _refresh(docs)
         overall = self._compute_overall(categories)
 
         return {
@@ -371,6 +411,7 @@ class ReproducibilityCollector:
             "has_reproducibility_docs": bool(categories["reproducibility_docs"]["found"]),
             "uses_semantic_versioning": semver["uses_semver"],
             "categories": categories,
+            "rows": reproducibility_rows(categories),
             "overall_score": overall,
             # The dashboard formatter builds 4.3.3's rows itself, so the evidence the
             # per-package report shows under them is keyed by row label here.
@@ -466,7 +507,8 @@ class ReproducibilityCollector:
                 "details": details,
                 "count_found": len(found),
                 "count_total": count_total,
-                "percentage": round(len(found) / count_total * 100, 1) if count_total else None,
+                # Alternatives: any one of them meets the category.
+                "percentage": (100.0 if found else 0.0) if count_total else None,
             }
 
         return results
@@ -507,19 +549,54 @@ class ReproducibilityCollector:
         text = await self.forge.file_content(client, ref, path)
         return text or None
 
-    async def _readme_install_section(
-        self, client: httpx.AsyncClient, ref: str
-    ) -> tuple:
-        """The README's installation section, if it has one: build
-        instructions often live there rather than in a separate INSTALL file.
-        Also whether a README was read at all, so the report claims to have
-        looked only when it did."""
-        text = await self.forge.readme(client, ref)
-        read = isinstance(text, str)
-        if text and readme_covers(text, "Installation"):
-            return {"file": "README (installation section)",
-                    "url": f"https://{self.forge.host}/{ref}"}, read
-        return None, read
+    async def _drop_unpinned_requirements(
+        self, client: httpx.AsyncClient, ref: str, pinning: Dict[str, Any]
+    ) -> None:
+        """A requirements.txt is a lock only when every requirement in it is
+        exactly pinned, the same rule 4.3.8 checks vulnerabilities by;
+        `numpy>=1.20` leaves the installed version open."""
+        label = "pip lock (requirements.txt)"
+        if label not in pinning["found"]:
+            return
+        detail = pinning["details"][label]
+        text = await self.forge.file_content(client, ref, detail["file"])
+        pinning["found"].remove(label)
+        if text is COLLECTION_GAP:
+            pinning["not_collected"].append(label)
+            pinning["details"][label] = {"not_collected": True}
+        else:
+            pins, total = requirements_pins(text or "")
+            if total and len(pins) == total:
+                pinning["found"].append(label)
+                return
+            pinning["missing"].append(label)
+            pinning["details"][label] = {"exists": False, "unpinned": {
+                "path": detail["file"], "url": detail.get("url"),
+                "pinned": len(pins), "total": total}}
+        _refresh(pinning)
+
+    async def _container_image(
+        self, client: httpx.AsyncClient, ref: str, package: Dict[str, Any],
+        containers: Dict[str, Any], readme_text: Optional[str],
+    ) -> None:
+        """Credit a published image when the repository has no container
+        recipe: one the README tells users to pull, or the E4S image when
+        the project's Spack recipe is in it -- the same E4S rule 4.3.5
+        Container Availability applies, so the two rows agree."""
+        image = readme_container_image(readme_text if isinstance(readme_text, str) else None)
+        if image:
+            label = f"Published container image ({image})"
+            containers["details"][label] = {"exists": True, "file": "README",
+                                            "url": f"https://{self.forge.host}/{ref}"}
+        else:
+            from collectors.quality.accessibility import AccessibilityCollector, _E4S_ENVIRONMENT_PAGE
+            label, _ = await AccessibilityCollector(self.forge)._e4s_image(client, ref, package)
+            if not label:
+                return
+            containers["details"][label] = {"exists": True, "file": "E4S-Project/e4s spack.yaml",
+                                            "url": _E4S_ENVIRONMENT_PAGE}
+        containers["found"].append(label)
+        _refresh(containers)
 
     # ------------------------------------------------------------------ #
     # Semantic versioning (GitHub releases API)                           #
@@ -528,19 +605,32 @@ class ReproducibilityCollector:
     async def _check_semantic_versioning(
         self, client: httpx.AsyncClient, ref: str, sample: int = 5
     ) -> Dict[str, Any]:
-        releases = await self.forge.releases(client, ref, per_page=sample)
+        """The newest `sample` releases, counting version tags that have no
+        release object (the same merge 4.2.3 uses). The tags API lists in
+        name order, not date order: a fork's first tags can be v9.17.x from
+        2018 while it now tags fork-v11.x."""
+        releases = await self.forge.releases(client, ref, per_page=20)
         if releases is COLLECTION_GAP:
             return {
                 "uses_semver": False, "releases_checked": 0, "semver_count": 0,
                 "example_tags": [], "not_collected": True,
             }
-
-        if not releases:
-            # Confirmed no formal releases -- fall back to tags.
+        releases = list(releases or [])
+        named = {r.get("tag_name") for r in releases}
+        dated = releases + [t for t in await self.forge.version_tags(client, ref)
+                            if t.get("tag_name") not in named]
+        if not dated:
+            # Confirmed no formal releases or dated version tags -- fall back
+            # to whatever tags there are.
             return await self._check_tags(client, ref, sample)
 
-        tags = [r.get("tag_name", "") for r in releases]
-        return {**self._summarize_tags(tags), "source": "releases"}
+        # Dated by the earlier of publish date and the tagged commit's date,
+        # as 4.2.3 does: a project that back-filled its whole release history
+        # had an old version first by publish date.
+        dated.sort(key=lambda r: min((d for d in (r.get("published_at"), r.get("created_at")) if d),
+                                     default=""), reverse=True)
+        tags = [r.get("tag_name", "") for r in dated[:sample]]
+        return {**self._summarize_tags(tags), "source": "releases" if releases else "tags"}
 
     async def _check_tags(
         self, client: httpx.AsyncClient, ref: str, sample: int
@@ -578,34 +668,19 @@ class ReproducibilityCollector:
     # ------------------------------------------------------------------ #
 
     def _compute_overall(self, categories: Dict[str, Any]) -> Dict[str, Any]:
-        # A category is fully gapped (percentage None for a file-check
-        # category, or not_collected for semantic_versioning) is dropped
-        # from the blend and the remaining weights re-normalized, rather
-        # than letting a gap silently count as 0% (CASS §3.5).
-        weighted = 0.0
-        weight_total = 0.0
-        for cat, weight in _WEIGHTS.items():
-            data = categories.get(cat, {})
-            if cat == "semantic_versioning":
-                if data.get("not_collected"):
-                    continue
-                pct = 100.0 if data.get("uses_semver") else 0.0
-            else:
-                pct = data.get("percentage")
-                if pct is None:
-                    continue
-            weighted += pct * weight
-            weight_total += weight
-
-        if not weight_total:
+        """The share of the five rows that pass. A row that couldn't be
+        measured is left out rather than counted as a fail (CASS §3.5)."""
+        rows = reproducibility_rows(categories)
+        measured = [r for r in rows if r["passing"] or not r["not_collected"]]
+        if not measured:
             return {"score": None, "max_score": 100.0, "percentage": None, "status": "not_collected"}
-
-        normalized = weighted / weight_total
+        pct = round(sum(r["passing"] for r in measured) / len(measured) * 100, 1)
         return {
-            "score": round(normalized, 1),
+            "score": pct,
             "max_score": 100.0,
-            "percentage": round(normalized, 1),
-            "coverage": round(weight_total, 2),
+            "percentage": pct,
+            "rows_passing": sum(r["passing"] for r in measured),
+            "rows_measured": len(measured),
         }
 
     def _empty_result(self, repo_name: str) -> Dict[str, Any]:

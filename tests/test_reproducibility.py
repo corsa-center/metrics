@@ -12,6 +12,10 @@ from tests.fakes import FakeForge
 from forge.github import GitHubForge
 
 
+def _tree(*paths):
+    return RepoTree(FakeForge(), "o/r", list(paths), truncated=False)
+
+
 @pytest.fixture
 def collector():
     return ReproducibilityCollector(GitHubForge())
@@ -50,7 +54,7 @@ class TestSemanticVersioning:
     def test_semver_tags_detected(self, collector):
         client = self._mock_releases(["v1.2.3", "v1.2.2", "v1.2.1"])
         result = asyncio.run(
-            collector._check_semantic_versioning(client, "owner", "repo")
+            collector._check_semantic_versioning(client, "owner/repo")
         )
         assert result["uses_semver"] is True
         assert result["semver_count"] == 3
@@ -58,7 +62,7 @@ class TestSemanticVersioning:
     def test_non_semver_tags(self, collector):
         client = self._mock_releases(["release-2024", "latest", "nightly"])
         result = asyncio.run(
-            collector._check_semantic_versioning(client, "owner", "repo")
+            collector._check_semantic_versioning(client, "owner/repo")
         )
         assert result["uses_semver"] is False
         assert result["semver_count"] == 0
@@ -66,7 +70,7 @@ class TestSemanticVersioning:
     def test_mixed_tags(self, collector):
         client = self._mock_releases(["v2.0.0", "nightly", "v1.9.0"])
         result = asyncio.run(
-            collector._check_semantic_versioning(client, "owner", "repo")
+            collector._check_semantic_versioning(client, "owner/repo")
         )
         assert result["uses_semver"] is True
         assert result["semver_count"] == 2
@@ -76,7 +80,7 @@ class TestSemanticVersioning:
         # read that as no versioning discipline. corsa-center/metrics#53.
         client = self._mock_releases(["26.09", "26.08", "26.07"])
         result = asyncio.run(
-            collector._check_semantic_versioning(client, "owner", "repo")
+            collector._check_semantic_versioning(client, "owner/repo")
         )
         assert result["uses_semver"] is True
         assert result["semver_count"] == 3
@@ -85,7 +89,7 @@ class TestSemanticVersioning:
     def test_four_digit_calendar_versioning_counts(self, collector):
         client = self._mock_releases(["2024.05", "2024.02"])
         result = asyncio.run(
-            collector._check_semantic_versioning(client, "owner", "repo")
+            collector._check_semantic_versioning(client, "owner/repo")
         )
         assert result["uses_semver"] is True
         assert result["scheme"] == "calver"
@@ -93,7 +97,7 @@ class TestSemanticVersioning:
     def test_semver_still_reports_as_semver(self, collector):
         client = self._mock_releases(["v1.2.3"])
         result = asyncio.run(
-            collector._check_semantic_versioning(client, "owner", "repo")
+            collector._check_semantic_versioning(client, "owner/repo")
         )
         assert result["scheme"] == "semver"
 
@@ -150,7 +154,7 @@ class TestVersioningSchemeNormalization:
         mock_client.get = AsyncMock(side_effect=[mock_resp, tag_resp])
 
         result = asyncio.run(
-            collector._check_semantic_versioning(mock_client, "owner", "repo")
+            collector._check_semantic_versioning(mock_client, "owner/repo")
         )
         assert result["uses_semver"] is True
 
@@ -173,7 +177,7 @@ class TestVersioningSchemeNormalization:
         mock_client.get = AsyncMock(return_value=release_resp)
 
         result = asyncio.run(
-            collector._check_semantic_versioning(mock_client, "owner", "repo")
+            collector._check_semantic_versioning(mock_client, "owner/repo")
         )
         assert result["uses_semver"] is False
         assert result["example_tags"] == ["Initial release"]
@@ -212,19 +216,27 @@ class TestComputeOverall:
             "semantic_versioning": {"uses_semver": True},
         }
         result = collector._compute_overall(categories)
-        # fair4rs 0.20 * 100 + semver 0.15 * 100 = 35.0
-        assert result["percentage"] == 35.0
+        # 2 of the 5 rows pass, the same 2/5 the section shows.
+        assert result["percentage"] == 40.0
+        assert (result["rows_passing"], result["rows_measured"]) == (2, 5)
 
-    def test_missing_category_is_excluded_and_renormalized_not_scored_as_failure(self, collector):
+    def test_one_alternative_meets_a_category(self, collector):
+        # CITATION.cff, a Dockerfile, Dependabot and an install
+        # guide pass every row; they used to score 33.3 because each
+        # category counted the share of every alternative found.
+        categories = collector._scan_files(_tree("CITATION.cff", "Dockerfile", "INSTALL.md"))
+        categories["semantic_versioning"] = {"uses_semver": True}
+        categories["dependency_pinning"]["found"].append("Dependabot dependency updates")
+        assert collector._compute_overall(categories)["percentage"] == 100.0
+
+    def test_missing_category_is_excluded_not_scored_as_failure(self, collector):
         # A failed sub-scan must not take down the whole dimension, and must
-        # not silently drag the score toward 0 either -- it's dropped from
-        # the weighted blend and the remaining weight is renormalized.
-        # If it had counted as 0% this would be 15.0 (0.15 * 100 / 1.0).
+        # not silently drag the score toward 0 either.
         result = collector._compute_overall({"semantic_versioning": {"uses_semver": True}})
         assert result["percentage"] == 100.0
-        assert result["coverage"] == 0.15
+        assert result["rows_measured"] == 1
 
-    def test_semver_gap_is_excluded_from_blend(self, collector):
+    def test_semver_gap_is_excluded(self, collector):
         categories = {
             "containers":          {"found": ["Docker"], "percentage": 100.0},
             "dependency_pinning":  {"found": [], "percentage": 0.0},
@@ -232,11 +244,9 @@ class TestComputeOverall:
             "reproducibility_docs": {"found": [], "percentage": 0.0},
             "semantic_versioning": {"uses_semver": False, "not_collected": True},
         }
-        result = collector._compute_overall(categories)
-        # containers 0.20 * 100 / (1.0 - 0.15) = 23.53, not silently 20.0
-        assert result["percentage"] == pytest.approx(23.53, abs=0.1)
+        assert collector._compute_overall(categories)["percentage"] == 25.0
 
-    def test_file_category_gap_is_excluded_from_blend(self, collector):
+    def test_file_category_gap_is_excluded(self, collector):
         categories = {
             "containers":          {"found": [], "percentage": None},
             "dependency_pinning":  {"found": [], "percentage": 0.0},
@@ -244,9 +254,7 @@ class TestComputeOverall:
             "reproducibility_docs": {"found": [], "percentage": 0.0},
             "semantic_versioning": {"uses_semver": True},
         }
-        result = collector._compute_overall(categories)
-        # semver 0.15 * 100 / (1.0 - 0.20) = 18.75, not silently 15.0
-        assert result["percentage"] == pytest.approx(18.75, abs=0.1)
+        assert collector._compute_overall(categories)["percentage"] == 25.0
 
     def test_everything_gapped_reports_not_collected_status(self, collector):
         categories = {
@@ -651,3 +659,148 @@ class TestReportRendering:
         assert "<b>Not found:</b> Dockerfile, docker-compose, Singularity / Apptainer" in page
         assert "<b>Paths checked (any capitalization):</b> Dockerfile, docker/Dockerfile" in page
         assert "<b>Lockfile paths checked (any capitalization):</b> requirements.txt" in page
+
+
+def _collect_fake(forge, package=None):
+    package = package or {"name": "r", "repo_url": "https://github.com/o/r"}
+    return asyncio.run(ReproducibilityCollector(forge).collect(package))
+
+
+def _section(result):
+    from formatters.dashboard.common import Context
+    from formatters.dashboard.quality import format_reproducibility
+    return format_reproducibility(Context({"quality": {"sub_results": {"reproducibility": result}}}))
+
+
+class TestScoreMatchesRows:
+    """The section's "Score: x/5" and the collector's percentage come from
+    the same pass/fail per row."""
+
+    def test_five_of_five_scores_100(self):
+        # CITATION.cff, a Dockerfile, Dependabot for its own packages, an
+        # INSTALL guide and versioned releases: 5/5 on the page, 33.3 before.
+        forge = FakeForge(
+            files={"CITATION.cff": "x", "Dockerfile": "x", "INSTALL.md": "x",
+                   ".github/dependabot.yml": "updates:\n  - package-ecosystem: pip\n"},
+            release_list=[{"tag_name": "tool-release-17-3-0", "published_at": "2026-11-01"}])
+        r = _collect_fake(forge)
+        assert "Score:</strong> 5/5" in _section(r)
+        assert r["overall_score"]["percentage"] == 100.0
+
+    def test_managed_dependencies_are_counted_in_the_category(self):
+        forge = FakeForge(files={".github/dependabot.yml": "updates:\n  - package-ecosystem: pip\n"})
+        pinning = _collect_fake(forge)["categories"]["dependency_pinning"]
+        assert pinning["found"] == ["Dependabot dependency updates"]
+        assert (pinning["count_found"], pinning["percentage"]) == (1, 100.0)
+
+    @pytest.mark.parametrize("files, rows", [
+        ({"README.md": "x"}, 0),
+        ({"CITATION.cff": "x", "codemeta.json": "x"}, 1),
+        ({"CITATION.cff": "x", "docker-compose.yml": "x", "CHANGELOG.md": "x"}, 3),
+    ])
+    def test_percentage_is_the_share_of_rows_shown(self, files, rows):
+        r = _collect_fake(FakeForge(files=files))
+        assert f"Score:</strong> {rows}/5" in _section(r)
+        assert r["overall_score"]["percentage"] == rows * 20.0
+
+
+class TestRequirementsTxtLock:
+    def test_unpinned_requirements_is_not_a_lock(self):
+        r = _collect_fake(FakeForge(files={"requirements.txt": "httpx>=0.24.0\npyyaml>=6.0\n"}))
+        assert not r["has_dependency_pinning"]
+        assert "Environment Management:</strong> ✗" in _section(r)
+        missing = r["row_evidence"]["environment"]["evidence"]["missing"]
+        assert missing[1]["path"] == "requirements.txt"
+        assert "only 0 of 2 are pinned" in missing[1]["text"]
+
+    def test_partly_pinned_requirements_is_not_a_lock(self):
+        text = "torch==2.2.0\nray[tune]>=2.0.0\n"
+        assert not _collect_fake(FakeForge(files={"requirements.txt": text}))["has_dependency_pinning"]
+
+    def test_fully_pinned_requirements_is_a_lock(self):
+        text = ("# pip-compile output\n-r base.txt\nnumpy==1.26.4 \\\n    --hash=sha256:abc\n"
+                "torch==2.2.0+cu118 ; python_version >= '3.9'\n")
+        r = _collect_fake(FakeForge(files={"requirements.txt": text}))
+        assert r["categories"]["dependency_pinning"]["found"] == ["pip lock (requirements.txt)"]
+
+    def test_unreadable_requirements_is_not_a_confirmed_miss(self):
+        r = _collect_fake(FakeForge(files={"requirements.txt": "numpy==1\n"},
+                                    gap_paths={"requirements.txt"}))
+        assert "Environment Management:</strong> Unavailable this run" in _section(r)
+
+
+class TestSharedLockfiles:
+    @pytest.mark.parametrize("path", ["Gemfile.lock", "pixi.lock"])
+    def test_same_lockfiles_as_supply_chain(self, collector, path):
+        from collectors.common import LOCKFILES
+        assert _FILE_CHECKS["dependency_pinning"] == LOCKFILES
+        assert collector._scan_files(_tree(path))["dependency_pinning"]["found"]
+
+
+class TestPublishedContainerImage:
+    def test_e4s_image_counts_as_in_four_three_five(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", {"tool"})
+        r = _collect_fake(FakeForge(files={"README.md": "x"}),
+                          {"name": "tool", "repo_url": "https://github.com/o/r",
+                           "spack_match": {"name": "tool"}})
+        assert r["has_container"]
+        assert r["categories"]["containers"]["found"] == ["E4S container image (Spack package tool)"]
+        assert "Containerization Excellence:</strong> ✓" in _section(r)
+
+    def test_image_documented_in_readme(self):
+        readme = "## Containers\n```\n$ docker pull ghcr.io/org/tool:develop\n```\n"
+        r = _collect_fake(FakeForge(files={"README.md": readme}, readme_text=readme))
+        assert r["categories"]["containers"]["found"] == [
+            "Published container image (ghcr.io/org/tool:develop)"]
+
+    @pytest.mark.parametrize("readme, image", [
+        ("docker run --rm -it myorg/tool:1.2 bash", "myorg/tool:1.2"),
+        ("apptainer pull docker://ghcr.io/o/r:latest", "docker://ghcr.io/o/r:latest"),
+        ("singularity pull library://sylabs/lolcow", "library://sylabs/lolcow"),
+        ("Build it yourself: docker build -t tool .\ndocker run tool", None),
+        ("docker run -v data/dir:/x tool", None),
+    ])
+    def test_readme_image_matching(self, readme, image):
+        from collectors.common import readme_container_image
+        assert readme_container_image(readme) == image
+
+    def test_no_image_stays_a_miss(self):
+        r = _collect_fake(FakeForge(files={"README.md": "x"}, readme_text="# r\n"))
+        assert not r["has_container"]
+
+
+class TestLatestVersionsShown:
+    def test_dated_version_tags_newest_first(self):
+        # No release objects; the tags API lists v9.17.x (2018)
+        # ahead of fork-v11.2.0 (2026) because it sorts by name.
+        forge = FakeForge(
+            tag_list=[{"name": "v9.17.2"}, {"name": "v9.17.1"}, {"name": "fork-v11.2.0"}],
+            version_tag_list=[
+                {"tag_name": "v9.17.2", "published_at": "2018-05-01T00:00:00Z", "from_tag": True},
+                {"tag_name": "fork-v11.2.0", "published_at": "2026-07-26T00:00:00Z", "from_tag": True},
+                {"tag_name": "fork-v11.1.0", "published_at": "2026-03-01T00:00:00Z", "from_tag": True},
+            ])
+        semver = _collect_fake(forge)["categories"]["semantic_versioning"]
+        assert semver["example_tags"][:2] == ["fork-v11.2.0", "fork-v11.1.0"]
+        assert semver["source"] == "tags"
+
+    def test_newer_tag_without_a_release_object_is_shown(self):
+        forge = FakeForge(
+            release_list=[{"tag_name": "v0.31", "published_at": "2021-01-01T00:00:00Z"}],
+            version_tag_list=[{"tag_name": "2.1.2", "published_at": "2024-08-19T00:00:00Z",
+                               "from_tag": True}])
+        assert _collect_fake(forge)["categories"]["semantic_versioning"]["example_tags"] == [
+            "2.1.2", "v0.31"]
+
+    def test_back_filled_releases_are_dated_by_their_commits(self):
+        # A project published its whole release history as Release objects in
+        # 2026; created_at is each tagged commit's date.
+        forge = FakeForge(release_list=[
+            {"tag_name": "tool-2023.3.0", "published_at": "2026-04-06T00:00:00Z",
+             "created_at": "2023-03-31T00:00:00Z"},
+            {"tag_name": "tool-2025.10.1", "published_at": "2025-11-02T00:00:00Z",
+             "created_at": "2025-11-01T00:00:00Z"},
+        ])
+        semver = _collect_fake(forge)["categories"]["semantic_versioning"]
+        assert semver["example_tags"][0] == "tool-2025.10.1"

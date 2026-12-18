@@ -80,8 +80,20 @@ class TestCalculateScore:
         r = self._base_results()
         r["num_of_deployments_last_365_days"] = None
         r["num_of_releases_last_365_days"] = None
+        r["average_time_to_failure"] = 3600
         result = collector._calculate_score(r)
         assert result["max_score"] == 4  # 6 - 2
+
+    def test_no_failed_runs_is_not_scored(self, collector):
+        # CI that never failed has no time-to-failure to judge; it used to
+        # cost the project a point.
+        r = self._base_results()
+        r["average_time_to_failure"] = 60
+        timed = collector._calculate_score(r)
+        r["average_time_to_failure"] = 0
+        untimed = collector._calculate_score(r)
+        assert untimed["max_score"] == timed["max_score"] - 1
+        assert untimed["score"] == timed["score"] - 1  # a minute is under the cap, so it was a point
 
     def test_percentage_computed(self, collector):
         r = self._base_results()
@@ -197,3 +209,77 @@ class TestDuration:
     def test_units_match_the_thresholds(self, seconds, shown):
         from collectors.quality.development_practices.ci_cd import _duration
         assert _duration(seconds) == shown
+
+
+class TestNoCI:
+    """A repository with no CI can't pass on release cadence or PR cycle
+    time alone (1/4 ✓ and 2/5 ✓ were seen)."""
+
+    RESULTS = {
+        "average_workflow_execution_time": 0,
+        "workflow_success_percentage": {},
+        "num_of_deployments_last_365_days": None,
+        "num_of_releases_last_365_days": 3,
+        "average_time_to_failure": 0,
+        "average_cycle_time": 16 * 3600,
+        "has_ci": False,
+    }
+
+    def test_no_ci_scores_zero_and_says_why(self, collector):
+        scored = collector._calculate_score(dict(self.RESULTS))
+        assert scored["score"] == 0 and scored["no_ci"] is True
+        ev = scored["row_evidence"]["cicd"]["evidence"]
+        assert ev["found"] == []
+        assert ev["missing"][0]["text"].startswith("A CI workflow or pipeline")
+        assert any(n["text"].startswith("Release frequency not scored without CI") for n in ev["notes"])
+        assert "has_ci" not in dict(scored["details"])
+
+    def test_row_fails_on_the_dashboard(self, collector):
+        scored = collector._calculate_score(dict(self.RESULTS))
+        metrics = {"overall_score": 0, "last_updated": None, "dimensions": {
+            "impact": {"sub_results": {}}, "ecosystem": {"sub_results": {}},
+            "quality": {"sub_results": {"ci_cd": scored}}}}
+        html = str(DashboardFormatter().format(metrics, {}))
+        assert "CI/CD Effectiveness Assessment:</strong> 0/4 ✗" in html
+        assert "No CI workflow or pipeline found" in html
+
+    def test_collect_marks_a_repo_without_workflow_files(self):
+        forge = FakeForge(files={"README.md": "x"}, release_list=[], pr_list=[])
+        result = asyncio.run(CICDMetricsCollector(forge).collect(
+            {"name": "r", "repo_url": "https://github.com/o/r"}))
+        assert result["no_ci"] is True
+
+    def test_unknown_ci_listing_is_not_taken_as_no_ci(self):
+        forge = FakeForge(gaps={"ci_config_files"})
+        result = asyncio.run(CICDMetricsCollector(forge).collect(
+            {"name": "r", "repo_url": "https://github.com/o/r"}))
+        assert "no_ci" not in result
+
+
+class TestRunsOffTheDefaultBranch:
+    """When a project's only CI runs are on a feature branch, its run time and
+    time to failure were measured over zero default-branch runs and failed."""
+
+    class _Forge(FakeForge):
+        async def ci_runs(self, client, ref, *, branch=None, status=None, per_page=100, page=1):
+            self.calls.append(("ci_runs", branch, status))
+            if branch is not None or page > 1:
+                return []
+            run = {"status": "completed", "conclusion": status or "success",
+                   "created_at": "2026-10-31T00:00:00Z", "updated_at": "2026-10-31T00:10:00Z"}
+            return [run]
+
+    def test_falls_back_to_every_branch(self):
+        forge = self._Forge(files={".github/workflows/test.yml": "on: push"},
+                            repo_info_data={"default_branch": "master"})
+        result = asyncio.run(CICDMetricsCollector(forge).collect(
+            {"name": "r", "repo_url": "https://github.com/o/r"}))
+        details = dict(result["details"])
+        assert details["average_workflow_execution_time"] == 600
+        assert details["average_time_to_failure"] == 600
+
+    def test_configured_branch_is_kept(self):
+        forge = self._Forge(files={".github/workflows/test.yml": "on: push"})
+        asyncio.run(CICDMetricsCollector(forge).collect(
+            {"name": "r", "repo_url": "https://github.com/o/r", "repo_branch": "dev"}))
+        assert all(c[1] == "dev" for c in forge.calls if c[0] == "ci_runs")

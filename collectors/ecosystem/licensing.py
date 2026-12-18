@@ -135,7 +135,24 @@ class LicensingCollector:
             "category": "Permissive",
             "description": "Permissive license similar to MIT",
         },
+        "HPND": {
+            "name": "Historical Permission Notice and Disclaimer",
+            "osi_approved": True,
+            "spdx_id": "HPND",
+            "category": "Permissive",
+            "description": "Permissive license similar to ISC",
+        },
     }
+
+    @classmethod
+    def _known_by_key(cls, key: Optional[str]) -> Optional[str]:
+        """The KNOWN_LICENSES entry a forge's license key names, compared
+        case-insensitively: GitLab reports "bsd-3-clause" and no SPDX id."""
+        if not key:
+            return None
+        key = key.lower()
+        return next((k for k, meta in cls.KNOWN_LICENSES.items()
+                     if key in (k.lower(), meta["spdx_id"].lower())), None)
 
     async def collect(self, package: Dict[str, Any]) -> Dict[str, Any]:
         """
@@ -370,7 +387,10 @@ class LicensingCollector:
         license_key = license_info.get("license_key")
         license_name = license_info.get("license_name")
 
-        # Try to match against known licenses
+        # Try to match against known licenses, by SPDX id or else by the
+        # forge's own key for it.
+        if spdx_id in _UNNAMED_SPDX and self._known_by_key(license_key):
+            spdx_id = self._known_by_key(license_key)
         if spdx_id and spdx_id in self.KNOWN_LICENSES:
             license_meta = self.KNOWN_LICENSES[spdx_id]
             return {

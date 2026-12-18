@@ -44,6 +44,9 @@ description: "Official HDF5 \u00ae Library Repository"
 homepage: "https://www.hdfgroup.org"
 default_branch: develop
 doi: "10.xxxx/software-doi"   # placeholder
+dois:                         # papers to credit; placeholders
+  - "10.xxxx/main-paper"
+  - "10.xxxx/later-paper"
 repo_branch: develop
 cdash: "https://my.cdash.org/index.php?project=HDF5"
 documentation: "https://support.hdfgroup.org/documentation/"
@@ -52,9 +55,17 @@ documentation: "https://support.hdfgroup.org/documentation/"
 - `description`, `homepage` and `default_branch` are replaced by the
   repository's own values whenever the forge has them, so a value here only
   shows when the repository has none.
-- `doi` -- the software's DOI. The citation lookup uses it ahead of the DOIs in
-  the repository's CITATION.cff or citation file, and it is what to set when
-  Formal Citations comes back 0 for software that is cited.
+- `doi` -- the software's own DOI (its Zenodo record, say). DOI Resolutions
+  reads the Zenodo record for it, and Formal Citations counts works citing it.
+- `dois` -- a list of the papers to credit the software with: Formal Citations
+  counts the distinct works citing any of them, together with the DOIs the
+  repository declares (CITATION.cff, a citation file, a README "Citing"
+  section). Set it when the paper the community cites isn't declared in the
+  repository -- a conference paper or a project overview published under
+  another title -- and Formal Citations comes back far lower than the software's
+  citations. A paper titled "*name*: …" is found without it, but only when the
+  catalog `name` matches its title. Values may be bare DOIs or `https://doi.org/`
+  URLs; at most 10 DOIs are used in all.
 - `repo_branch` -- the branch 4.3.2's CI/CD check reads runs for, instead of the
   default branch.
 - `documentation` -- copied into the metadata only; no collector reads it.

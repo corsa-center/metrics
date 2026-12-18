@@ -26,6 +26,7 @@ report itself notes these need LinkedIn or institutional directory data.
 import asyncio
 import logging
 import re
+import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -52,12 +53,13 @@ _FUNDING_FILES = [
 # before the generic contextual one so an award keeps its funder's kind.
 # (?-i:...) marks prefixes that are also ordinary words in lower case.
 _GRANT_PATTERNS = [
-    (r"\bDE-[A-Z]{2}\d{2}-?\d{2}[A-Z]{2}\d{5}\b", "DOE contract"),
+    # PNNL's is written both DE-AC05-76RL01830 and DE-AC05-76RL0-1830.
+    (r"\bDE-[A-Z]{2}\d{2}-?\d{2}[A-Z]{2}\d(?:-?\d){4}\b", "DOE contract"),
     # DE-NA numbers are NNSA's; kept apart so an NNSA acknowledgment beside
     # one (e.g. a lab's operating-contract statement) isn't a second source.
     (r"\bDE-NA-?\d{7}\b", "NNSA contract"),
     # Written both as DE-SC0021354 and DE-SC-0021354.
-    (r"\bDE-(?:AC|SC|EE|NA)-?\d{2}-?\d*[A-Z]*\d*\b", "DOE award"),
+    (r"\bDE-(?:AC|SC|EE|NA)-?\d{2}-?\d*[A-Z]*(?:-?\d)*\b", "DOE award"),
     (r"\b(?:NSF|OAC|ACI|SI2|CSSI|CCF|CNS|IIS|DMS|DMR|AST|PHY|CHE|EAR|OCE|AGS|ECCS|CBET"
      r"|CMMI|DBI|DEB|IOS|MCB|OPP|SES|BCS|DUE|DRL|OIA)[- ]\d{6,7}\b", "NSF award"),
     # NIH activity code + institute + serial: R01GM123456, U19-AI135995.
@@ -98,19 +100,26 @@ _GRANT_AGENCY = {
 # Root files where projects acknowledge funding besides the README. Federal
 # lab codes usually carry it in NOTICE: AMReX's says "developed under funding
 # from the U.S. Department of Energy", with no award number anywhere.
-_ACKNOWLEDGMENT_FILE = r"^(?:notice|acknowledge?ments?|funding|copyright)(?:\.(?:md|txt|rst))?$"
+# LICENSE and COPYING count too: Berkeley Lab's license text carries "This
+# Software was developed under funding from the U.S. Department of Energy".
+_ACKNOWLEDGMENT_FILE = (r"^(?:notice|acknowledge?ments?|funding|copyright|licen[cs]es?|copying)"
+                        r"(?:\.(?:md|txt|rst))?$")
 # Documentation pages that commonly carry the funding statement: the docs
 # landing page and any acknowledgments page, in the project's own top-level
-# doc tree. Built output (_build/, _sources/) is skipped; the shallowest few
-# are read.
+# doc tree. Built output (_build/, _sources/) is skipped. Funding and
+# acknowledgments pages are read first, then the shallowest index pages: a
+# deep doc/miscellaneous/funding.md must not lose its place to
+# every section's index.md.
 _DOC_FUNDING_FILE = (r"^(?:src/)?(?:docs?|documentation|sphinx)/(?:[^/]+/)*"
                      r"(?:index|acknowledge?ments?|funding)\.(?:md|rst|txt)$")
 _DOC_BUILD_DIR = re.compile(r"(?:^|/)(?:_build|_sources|build|html)/")
+_DOC_INDEX_PAGE = re.compile(r"(?:^|/)index\.\w+$")
 _MAX_DOC_FUNDING_FILES = 3
 
 # Funding agencies an acknowledgment can name, as (agency, pattern).
 _AGENCIES = [
-    ("DOE", r"(?:US |United States )?Department of Energy|\bDOE\b|Office of Science|Exascale Computing Project"),
+    ("DOE", r"(?:US |United States )?Department of Energy|\bDOE\b|Office of Science|Exascale Computing Project"
+            r"|\bSciDAC\b"),
     ("NSF", r"National Science Foundation|\bNSF\b"),
     ("NIH", r"National Institutes? of Health|\bNIH\b"),
     ("NASA", r"\bNASA\b|National Aeronautics and Space Administration"),
@@ -136,6 +145,10 @@ _AGENCIES = [
 # `supports` is excluded by the word boundary after `support(ed)`.
 _FUNDING_VERB = r"\b(?:fund(?:ed|ing)?|support(?:ed)?|sponsor(?:ed|ship)?|grants?|awards?|financed)\b"
 _SENTENCE_WINDOW = 160
+# Funding programs whose name alone says who pays: "developed within two DOE
+# SciDAC programs" (in a README) has no funding verb but is DOE funding.
+# The sentence naming one is read as a funding sentence.
+_FUNDING_PROGRAM = re.compile(r"\bSciDAC\b", re.IGNORECASE)
 _FUNDING_TOPIC = r"(?:acknowledge?ments?|funding|financial support|sponsors?)\b"
 # Markdown ATX headings, and underlined (Setext / reStructuredText) ones.
 _FUNDING_HEADING = re.compile(
@@ -159,9 +172,74 @@ def _grant_evidence(grant: Dict[str, Any]) -> Dict[str, Any]:
 # Contributors sampled for affiliation. The GitHub Users API is one call each,
 # so this is capped; top contributors carry most of the signal anyway.
 _AFFILIATION_SAMPLE = 25
+# Extra contributors listed so bots dropped from the top still leave a full
+# sample of people.
+_BOT_HEADROOM = 10
+
+# Coding-agent and AI co-author accounts. They have no [bot] suffix and are
+# typed "User", yet `claude`'s company (@anthropics) is not an organization
+# backing the project's people.
+_AI_ACCOUNTS = {
+    "claude", "copilot", "copilot-swe-agent", "devin-ai-integration", "openhands-agent",
+    "cursoragent", "chatgpt-codex-connector", "codex", "gemini-code-assist", "sweep-ai",
+}
+
+
+def _is_bot_account(login: str, profile: Optional[Dict[str, Any]] = None) -> bool:
+    login = login.lower()
+    return (login.endswith("[bot]") or login.endswith("-bot") or login in _AI_ACCOUNTS
+            or (profile or {}).get("type") == "Bot")
+
 
 # Company strings that say nothing about institutional backing.
-_NOISE_AFFILIATIONS = {"", "-", "none", "n/a", "freelance", "independent", "self", "self-employed"}
+_NOISE_AFFILIATIONS = {
+    "", "-", "none", "n/a", "freelance", "independent", "self", "self-employed",
+    "personal", "retired", "student", "home", "me", "mr.", "ms.", "mrs.", "dr.",
+}
+# A former employer isn't backing anyone's current work.
+_FORMER_EMPLOYER = re.compile(r"^(?:previously|formerly|ex-|former\s)", re.IGNORECASE)
+# Corporate-form words: alone, a comma split them off their company ("Kitware,
+# Inc."); at the end of a name they are spelling, not identity.
+_CORPORATE_SUFFIX = r"(?:inc|incorporated|corp|corporation|co|llc|ltd|limited|gmbh|sarl|plc|ag|sa)"
+# Place names a comma split off: "St. John's University, MN".
+_PLACE_SUFFIX = {"us", "usa", "uk", "al", "ak", "az", "ar", "ca", "co", "ct", "de", "fl", "ga",
+                 "hi", "id", "il", "in", "ia", "ks", "ky", "la", "me", "md", "ma", "mi", "mn",
+                 "ms", "mo", "mt", "ne", "nv", "nh", "nj", "nm", "ny", "nc", "nd", "oh", "ok",
+                 "or", "pa", "ri", "sc", "sd", "tn", "tx", "ut", "vt", "va", "wa", "wv", "wi",
+                 "wy", "dc"}
+
+# The name an organization is shown by, and the generic _canonical_org keys
+# of the other names it goes by. Generic folding handles case, punctuation,
+# corporate suffixes and Lab/Laboratory/Labs; this covers acronyms, former
+# names and parent companies.
+_ORG_ALIASES = {
+    "Oak Ridge National Laboratory": ["ornl", "oakridgenationallab", "utbattelle"],
+    "Lawrence Livermore National Laboratory": ["llnl", "lawrencelivermorenationallab"],
+    "Lawrence Berkeley National Laboratory": [
+        "lbnl", "lbl", "lawrenceberkeleynationallab", "lawrenceberkeleylab", "berkeleylab"],
+    "Sandia National Laboratories": ["snl", "sandia", "sandianationallab", "sandialabs"],
+    "Argonne National Laboratory": ["anl", "argonne", "argonnenationallab"],
+    "Los Alamos National Laboratory": ["lanl", "losalamosnationallab"],
+    "Pacific Northwest National Laboratory": ["pnnl", "pacificnorthwestnationallab"],
+    "Brookhaven National Laboratory": ["bnl", "brookhavennationallab"],
+    "NVIDIA": ["nvidia", "nvidiaresearch"],
+    "Amazon Web Services": ["aws", "amazon", "amazonwebservices", "amazoncom", "awslabs"],
+    "AMD": ["amd", "advancedmicrodevices"],
+    "Meta": ["meta", "facebook", "metaplatforms"],
+    "Intel": ["intel"],
+    "Hewlett Packard Enterprise": ["hpe", "hewlettpackardenterprise"],
+    "Massachusetts Institute of Technology": ["mit", "massachusettsinstituteoftechnology"],
+    "Rensselaer Polytechnic Institute": ["rpi", "rensselaerpolytechnicinstitute"],
+    "Georgia Institute of Technology": ["georgiatech", "georgiainstituteoftechnology"],
+    "University of Tennessee": ["utk", "universityoftennessee", "universityoftennesseeknoxville"],
+    "Innovative Computing Laboratory": ["icl", "innovativecomputinglab"],
+    "Delft University of Technology": ["tudelft", "delftuniversityoftechnology"],
+    "Technical University of Munich": [
+        "tum", "technicaluniversityofmunich", "technischeuniversitatmunchen"],
+}
+# Every alias folds onto the organization's first-listed key.
+_ORG_ALIAS_KEY = {key: keys[0] for keys in _ORG_ALIASES.values() for key in keys}
+_ORG_ALIAS = {keys[0]: name for name, keys in _ORG_ALIASES.items()}
 
 
 class FundingCollector:
@@ -306,7 +384,8 @@ class FundingCollector:
             doc_pages = sorted(
                 (p for p in tree.find(_DOC_FUNDING_FILE)
                  if not _VENDORED_DIR.search(p) and not _DOC_BUILD_DIR.search(p)),
-                key=lambda p: (p.count("/"), p))[:_MAX_DOC_FUNDING_FILES]
+                key=lambda p: (bool(_DOC_INDEX_PAGE.search(p)), p.count("/"), p),
+            )[:_MAX_DOC_FUNDING_FILES]
             for path in [p for p in tree.find(_ACKNOWLEDGMENT_FILE) if "/" not in p] + doc_pages:
                 text = await self.forge.file_content(client, ref, path)
                 if text is COLLECTION_GAP:
@@ -360,6 +439,10 @@ class FundingCollector:
             flat = re.sub(r"\bU\.\s?S\.", "US", re.sub(r"\s+", " ", paragraph))
             for verb in re.finditer(_FUNDING_VERB, flat, re.IGNORECASE):
                 windows.append((None, flat[verb.start(): verb.end() + _SENTENCE_WINDOW].split(". ")[0]))
+            for program in _FUNDING_PROGRAM.finditer(flat):
+                start = flat.rfind(". ", 0, program.start()) + 1
+                end = flat.find(". ", program.end())
+                windows.append((None, flat[start: end if end >= 0 else None].strip()))
         found: Dict[str, str] = {}
         for heading, window in windows:
             for agency, pattern in _AGENCIES:
@@ -373,40 +456,56 @@ class FundingCollector:
     async def _get_affiliations(
         self, client: httpx.AsyncClient, ref: str
     ) -> Dict[str, Any]:
-        """Organizations declared by the project's most active contributors."""
-        contributors = await self.forge.contributors(client, ref, per_page=_AFFILIATION_SAMPLE)
+        """Organizations declared by the project's most active contributors.
+
+        Bots and AI coding agents are left out of the sample: their profile's
+        company is the vendor's, not an institution backing the project.
+        """
+        contributors = await self.forge.contributors(
+            client, ref, per_page=_AFFILIATION_SAMPLE + _BOT_HEADROOM)
         if contributors is COLLECTION_GAP:
             return {"organizations": [], "sampled": 0, "with_affiliation": 0, "gap": True}
-        logins = [c["identity"] for c in (contributors or []) if c.get("identity")]
+        logins = [c["identity"] for c in (contributors or [])
+                  if c.get("identity") and not _is_bot_account(c["identity"])]
+        logins = logins[:_AFFILIATION_SAMPLE]
 
-        async def company_of(login: str):
+        async def profile_of(login: str):
             data = await self.forge.user(client, login)
-            if data is COLLECTION_GAP:
-                return COLLECTION_GAP
-            return (data or {}).get("company")
+            return data if data is COLLECTION_GAP else (data or {})
 
-        results = await asyncio.gather(*[company_of(l) for l in logins])
+        results = await asyncio.gather(*[profile_of(l) for l in logins])
 
         # Group by canonical key so "The HDF Group", "HDFGroup" and "The HDFgroup"
         # count as one organization rather than inflating the diversity figure.
         counts: Dict[str, int] = {}
         display: Dict[str, str] = {}
-        with_affiliation = 0
+        sampled = with_affiliation = 0
         gapped = 0
-        for value in results:
-            if value is COLLECTION_GAP:
+        for login, profile in zip(logins, results):
+            if profile is COLLECTION_GAP:
                 gapped += 1
                 continue
-            if not value:
+            if _is_bot_account(login, profile):
                 continue
-            for org in self._normalize_companies(value):
+            sampled += 1
+            # One person counts once per organization, however many ways
+            # they wrote it ("Lawrence Livermore National Laboratory, @LLNL").
+            orgs: Dict[str, str] = {}
+            for org in self._normalize_companies(profile.get("company") or ""):
                 key = self._canonical_org(org)
+                if key:
+                    orgs.setdefault(key, org)
+            for key, org in orgs.items():
                 counts[key] = counts.get(key, 0) + 1
-                # Prefer the most readable spelling seen: longest wins, since
-                # "The HDF Group" is more informative than "HDFGroup".
-                if key not in display or len(org) > len(display[key]):
+                # An aliased organization shows its full name; otherwise the
+                # longest spelling seen wins, since "The HDF Group" is more
+                # informative than "HDFGroup".
+                if key in _ORG_ALIAS:
+                    display[key] = _ORG_ALIAS[key]
+                elif key not in display or len(org) > len(display[key]):
                     display[key] = org
-            with_affiliation += 1
+            if orgs:
+                with_affiliation += 1
 
         organizations = sorted(counts.items(), key=lambda kv: (-kv[1], display[kv[0]]))
         return {
@@ -415,7 +514,7 @@ class FundingCollector:
             ],
             # A contributor whose profile lookup gapped is dropped from the
             # sample -- neither confirmed affiliated nor confirmed not.
-            "sampled": len(logins) - gapped,
+            "sampled": sampled,
             "with_affiliation": with_affiliation,
             "gap": gapped > 0,
         }
@@ -424,23 +523,49 @@ class FundingCollector:
     def _normalize_companies(raw: str) -> List[str]:
         """Split and tidy a GitHub `company` string into organization names.
 
-        The field is free text: people write "@HDFGroup", "The HDFgroup, CGNS",
-        or a sentence. Splitting on commas and stripping the @-handle marker
-        gets most of it; anything left is used as-is.
+        The field is free text: "@HDFGroup", "The HDFgroup, CGNS", "Kitware,
+        Inc.", "Senior R&D Engineer @ Kitware", "ORNL @ornladios @QMCPACK",
+        "ParaTools, Inc; St. John's University, MN; HPE". Commas, semicolons
+        and bars separate employers; "role @ Org" names Org; @-handles after
+        a name are GitHub organizations the person belongs to (projects,
+        mostly), not further employers.
         """
-        parts = [p.strip().lstrip("@").strip() for p in raw.split(",")]
-        return [p for p in parts if p and p.lower() not in _NOISE_AFFILIATIONS]
+        names: List[str] = []
+        for part in re.split(r"[,;|]", raw):
+            part = part.strip()
+            if " @ " in part:
+                part = part.rsplit(" @ ", 1)[1].strip()
+            # "Name @org1 @org2" -> "Name"; "@org1 @org2" -> "org1".
+            tokens = re.split(r"\s+(?=@)", part)
+            part = tokens[0].lstrip("@").strip()
+            low = part.lower()
+            if (low in _NOISE_AFFILIATIONS or not re.search(r"[^\W_]", part)
+                    or _FORMER_EMPLOYER.match(part)
+                    or re.fullmatch(_CORPORATE_SUFFIX + r"\.?", low)
+                    or (names and low in _PLACE_SUFFIX)):
+                continue
+            names.append(part)
+        return names
 
     @staticmethod
     def _canonical_org(name: str) -> str:
         """Fold spelling variants of one organization onto a single key.
 
-        Case, spacing, punctuation and a leading article are all noise in the
-        free-text `company` field; "The HDF Group" and "HDFGroup" are the same
-        employer and must not read as two.
+        Case, accents, spacing, punctuation, a leading article, a trailing
+        corporate form (Inc, Corp, LLC) and Lab vs Laboratory are all noise
+        in the free-text `company` field; "The HDF Group" and "HDFGroup" are
+        the same employer and must not read as two. Known acronyms and
+        former names (ORNL, Facebook) then map through _ORG_ALIAS.
         """
-        key = re.sub(r"^the\s+", "", name.strip(), flags=re.IGNORECASE)
-        return re.sub(r"[^a-z0-9]", "", key.lower())
+        key = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode().lower()
+        key = re.sub(r"\([^)]*\)", " ", key).replace("&", " and ")
+        key = re.sub(r"^\s*the\s+", "", key)
+        key = re.sub(r"\blab(?:oratory|oratories|s)\b", "lab", key)
+        words = re.findall(r"[a-z0-9]+", key)
+        while len(words) > 1 and re.fullmatch(_CORPORATE_SUFFIX, words[-1]):
+            words.pop()
+        key = "".join(words)
+        return _ORG_ALIAS_KEY.get(key, key)
 
     async def _get_owner_type(self, client: httpx.AsyncClient, owner: str) -> tuple:
         """Whether the repository sits under an Organization or a User account.

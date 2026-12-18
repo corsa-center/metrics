@@ -238,6 +238,8 @@ class FakeForge(Forge):
         return self.pr_list[start:start + per_page]
 
     async def issue_comments(self, client, ref, number, *, per_page=10):
+        if self._gap("issue_comments"):
+            return COLLECTION_GAP
         return self.comments.get(number, [])
 
     async def pr_reviews(self, client, ref, number, *, per_page=1):
