@@ -16,7 +16,9 @@ from collectors.common import ENVIRONMENT_SPEC_PATTERN
 from collectors.ecosystem.community_health import _DEEP_DOC_PATTERNS
 from collectors.ecosystem.outreach import _GETTING_STARTED_PATTERN, _SEARCH_DESCRIPTIONS
 from collectors.ecosystem.welcomeness import _DECISION_PATTERNS, _PATTERN_DESCRIPTIONS
-from collectors.quality.accessibility import _OTHER_BUILD_LOOKED_FOR, _OTHER_BUILD_PATTERNS
+from collectors.quality.accessibility import (
+    _BUILD_BELOW_ROOT, _OTHER_BUILD_LOOKED_FOR, _OTHER_BUILD_PATTERNS,
+)
 from collectors.quality.reliability import _HARDENING_LOOKED_FOR, _HARDENING_MARKERS
 from collectors.quality.reproducibility import _TREE_PATTERNS, _TREE_SEARCHES
 
@@ -53,12 +55,14 @@ class TestOtherBuildSystems:
         "src/CMakeLists.txt", "configure", "src/configure.ac", "install.sh", "build.sh",
     ])
     def test_described_examples_match(self, path):
-        assert any(_matches(p, path) for _, p in _OTHER_BUILD_PATTERNS), path
+        patterns = [p for _, p in _OTHER_BUILD_PATTERNS] + list(_BUILD_BELOW_ROOT.values())
+        assert any(_matches(p, path) for p in patterns), path
 
     @pytest.mark.parametrize("path", ["sub/meson.build", "a/b/CMakeLists.txt", "scripts/install.sh"])
     def test_described_limits_hold(self, path):
         # "a root meson.build", "a CMakeLists.txt one directory down", "a root install.sh".
-        assert not any(_matches(p, path) for _, p in _OTHER_BUILD_PATTERNS), path
+        patterns = [p for _, p in _OTHER_BUILD_PATTERNS] + list(_BUILD_BELOW_ROOT.values())
+        assert not any(_matches(p, path) for p in patterns), path
 
     def test_description_names_each_kind(self):
         for word in ("meson.build", "fpm.toml", "Spack", "CMakeLists.txt", "configure",
