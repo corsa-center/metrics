@@ -502,6 +502,11 @@ class TestNegatedAndCodeBlockPlatforms:
                   "source .venv/bin/activate  # On Windows: .venv\\Scripts\\activate\n```\n")
         assert self._docs(readme) == []
 
+    def test_myst_directive_is_prose(self):
+        # oineus's install guide: a ```{note} block.
+        readme = "```{note}\nThe pre-built macOS wheels are built for x86_64.\n```\n\n```bash\npip install x\n```\n"
+        assert self._docs(readme) == ["macOS"]
+
 
 class TestArchitectureBeyondCI:
     def _sub(self, **forge):

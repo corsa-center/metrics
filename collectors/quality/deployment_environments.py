@@ -178,7 +178,9 @@ _NEGATION = re.compile(r"\b(?:not|never|no|cannot|unsupported|nor)\b|n't\b", re.
 # Where the sentence holding a mention starts: a full stop, a blank line, or
 # a new list item, table row or heading.
 _SENTENCE_BREAK = re.compile(r"[.!?;](?=\s)|\n[ \t]*\n|\n[ \t]*(?:[-*+|#]|\d+[.)])")
-_FENCED_CODE = re.compile(r"^[ \t]*(```|~~~)[^\n]*\n.*?^[ \t]*\1[^\n]*$", re.M | re.S)
+# A fenced block; its info string tells code from a MyST directive
+# (```{note}), which is prose.
+_FENCED_CODE = re.compile(r"^[ \t]*(```|~~~)[ \t]*([^\n]*)\n.*?^[ \t]*\1[^\n]*$", re.M | re.S)
 
 # Installation guides, read with the README for Platform Documentation:
 # SUNDIALS's README names no platforms, while its install guide
@@ -310,7 +312,8 @@ def _without_code_blocks(text: str) -> str:
     """Fenced code blocks blanked: a command's comment there
     (`# On Windows: .venv/Scripts/activate`) isn't a platform statement."""
     for m in reversed(list(_FENCED_CODE.finditer(text))):
-        text = _blank(text, m.start(), m.end())
+        if not m.group(2).startswith("{"):
+            text = _blank(text, m.start(), m.end())
     return text
 
 
