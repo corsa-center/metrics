@@ -506,6 +506,13 @@ class FundingCollector:
             "detail": ", ".join(o["name"] for o in orgs[:5]) if orgs else None,
             "passing": affil_passing,
         }
+        if affiliations.get("sampled"):
+            # Profiles say where someone works now, not where they worked
+            # when they contributed (corsa-center/metrics#141).
+            affil_entry["evidence"] = {"searched": [{
+                "text": f"The company field of the top {affiliations['sampled']} contributors' "
+                        "GitHub profiles, as it reads today: a contributor who has changed "
+                        "employers counts for the new one"}]}
         if not affil_passing and affil_gap:
             affil_entry["not_collected"] = True
         sub["institutional_affiliation"] = affil_entry

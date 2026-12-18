@@ -283,7 +283,7 @@ ADIOS2 53%, zfp 93%.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Advanced Dependency Analysis | ✅ | ≥2 distinct package ecosystems carrying the software | ecosyste.ms by repository URL; Spack via the orchestrator's Spack match; conda-forge looked up by name on anaconda.org, counted only when its metadata links back to the repository |
+| Advanced Dependency Analysis | ✅ | ≥2 distinct package ecosystems carrying the software | ecosyste.ms by repository URL; Spack via the orchestrator's Spack match; conda-forge looked up by name on anaconda.org, and PyPI by name on ecosyste.ms, each counted only when its metadata links back to the repository; a PyPI package is also counted when a `pyproject.toml` or `setup.py` in the project's own code declares its name (Tasmanian's `InterfacePython/PipInstaller/`), or the catalog names it as `pypi_package`. A lookup that gets no answer leaves the row unavailable rather than failed |
 | Cross-project Reference Detection | 🔲 | — | the report specifies AI analysis of issues and PRs |
 | Interoperability Assessment | 🔲 | — | needs domain-specific standards knowledge |
 | Collaboration Network Analysis | ✅ | ≥10 dependent packages **or** ≥50 dependent repositories | registry dependents (ecosyste.ms, Spack, conda-forge), plus source-level dependents from the project's [dependency-audit](https://github.com/corsa-center/dependent-audit) graph in `corsa-center/project-dependent-tracking` (high/medium-confidence `DEPENDS_ON` edges from other organizations; vendored copies and mirrors excluded). The larger repository count stands. Without an audit graph, a registry shortfall is *not collected* — registries can't see code consumed from source — while a registry count that already clears the bar still passes |
@@ -330,7 +330,7 @@ only 9 packages); both are real evidence of ecosystem integration.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | Enhanced Funding Documentation Analysis | ✅ | a funding file exists, **or** ≥1 award reference or funder acknowledgment found | FUNDING.yml / funding.json; award numbers in the README, root NOTICE/ACKNOWLEDGMENTS/FUNDING/COPYRIGHT files, and the docs landing and acknowledgments pages, in formats used by US (DOE, NNSA, NSF, NIH, DoD), EU/ERC, UKRI, DFG, ANR, NSERC, JSPS/JST, ARC, NSFC, SNSF and Wellcome awards, or given in context ("grant agreement No …", "project number …"); funders named in a funding sentence or under an Acknowledgments/Funding heading (Markdown or reStructuredText) |
-| Institutional Affiliation Tracking | ✅ | ≥3 distinct organizations found | `company` field of the top 25 contributors |
+| Institutional Affiliation Tracking | ✅ | ≥3 distinct organizations found | `company` field of the top 25 contributors' GitHub profiles, as it reads today: a contributor who has changed employers counts for the new one, and individual and institutional contributions aren't told apart |
 | NIH R50 Award Tracking | 🔲 | — | NIH RePORTER API is public and unauthenticated — a Tier 2 win, not yet wired |
 | Corporate Sponsorship Detection | ✅ | ≥1 declared funding platform, **or** the repository is organization-owned | |
 | Funding Portfolio Analysis | ✅ | ≥2 distinct sources (funding platforms, award references, and acknowledged funders not already represented by an award) | |
@@ -410,12 +410,12 @@ the CI workflow definitions.
 | Advanced Static Analysis | ✅ | ≥1 defect-finding tool found (Sonar, Coverity, cppcheck, Semgrep, clang-tidy, scan-build, Flawfinder, sanitizers; mypy, Pyright, Bandit for Python; hosted services CodeFactor, Codacy, SonarCloud, DeepSource, Coverity Scan) | configs and analysis workflows, plus a README badge for this repository for hosted services, which leave no config file; style linters (ruff, black, flake8) deliberately not counted |
 | Enhanced Security Analysis | ✅ | CodeQL runs, from a workflow file or GitHub's default setup (enabled in repository settings, no file in the tree); on GitLab, the SAST template is included in `.gitlab-ci.yml` | workflow files; Actions workflows list for default setup |
 | CERT Guidelines Compliance | ✅ | ≥1 hardening indicator found (warnings-as-errors, fortify source, stack protector, sanitizers, explicit CERT/MISRA reference) | hardening flags, sanitizers and explicit CERT/MISRA references. Not applicable (excluded, not failed) when none are found and the primary language is one CERT has no standard for (Python, R, Julia, JavaScript/TypeScript, MATLAB, notebooks) |
-| Test Coverage Excellence | ✅ | ≥80% line coverage | Codecov v2 public API. With no Codecov project, "Unavailable" (unscored) rather than failed if CI shows coverage being measured (`--coverage`, gcovr/lcov, pytest-cov, Coveralls, a Coverage build) |
+| Test Coverage Excellence | ✅ | ≥80% line coverage | Codecov v2 public API. With no Codecov project, "Unavailable" (unscored) rather than failed: coverage measured offline or kept private can't be told apart from none. The row says when CI shows coverage being measured (`--coverage`, gcovr/lcov, pytest-cov, Coveralls, a Coverage build) |
 | Reliability Trend Analysis | ✅ | defect volume over the last 52 weeks is not significantly higher than the prior 52 weeks: over 1.25× **and** a one-sided binomial p < 0.05 counts as increasing; a rise within normal variation counts as stable. Unmeasurable below 5 total defects across both windows | defect reports over two 52-week windows, by issue type first then label. Only GitHub-filed reports are visible; defects reported by email or mailing list aren't |
 
 Codecov's `api.codecov.io/api/v2/{provider}/{owner}/repos/{repo}/` (`github`
 or `gitlab`) is public and unauthenticated for public repos. Repos with no active Codecov integration
-render "No Codecov data found" rather than a number. Coveralls was evaluated
+render "Unavailable" rather than a number or a fail. Coveralls was evaluated
 and rejected — its public JSON endpoint returns HTTP 403 to non-browser clients.
 
 ### 4.3.2 Development Practices
@@ -458,7 +458,7 @@ dropped and the remaining weights renormalized, not counted as 0.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | User Experience Assessment | 🔲 | — | the report specifies the UEQ instrument, which needs a survey |
-| Documentation Completeness Analysis | ✅ | README covers ≥3 of 4 core sections (installation / usage / examples / support); or, with ≥1 section, a `docs/` tree **and** a published site | README headings, and link text that starts with a section keyword ("Getting Started…", "Contact Us"); `docs/` tree, published site |
+| Documentation Completeness Analysis | ✅ | README covers ≥3 of 4 core sections (installation / usage / examples / support); or, with ≥1 section, a `docs/` tree **and** a published site | README headings, and link text that starts with a section keyword ("Getting Started…", "Contact Us"); examples also covered by `examples/`, `demos/` or `tutorials/` directories anywhere outside vendored code (`SparseGrids/Examples/`); `docs/`, `doc/`, `documentation/` or `doxygen/` tree, published site |
 | Accessibility Feature Detection | 🔲 | — | — |
 | Installation Success Tracking | ✅ | ≥1 package manager with a documented install command | from 4.2.7's registry data |
 | Usage Analytics Integration | 🔲 | — | — |
@@ -494,7 +494,7 @@ plus the bus factor reused from `active_maintenance.py`.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | Advanced Complexity Analysis | ✅ | <5% of source files over 100 KB, **and** directory depth ≤10 | source-file size distribution; depth over non-test source files, so test-data fixtures don't set it |
-| Code Quality Assessment | ✅ | test-file-to-source-file ratio ≥0.20 | tests by directory (`test(s)/`, `testing/`, `unit_test(s)/`) or name (`test_*`, `*_test(s)`, `*UnitTest(s)*`) |
+| Code Quality Assessment | ✅ | test-file-to-source-file ratio ≥0.20 | tests by directory or file name with test(s) as a word, splitting on `_`, `-`, `.` and camelCase (`tests/`, `testing/`, `unit_test/`, `FortranTests/`; `test_io.py`, `io_test.c`, `testAddons.cpp`, `Map_UnitTests.cpp`); a name merely ending in "test" (`gridtest_main.cpp`) counts only beside a file already counted |
 | Documentation Quality Evaluation | ✅ | a doc generator (Doxygen / Sphinx / MkDocs) is configured, **or** doc-file-to-source-file ratio ≥5% | |
 | Knowledge Distribution Analysis | ✅ | bus factor ≥3 (same threshold as 4.2.3 and 4.2.10) | top-contributor share shown as context, not scored separately |
 | Refactoring and Evolution Tracking | ✅ | ≥2% of a 300-commit sample are refactor-intent commits | |

@@ -21,7 +21,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import httpx
 
-from collectors.common import COLLECTION_GAP, RepoTree, RetryingTransport, get_threshold
+from collectors.common import _VENDORED_DIR, COLLECTION_GAP, RepoTree, RetryingTransport, get_threshold
 from forge.interface import Forge
 
 logger = logging.getLogger(__name__)
@@ -48,7 +48,15 @@ _README_SECTIONS = {
 }
 README_SECTION_TERMS = {label: ", ".join(words) for label, words in _README_SECTION_WORDS.items()}
 
-_DOC_DIRECTORIES = ["docs", "doc", "documentation"]
+# Doxygen/ holds Tasmanian's whole manual: the .md pages and the CMake that
+# builds them (corsa-center/metrics#141).
+_DOC_DIRECTORIES = ["docs", "doc", "documentation", "doxygen"]
+
+# Directories of worked examples, at any depth: Tasmanian keeps one per module
+# (SparseGrids/Examples/, DREAM/Examples/) and says so in body text, not a
+# heading (corsa-center/metrics#141).
+_EXAMPLE_DIRECTORY = re.compile(r"(?:^|/)(examples?|demos?|tutorials?)/", re.IGNORECASE)
+_EXAMPLE_DIRECTORIES_SHOWN = 3
 
 # Markdown ATX headings and Setext underlines both appear in real READMEs.
 _ATX_HEADING = re.compile(r"^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$", re.MULTILINE)
@@ -114,6 +122,7 @@ class UsabilityCollector:
                 self._find_documentation_site(client, ref),
                 return_exceptions=False,
             )
+        readme = self._credit_example_directories(readme, tree)
         doc_dir, doc_dir_gap = self._find_doc_directory(tree)
         overall = self._calculate_score(readme, doc_dir, site, doc_dir_gap or site_gap)
         overall["sub_scores"]["documentation_completeness"]["evidence"] = (
@@ -143,6 +152,13 @@ class UsabilityCollector:
         """
         found, missing, searched = [], [], []
         for label, match in readme.get("matched", {}).items():
+            if match["kind"] == "directories":
+                n = len(match["paths"])
+                found.append({"text": f"{label} ({n} example director{'y' if n == 1 else 'ies'}; "
+                                      "the README has no examples heading)"})
+                found += [{"path": f"{d}/", "url": tree.match_url([d])}
+                          for d in match["paths"][:_EXAMPLE_DIRECTORIES_SHOWN]]
+                continue
             item = {"text": f"{label} (README {match['kind']})"}
             # A heading that is just the section's name says nothing more.
             if match["text"].casefold() != label.casefold():
@@ -194,6 +210,28 @@ class UsabilityCollector:
             "matched": {label: {"kind": match[0], "text": match[1]}
                         for label, match in matches.items() if match},
         }
+
+    @staticmethod
+    def _credit_example_directories(readme: Dict[str, Any], tree) -> Dict[str, Any]:
+        """Count the Examples section as covered when the README has no
+        examples heading but the repository ships example directories: the
+        examples exist, wherever the README mentions them."""
+        if (not readme.get("exists") or "Examples" not in readme.get("missing", [])
+                or tree is COLLECTION_GAP):
+            return readme
+        dirs = sorted({path[:m.end(1)] for path in tree.find(_EXAMPLE_DIRECTORY.pattern)
+                       if not _VENDORED_DIR.search(path)
+                       for m in [_EXAMPLE_DIRECTORY.search(path)]},
+                      key=lambda d: (d.count("/"), d.lower()))
+        if not dirs:
+            return readme
+        readme = dict(readme)
+        readme["sections"] = [s for s in _README_SECTIONS
+                              if s in readme.get("sections", []) or s == "Examples"]
+        readme["missing"] = [s for s in readme["missing"] if s != "Examples"]
+        readme["matched"] = {**readme.get("matched", {}),
+                             "Examples": {"kind": "directories", "text": dirs[0], "paths": dirs}}
+        return readme
 
     def _find_doc_directory(self, tree) -> tuple:
         """First documentation directory present in the repository, and

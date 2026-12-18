@@ -129,6 +129,16 @@ spack_repo: "https://github.com/SCOREC/scorec-spack-packages.git#0123456789abcde
 spack_package: "darshan-runtime"
 ```
 
+**`pypi_package`** names the project's PyPI package. It is rarely needed:
+PyPI is looked up by any name a `pyproject.toml` or `setup.py` in the
+repository declares, and by the repository name, which counts only if the
+package's homepage, repository or project URLs link back to the repository.
+Set it when the package is built from somewhere else and doesn't link back:
+
+```yaml
+pypi_package: "mypackage"
+```
+
 A package that isn't ready to be shown publicly can set `published: false`.
 Its metrics are still collected, but the dashboard hides the package from the
 catalog by default and shows its metrics only to someone with the package's

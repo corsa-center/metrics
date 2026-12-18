@@ -138,6 +138,29 @@ class TestContainersAnywhereInTree:
         assert AccessibilityCollector(GitHubForge())._scan(tree, "r", "o/r")["has_container"] is False
 
 
+class TestPythonPackagingBelowTheRoot:
+    """Tasmanian's pip package lives in InterfacePython/PipInstaller/
+    (corsa-center/metrics#141)."""
+
+    def test_nested_pyproject_is_found(self, collector):
+        r = collector._scan(_tree(["CMakeLists.txt", "InterfacePython/PipInstaller/pyproject.toml",
+                                   "InterfacePython/PipInstaller/setup.py"]), "T", "owner/repo")
+        details = r["categories"]["python_packaging"]["details"]
+        assert details["pyproject.toml"]["file"] == "InterfacePython/PipInstaller/pyproject.toml"
+        assert details["setup.py"]["file"] == "InterfacePython/PipInstaller/setup.py"
+        assert r["categories"]["python_packaging"]["found"] == ["pyproject.toml", "setup.py"]
+
+    def test_root_file_is_preferred(self, collector):
+        r = collector._scan(_tree(["pyproject.toml", "python/pyproject.toml"]), "T", "owner/repo")
+        assert r["categories"]["python_packaging"]["details"]["pyproject.toml"]["file"] == "pyproject.toml"
+
+    @pytest.mark.parametrize("path", ["docs/pyproject.toml", "examples/pkg/setup.py",
+                                      "tests/fixtures/setup.cfg", "third_party/lib/pyproject.toml"])
+    def test_tests_examples_docs_and_vendored_do_not_count(self, collector, path):
+        r = collector._scan(_tree([path]), "T", "owner/repo")
+        assert r["categories"]["python_packaging"]["found"] == []
+
+
 class TestPythonPackageAsPortableBuild:
     def _collect(self, collector, paths, pyproject=None):
         import asyncio

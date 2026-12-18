@@ -46,23 +46,59 @@ _DOC_EXTENSIONS = {".md", ".rst", ".adoc", ".tex", ".dox"}
 # or under an explicit doc directory.
 _CONTEXTUAL_DOC_EXTENSIONS = {".txt"}
 
-# Includes the unit_test/ and *_UnitTests.cpp conventions common in C++ HPC
-# code, and HDF5's testpar/ (its parallel test suite).
-_TEST_PATH = re.compile(r"(^|/)(tests?|testing|testpar|unit_?tests?)(/|$)", re.IGNORECASE)
-_TEST_FILE = re.compile(
-    r"(^|/)(test_[^/]+|[^/]+_(?:unit)?tests?|[^/]*UnitTests?[^/]*)\.[a-z0-9]+$", re.IGNORECASE)
-_DOC_PATH = re.compile(r"(^|/)(docs?|documentation)(/|$)", re.IGNORECASE)
+# A test file is one whose directory, or whose own name, has "test" as a word:
+# names split on _, -, . and camelCase boundaries, so unit_test/, Tests/,
+# FortranTests/, test_io.py, io_test.py, TestViewAPI.hpp, testAddons.cpp and
+# Tpetra_Map_UnitTests.cpp all count, while latest.py and testament.c don't.
+# HDF5's testpar/ is its parallel test suite.
+_TEST_DIR_WORDS = {"test", "tests", "tester", "testing", "testpar", "unittest", "unittests"}
+_TEST_FILE_WORDS = {"test", "tests", "tester", "unittest", "unittests"}
+_WORD_BREAK = re.compile(r"[_\-.\s]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
+# A word ending in "test" (Tasmanian's gridtest_main.cpp, gridtestCLICommon.hpp)
+# counts only beside a file already counted as a test, where it is the test
+# driver's own name rather than an ordinary word (corsa-center/metrics#141).
+_TEST_SUFFIX_WORD = re.compile(r"^[a-z]+test(?:s|er)?$")
+_NOT_TEST_WORDS = {"latest", "contest", "protest", "attest", "detest", "greatest", "fastest",
+                   "shortest", "smartest", "hottest", "softest"}
+
+
+def _words(name: str) -> List[str]:
+    return [w.lower() for w in _WORD_BREAK.split(name) if w]
+
+
+def _test_dir_of(path: str) -> Optional[str]:
+    """The path up to the first directory named as a test directory, or None."""
+    parts = path.split("/")[:-1]
+    for i, part in enumerate(parts):
+        if _TEST_DIR_WORDS.intersection(_words(part)):
+            return "/".join(parts[:i + 1])
+    return None
+
+
+def _is_test_name(path: str) -> bool:
+    stem = path.rsplit("/", 1)[-1].split(".", 1)[0]
+    return bool(_TEST_FILE_WORDS.intersection(_words(stem)))
+
+
+def _has_test_suffix_word(path: str) -> bool:
+    stem = path.rsplit("/", 1)[-1].split(".", 1)[0]
+    return any(_TEST_SUFFIX_WORD.match(w) and w not in _NOT_TEST_WORDS for w in _words(stem))
+
+
+_DOC_PATH = re.compile(r"(^|/)(docs?|documentation|doxygen)(/|$)", re.IGNORECASE)
 
 # Configuration for a documentation generator — the difference between having
 # prose lying around and publishing real API documentation.
 _DOC_GENERATORS = {
-    "Doxygen": re.compile(r"(^|/)Doxyfile(\.[^/]+)?$", re.IGNORECASE),
+    # Or a Doxygen/ directory with its own CMake build (doxygen_add_docs),
+    # which is how Tasmanian builds its manual without a Doxyfile.
+    "Doxygen": re.compile(r"(^|/)(Doxyfile(\.[^/]+)?|doxygen/CMakeLists\.txt)$", re.IGNORECASE),
     "Sphinx": re.compile(r"(^|/)(docs?|documentation)/(source/)?conf\.py$", re.IGNORECASE),
     "MkDocs": re.compile(r"(^|/)mkdocs\.ya?ml$", re.IGNORECASE),
     "Javadoc/Gradle": re.compile(r"(^|/)javadoc\.gradle$", re.IGNORECASE),
 }
 # What _DOC_GENERATORS matches, named the way a reader would look for it.
-_DOC_GENERATOR_FILES = ["Doxyfile", "docs/conf.py", "docs/source/conf.py", "mkdocs.yml",
+_DOC_GENERATOR_FILES = ["Doxyfile", "Doxygen/CMakeLists.txt", "docs/conf.py", "docs/source/conf.py", "mkdocs.yml",
                         "javadoc.gradle"]
 
 # Commit subjects that indicate deliberate structural work. "remove" alone is
@@ -92,9 +128,9 @@ _LARGE_FILES_SHOWN = 5
 def _test_dir(path: str) -> str:
     """The test directory a test file sits in or, for a file named as a test
     outside one, its own directory ("" at the root)."""
-    m = _TEST_PATH.search(path)
-    if m:
-        return path[:m.end(2)]
+    d = _test_dir_of(path)
+    if d is not None:
+        return d
     return path.rsplit("/", 1)[0] if "/" in path else ""
 
 
@@ -212,6 +248,9 @@ class MaintainabilityCollector:
         max_depth, deepest = 0, None
         generators: Dict[str, str] = {}  # name -> first config file found
         test_dirs: Dict[str, int] = {}
+        # Directories holding a file named as a test, for _has_test_suffix_word.
+        named_test_dirs = {f["path"].rsplit("/", 1)[0] if "/" in f["path"] else ""
+                           for f in files if _is_test_name(f["path"])}
 
         for f in files:
             path = f["path"]
@@ -225,7 +264,9 @@ class MaintainabilityCollector:
                     generators[name] = path
 
             ext = ("." + path.rsplit(".", 1)[-1].lower()) if "." in path else ""
-            is_test = bool(_TEST_PATH.search(path) or _TEST_FILE.search(path))
+            is_test = (_test_dir_of(path) is not None or _is_test_name(path)
+                       or (_has_test_suffix_word(path)
+                           and (path.rsplit("/", 1)[0] if "/" in path else "") in named_test_dirs))
 
             if ext in _SOURCE_EXTENSIONS:
                 # A test file is not also counted as source, so the ratio below
@@ -391,9 +432,11 @@ class MaintainabilityCollector:
             for d, n in comp.get("test_dirs", {}).items()
         ]}
         if not comp.get("test_files"):
-            quality["missing"] = [{"text": "test files: source files under a test, tests, "
-                                           "testing or unit_test(s) directory, or named "
-                                           "test_*, *_test(s) or *UnitTest(s)*"}]
+            quality["missing"] = [{"text": "test files: source files under a directory with "
+                                           "test, tests, testing or unit_test(s) in its name "
+                                           "(Tests/, FortranTests/), or with test(s) as a word "
+                                           "in their own name (test_io.py, io_test.c, "
+                                           "testAddons.cpp, MapUnitTests.cpp)"}]
 
         docs: Dict[str, List] = {
             "found": [{"text": f"{name} configuration", "path": path, "url": self._url(ref, path)}
@@ -407,7 +450,7 @@ class MaintainabilityCollector:
             docs["missing"].append({"text": "documentation files: "
                                             + ", ".join(sorted(_DOC_EXTENSIONS))
                                             + " outside test directories, or .txt at the root "
-                                              "or under a doc, docs or documentation directory"})
+                                              "or under a doc, docs, documentation or doxygen directory"})
         return {"complexity_analysis": complexity, "code_quality": quality,
                 "documentation_quality": docs}
 
