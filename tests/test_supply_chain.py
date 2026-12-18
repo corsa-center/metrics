@@ -7,7 +7,8 @@ import pytest
 from formatters.dashboard import DashboardFormatter
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from collectors.common import COLLECTION_GAP, RepoTree
+from collectors.common import COLLECTION_GAP, LOCKFILES, RepoTree
+from formatters.dashboard.common import sub_row
 from collectors.quality.supply_chain import (
     SupplyChainCollector, _parse_pinned_pypi_deps, _parse_uv_lock,
     _parse_poetry_lock, _parse_cargo_lock, _parse_go_sum, _parse_pipfile_lock,
@@ -129,10 +130,19 @@ class TestComputeOverall:
         assert overall["max_score"] == 2
         assert overall["score"] == 0
 
-    def test_all_not_collected_gives_zero_not_error(self, collector):
+    def test_all_not_collected_gives_no_percentage_not_error(self, collector):
         sub = {"x": {"passing": False, "not_collected": True}}
         overall = collector._compute_overall(sub)
-        assert overall == {"score": 0, "max_score": 0, "percentage": 0.0}
+        assert overall == {"score": 0, "max_score": 0, "percentage": None}
+
+    def test_unmeasured_excluded_from_max_score(self, collector):
+        # No lockfile to check is neither a pass nor a fail.
+        sub = {
+            "sbom_detection": {"passing": True},
+            "build_provenance": {"passing": False},
+            "dependency_vulnerability_posture": {"passing": False, "unmeasured": True},
+        }
+        assert collector._compute_overall(sub) == {"score": 1, "max_score": 2, "percentage": 50.0}
 
 
 class TestCheckRootSbom:
@@ -312,13 +322,17 @@ class TestCheckDependencyVulnerabilities:
         )
         assert result["not_collected"] is True
 
-    def test_no_lockfile_passes(self, collector):
+    def test_no_lockfile_is_not_measured_not_a_pass(self, collector):
         tree = RepoTree(FakeForge(), "o/r", ["README.md"], truncated=False)
         result = asyncio.run(
             collector._check_dependency_vulnerabilities(None, "o/r", tree)
         )
-        assert result["passing"] is True
-        assert "No dependency lockfile" in result["value"]
+        assert result["passing"] is False
+        assert result["unmeasured"] is True
+        assert "no dependency lockfile" in result["value"]
+        assert sub_row({"d": result}, "d") == (
+            "<p><strong>Dependency Vulnerability Posture:</strong> "
+            "Not measured: no dependency lockfile at the repository root</p>")
 
     def test_nested_requirements_txt_not_matched(self, collector):
         # docs/requirements.txt is Sphinx tooling, not the project's own
@@ -327,8 +341,8 @@ class TestCheckDependencyVulnerabilities:
         result = asyncio.run(
             collector._check_dependency_vulnerabilities(None, "o/r", tree)
         )
-        assert result["passing"] is True
-        assert "No dependency lockfile" in result["value"]
+        assert result["unmeasured"] is True
+        assert "no dependency lockfile" in result["value"]
 
     def test_clean_scan_passes(self, collector):
         tree = RepoTree(FakeForge(), "o/r", ["requirements.txt"], truncated=False)
@@ -366,7 +380,7 @@ class TestCheckDependencyVulnerabilities:
         assert result["passing"] is False
         assert result["detail"] == ["requests==2.6.0 (PyPI)"]
 
-    def test_no_pinned_deps_still_passes(self, collector):
+    def test_no_pinned_deps_is_not_measured(self, collector):
         tree = RepoTree(FakeForge(), "o/r", ["requirements.txt"], truncated=False)
         content = base64.b64encode(b"numpy>=1.20\nscipy\n").decode()
 
@@ -377,8 +391,9 @@ class TestCheckDependencyVulnerabilities:
             result = asyncio.run(
                 collector._check_dependency_vulnerabilities(None, "o/r", tree)
             )
-        assert result["passing"] is True
-        assert "no exactly-pinned/registry dependencies" in result["value"]
+        assert result["passing"] is False
+        assert result["unmeasured"] is True
+        assert "no exactly-pinned registry dependencies" in result["value"]
 
     def test_content_fetch_gap_is_not_collected(self, collector):
         tree = RepoTree(FakeForge(), "o/r", ["requirements.txt"], truncated=False)
@@ -700,9 +715,9 @@ class TestEvidence:
     def test_no_lockfile_lists_the_lockfiles_looked_for(self):
         sub = _collect(files={"README.md": "x"})["sub_metrics"]
         searched = sub["dependency_vulnerability_posture"]["evidence"]["searched"][0]
-        assert [p["path"] for p in searched["paths"]] == [
-            "requirements.txt", "requirements/requirements.txt", "uv.lock", "poetry.lock",
-            "Pipfile.lock", "Cargo.lock", "go.sum"]
+        paths = [p["path"] for p in searched["paths"]]
+        assert paths == [p for candidates in LOCKFILES.values() for p in candidates]
+        assert {"pixi.lock", "Gemfile.lock", "requirements.txt"} <= set(paths)
 
     def test_gapped_tree_claims_no_search(self):
         sub = _collect(gaps={"repo_tree"})["sub_metrics"]
@@ -759,3 +774,154 @@ class TestReportEvidence:
                 in row("Build Provenance"))
         assert ("<b>Lockfiles looked for (any capitalization):</b> requirements.txt"
                 in row("Dependency Vulnerability Posture"))
+
+
+def _vuln_row(files, osv=None):
+    """Dependency Vulnerability Posture for a repo holding `files`, with OSV
+    answering `osv` (vulnerable triples)."""
+    collector = SupplyChainCollector(FakeForge(files=files))
+    tree = RepoTree(collector.forge, "o/r", list(files), truncated=False)
+    queried = []
+
+    async def batch(client, deps):
+        queried.extend(deps)
+        return osv or []
+
+    with patch.object(collector, "_query_osv_batch", side_effect=batch):
+        result = asyncio.run(collector._check_dependency_vulnerabilities(None, "o/r", tree))
+    return result, queried
+
+
+_PIXI_LOCK = """version: 6
+environments:
+  default:
+    packages:
+      linux-64:
+      - conda: https://conda.anaconda.org/conda-forge/linux-64/python-3.13.9-h.conda
+      - pypi: https://files.pythonhosted.org/packages/aa/attrs-25.4.0-py3-none-any.whl
+packages:
+- conda: https://conda.anaconda.org/conda-forge/linux-64/python-3.13.9-h.conda
+  sha256: abc
+- pypi: https://files.pythonhosted.org/packages/aa/attrs-25.4.0-py3-none-any.whl
+  name: attrs
+  version: 25.4.0
+  sha256: def
+- pypi: ./
+  name: nova-galaxy
+  version: 1.0.1
+"""
+
+_GEMFILE_LOCK = """GEM
+  remote: https://rubygems.org/
+  specs:
+    jekyll (4.3.3)
+      addressable (~> 2.4)
+    nokogiri (1.16.0-x86_64-linux)
+
+PLATFORMS
+  x86_64-linux
+
+DEPENDENCIES
+  jekyll
+"""
+
+
+class TestSharedLockfiles:
+    """4.3.8 reads the lockfiles 4.3.3 recognizes (collectors.common.LOCKFILES)."""
+
+    def test_pixi_lock_pypi_packages_are_checked(self):
+        result, queried = _vuln_row({"pixi.lock": _PIXI_LOCK})
+        assert queried == [("PyPI", "attrs", "25.4.0")]
+        assert result["passing"] is True
+        assert result["evidence"]["found"][0]["path"] == "pixi.lock"
+
+    def test_gemfile_lock_gems_are_checked(self):
+        result, queried = _vuln_row({"Gemfile.lock": _GEMFILE_LOCK},
+                                    osv=[("RubyGems", "nokogiri", "1.16.0", ["GHSA-x"])])
+        assert queried == [("RubyGems", "jekyll", "4.3.3"), ("RubyGems", "nokogiri", "1.16.0")]
+        assert result["passing"] is False
+
+    def test_lockfile_this_cannot_parse_is_not_measured_not_absent(self):
+        result, queried = _vuln_row({"yarn.lock": "x"})
+        assert queried == []
+        assert result["unmeasured"] is True
+        assert "yarn.lock" in result["value"]
+        assert result["evidence"]["found"][0]["path"] == "yarn.lock"
+
+    def test_hashed_requirements_are_pinned(self):
+        text = "numpy==1.26.4 \\\n    --hash=sha256:abc \\\n    --hash=sha256:def\n"
+        _, queried = _vuln_row({"requirements.txt": text})
+        assert queried == [("PyPI", "numpy", "1.26.4")]
+
+    def test_package_lock_entries_are_checked(self):
+        text = ('{"packages": {"": {"name": "app"}, "node_modules/lodash": {"version": "4.17.20"},'
+                ' "packages/local": {"link": true}}}')
+        _, queried = _vuln_row({"package-lock.json": text})
+        assert queried == [("npm", "lodash", "4.17.20")]
+
+
+class TestNotMeasuredIsNotScored:
+    def test_no_lockfile_leaves_the_row_out_of_the_score(self):
+        result = _collect(files={"README.md": "x"})
+        assert result["overall_score"] == {"score": 0, "max_score": 2, "percentage": 0.0}
+        page = DashboardFormatter().format({"dimensions": {"quality": {"sub_results": {
+            "supply_chain": result}}}}, {})
+        assert "Not measured: no dependency lockfile" in str(page)
+
+
+_LLVM_RELEASE = {"tag_name": "llvmorg-23.1.8", "html_url": "https://github.com/llvm/llvm-project/x",
+                 "assets": [{"name": n, "browser_download_url": f"https://x/{n}"} for n in (
+                     "LLVM-23.1.8-Linux-X64.tar.xz", "LLVM-23.1.8-Linux-X64.tar.xz.jsonl")]}
+
+_BUILD_PUSH = """on: push
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: docker/build-push-action@v7
+        with:
+          push: true
+          tags: ghcr.io/ornl/postgis
+          provenance: true
+          sbom: true
+"""
+
+
+class TestAttestationsOutsideNamedAssets:
+    def test_sigstore_bundle_named_after_its_asset(self):
+        sub = _collect(files={"README.md": "x"}, release_list=[_LLVM_RELEASE])["sub_metrics"]
+        assert sub["build_provenance"]["passing"] is True
+        assert sub["build_provenance"]["value"].endswith("LLVM-23.1.8-Linux-X64.tar.xz.jsonl")
+
+    def test_unrelated_jsonl_asset_is_not_provenance(self):
+        release = {**_LLVM_RELEASE, "assets": [{"name": "benchmarks.jsonl", "browser_download_url": "u"}]}
+        sub = _collect(files={"README.md": "x"}, release_list=[release])["sub_metrics"]
+        assert sub["build_provenance"]["passing"] is False
+
+    def test_docker_build_push_with_sbom_and_provenance(self):
+        sub = _collect(files={".github/workflows/publish-postgis.yml": _BUILD_PUSH})["sub_metrics"]
+        for key in ("sbom_detection", "build_provenance"):
+            assert sub[key]["passing"] is True
+            assert sub[key]["evidence"]["found"][0]["path"] == ".github/workflows/publish-postgis.yml"
+
+    @pytest.mark.parametrize("workflow", [
+        _BUILD_PUSH.replace("push: true", "push: false"),
+        _BUILD_PUSH.replace("provenance: true", "provenance: false").replace("sbom: true", "# sbom: true"),
+    ])
+    def test_not_published_or_switched_off_does_not_count(self, workflow):
+        sub = _collect(files={".github/workflows/p.yml": workflow})["sub_metrics"]
+        assert sub["build_provenance"]["passing"] is False
+        assert sub["sbom_detection"]["passing"] is False
+        searched = sub["build_provenance"]["evidence"]["searched"]
+        assert searched[-1]["paths"][0]["path"] == ".github/workflows/p.yml"
+
+    def test_attest_build_provenance_action(self):
+        wf = "jobs:\n  a:\n    steps:\n      - uses: actions/attest-build-provenance@v2\n"
+        sub = _collect(files={".github/workflows/r.yml": wf})["sub_metrics"]
+        assert sub["build_provenance"]["passing"] is True
+        assert sub["sbom_detection"]["passing"] is False
+
+    def test_unreadable_workflow_is_not_a_confirmed_miss(self):
+        sub = _collect(files={".github/workflows/r.yml": "x"},
+                       gap_paths={".github/workflows/r.yml"})["sub_metrics"]
+        assert sub["build_provenance"]["not_collected"] is True

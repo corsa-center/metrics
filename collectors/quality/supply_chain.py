@@ -6,24 +6,22 @@ distribution pipeline:
   - SBOM Detection                : an SPDX/CycloneDX bill of materials,
                                      committed to the repository root or
                                      published as a release asset
-  - Build Provenance              : a SLSA / in-toto attestation published
-                                     alongside a release
+  - Build Provenance              : a SLSA / in-toto / Sigstore attestation
+                                     published alongside a release, or with
+                                     the container images a GitHub workflow
+                                     pushes (SBOM Detection too)
   - Dependency Vulnerability Posture : known vulnerabilities in the
                                      project's own pinned dependencies, via
                                      OSV.dev's free batch query API -- no
                                      Dependabot alert access needed on the
                                      target repo, unlike GitHub's own
-                                     vulnerability-alerts API. Reads six
-                                     kinds of lockfiles, root-level only:
-                                     requirements.txt and Pipfile.lock
-                                     (PyPI, exact == pins), uv.lock and
-                                     poetry.lock (PyPI, registry-sourced
-                                     packages), Cargo.lock (crates.io,
-                                     registry+ sourced packages), and go.sum
-                                     (Go -- the module system IS the
-                                     registry, so every entry qualifies).
-                                     package-lock.json / yarn.lock aren't
-                                     parsed yet. See _LOCKFILE_SPECS.
+                                     vulnerability-alerts API. Reads the
+                                     root-level lockfiles in
+                                     collectors.common.LOCKFILES (the list
+                                     4.3.3 uses) that _LOCKFILE_PARSERS can
+                                     parse. With no lockfile, or nothing in
+                                     one it can check, the row is reported
+                                     as not measured rather than passed.
 
 Dependency Freshness (libyears) is not collected here: it needs a
 machine-readable dependency manifest with enough history to compute a lag,
@@ -45,7 +43,9 @@ import re
 import tomllib
 from typing import Any, Dict, List, Optional, Tuple
 
-from collectors.common import COLLECTION_GAP, RepoTree, RetryingTransport
+import yaml
+
+from collectors.common import COLLECTION_GAP, LOCKFILES, RepoTree, RetryingTransport, requirements_pins
 from forge.interface import Forge
 
 logger = logging.getLogger(__name__)
@@ -61,31 +61,43 @@ _PROVENANCE_ASSET_HINTS = [
     "intoto", "in-toto", "provenance", "slsa", ".sigstore", "attestation",
 ]
 
+_WORKFLOW_PATH = r"^\.github/workflows/[^/]+\.ya?ml$"
+_MAX_WORKFLOWS = 40
+
+
+def _enabled(value: Any) -> bool:
+    """A workflow input that is on: true, or an expression or mode string
+    (`mode=max`), but not false or empty."""
+    if isinstance(value, bool):
+        return value
+    return isinstance(value, str) and value.strip().lower() not in ("", "false", "0")
+
+
+def _workflow_attestations(text: str) -> set:
+    """"sbom" and/or "provenance", for each a workflow publishes: an image
+    pushed by docker/build-push-action with that input on, or GitHub's
+    attest-build-provenance / attest-sbom actions."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError:
+        return set()
+    kinds = set()
+    jobs = data.get("jobs") if isinstance(data, dict) else None
+    for job in (jobs or {}).values():
+        for step in (job.get("steps") if isinstance(job, dict) else None) or []:
+            if not isinstance(step, dict):
+                continue
+            action = str(step.get("uses") or "").split("@", 1)[0].lower()
+            inputs = step.get("with") if isinstance(step.get("with"), dict) else {}
+            if action == "docker/build-push-action" and _enabled(inputs.get("push")):
+                kinds.update(k for k in ("sbom", "provenance") if _enabled(inputs.get(k)))
+            elif action == "actions/attest-build-provenance":
+                kinds.add("provenance")
+            elif action == "actions/attest-sbom":
+                kinds.add("sbom")
+    return kinds
+
 _RELEASES_SAMPLE = 5
-
-# Root-level only, matching reproducibility.py's own "pip lock" candidates.
-# requirements.txt shows up at 25 other, nested paths across the portfolio
-# (docs/requirements.txt, .github/workflows/.../requirements.txt,
-# tests/requirements.txt) that are Sphinx/CI/test tooling pins, not the
-# project's own dependency surface -- deliberately not matched here, unlike
-# the case-insensitive-but-otherwise-permissive RepoTree.match() used
-# elsewhere, since flagging a stale Sphinx theme pin as a "supply chain"
-# finding would be noise, not signal.
-_REQUIREMENTS_TXT_PATHS = ["requirements.txt", "requirements/requirements.txt"]
-_UV_LOCK_PATHS = ["uv.lock"]
-_POETRY_LOCK_PATHS = ["poetry.lock"]
-_CARGO_LOCK_PATHS = ["Cargo.lock"]
-_GO_SUM_PATHS = ["go.sum"]
-_PIPFILE_LOCK_PATHS = ["Pipfile.lock"]
-
-# An exactly-pinned PyPI requirement line: name[extras]==version, with an
-# optional environment marker or comment already stripped by the caller.
-# OSV.dev's query API takes a single version, not a range, so anything
-# short of == (>=, ~=, a bare name) names a real dependency this can't
-# check -- silently skipped rather than guessed at.
-_PYPI_PIN_RE = re.compile(
-    r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*==\s*([A-Za-z0-9][A-Za-z0-9.+!_-]*)$"
-)
 
 # A go.sum content-hash line: "module version h1:hash". Each real
 # dependency also gets a second line for its bare go.mod file's hash
@@ -103,19 +115,10 @@ _VULN_IDS_SHOWN = 5
 
 def _parse_pinned_pypi_deps(text: str) -> List[Tuple[str, str]]:
     """Exactly-pinned (name, version) pairs from a requirements.txt file.
-    Lines using a range (>=, ~=, <), a bare name, a VCS/URL
-    requirement, or a pip option (-e, -r, --index-url) are skipped --
-    real dependencies, just not ones a single-version query can check.
-    """
-    deps = []
-    for raw_line in text.splitlines():
-        line = raw_line.split("#", 1)[0].split(";", 1)[0].strip()
-        if not line or line.startswith("-"):
-            continue
-        match = _PYPI_PIN_RE.match(line)
-        if match:
-            deps.append((match.group(1), match.group(2)))
-    return deps
+    Ranges (>=, ~=), bare names, VCS/URL requirements and pip options are
+    skipped -- real dependencies, just not ones a single-version query can
+    check."""
+    return requirements_pins(text)[0]
 
 
 def _parse_uv_lock(text: str) -> List[Tuple[str, str]]:
@@ -220,20 +223,74 @@ def _parse_pipfile_lock(text: str) -> List[Tuple[str, str]]:
     return deps
 
 
-# (OSV ecosystem, root-level candidate paths, parser) for every lockfile
-# this checks. All six happen to overlap with reproducibility.py's
-# own "dependency_pinning" candidates, but each needs its own parser --
-# requirements.txt and go.sum are line-oriented, Pipfile.lock is JSON, and
-# the rest are TOML with three different conventions for telling a
-# registry package apart from a git/path/url one.
-_LOCKFILE_SPECS: List[Tuple[str, List[str], Any]] = [
-    ("PyPI", _REQUIREMENTS_TXT_PATHS, _parse_pinned_pypi_deps),
-    ("PyPI", _UV_LOCK_PATHS, _parse_uv_lock),
-    ("PyPI", _POETRY_LOCK_PATHS, _parse_poetry_lock),
-    ("PyPI", _PIPFILE_LOCK_PATHS, _parse_pipfile_lock),
-    ("crates.io", _CARGO_LOCK_PATHS, _parse_cargo_lock),
-    ("Go", _GO_SUM_PATHS, _parse_go_sum),
-]
+def _parse_gemfile_lock(text: str) -> List[Tuple[str, str]]:
+    """(name, version) pairs from a Gemfile.lock's GEM section: its specs
+    are indented four spaces as `name (version)`, their own dependencies
+    six. GIT and PATH sections aren't published gems."""
+    deps, in_gem = [], False
+    for line in text.splitlines():
+        if line and not line[0].isspace():
+            in_gem = line.strip() == "GEM"
+            continue
+        match = re.match(r"^ {4}([A-Za-z0-9][\w.-]*) \(([^)\s]+)\)$", line) if in_gem else None
+        if match:
+            # A platform suffix (nokogiri 1.16.0-x86_64-linux) isn't part of the version.
+            deps.append((match.group(1), re.sub(r"-(?:x86|arm|aarch|universal|java|x64)[\w-]*$", "",
+                                               match.group(2))))
+    return deps
+
+
+def _parse_pixi_lock(text: str) -> List[Tuple[str, str]]:
+    """(name, version) pairs for pixi.lock's PyPI packages downloaded from a
+    package index. Its conda packages are left out: OSV has no conda
+    ecosystem to check them against."""
+    try:
+        data = yaml.safe_load(text)
+    except yaml.YAMLError as e:
+        logger.debug(f"Could not parse pixi.lock: {e}")
+        return []
+    deps = []
+    for pkg in (data or {}).get("packages") or []:
+        url = pkg.get("pypi") if isinstance(pkg, dict) else None
+        name, version = (pkg.get("name"), pkg.get("version")) if url else (None, None)
+        if name and version and isinstance(url, str) and url.startswith("https://"):
+            deps.append((name, str(version)))
+    return list(dict.fromkeys(deps))
+
+
+def _parse_package_lock(text: str) -> List[Tuple[str, str]]:
+    """(name, version) pairs from an npm package-lock.json (lockfile v2/v3
+    "packages"), skipping the root project and linked workspace packages."""
+    try:
+        data = json.loads(text)
+    except ValueError as e:
+        logger.debug(f"Could not parse package-lock.json: {e}")
+        return []
+    deps = []
+    for path, info in (data.get("packages") or {}).items():
+        if not path or not isinstance(info, dict) or info.get("link"):
+            continue
+        name = info.get("name") or path.rsplit("node_modules/", 1)[-1]
+        if info.get("version"):
+            deps.append((name, info["version"]))
+    return list(dict.fromkeys(deps))
+
+
+# OSV ecosystem and parser for each lockfile in collectors.common.LOCKFILES
+# this can read. Lockfiles without one (yarn.lock, conda-lock, pdm.lock,
+# Manifest.toml, renv.lock) are still recognized, so the row says one was
+# found instead of claiming there is none.
+_LOCKFILE_PARSERS: Dict[str, Tuple[str, Any]] = {
+    "pip lock (requirements.txt)": ("PyPI", _parse_pinned_pypi_deps),
+    "uv.lock": ("PyPI", _parse_uv_lock),
+    "Poetry lock": ("PyPI", _parse_poetry_lock),
+    "Pipfile.lock": ("PyPI", _parse_pipfile_lock),
+    "pixi.lock": ("PyPI", _parse_pixi_lock),
+    "Cargo.lock": ("crates.io", _parse_cargo_lock),
+    "go.sum": ("Go", _parse_go_sum),
+    "Gemfile.lock": ("RubyGems", _parse_gemfile_lock),
+    "package-lock.json": ("npm", _parse_package_lock),
+}
 
 
 class SupplyChainCollector:
@@ -261,12 +318,14 @@ class SupplyChainCollector:
             root_sbom, root_gap = self._check_root_sbom(tree)
             dep_vulns = await self._check_dependency_vulnerabilities(client, ref, tree)
 
-        sbom = self._find_sbom(root_sbom, release_assets, root_gap or assets_gap)
-        provenance = self._find_provenance(release_assets, assets_gap)
-        root_path = tree.match(_SBOM_ROOT_FILES) if root_sbom else None
-        sbom["evidence"] = self._sbom_evidence(sbom, root_path, releases)
-        provenance["evidence"] = self._release_evidence(
-            provenance, releases, _PROVENANCE_ASSET_HINTS)
+            sbom = self._find_sbom(root_sbom, release_assets, root_gap or assets_gap)
+            provenance = self._find_provenance(release_assets, assets_gap)
+            root_path = tree.match(_SBOM_ROOT_FILES) if root_sbom else None
+            sbom["evidence"] = self._sbom_evidence(sbom, root_path, releases)
+            provenance["evidence"] = self._release_evidence(
+                provenance, releases, _PROVENANCE_ASSET_HINTS)
+            if tree is not COLLECTION_GAP and not (sbom["passing"] and provenance["passing"]):
+                await self._apply_workflow_attestations(client, ref, tree, sbom, provenance)
 
         sub_metrics = {
             "sbom_detection": sbom,
@@ -346,7 +405,7 @@ class SupplyChainCollector:
         batch query API -- no Dependabot alert access needed on the target
         repo, unlike GitHub's own vulnerability-alerts API.
 
-        Every lockfile in _LOCKFILE_SPECS present at the repository
+        Every lockfile in collectors.common.LOCKFILES present at the repository
         root is read and merged into one query; a repo can have more than
         one (Python bindings pinned via requirements.txt alongside a Rust
         component's Cargo.lock, say). A gap fetching one file doesn't lose
@@ -367,10 +426,15 @@ class SupplyChainCollector:
         lockfiles: List[Dict[str, Any]] = []
         source: Dict[Tuple[str, str, str], Dict[str, Any]] = {}
         saw_gap = False
-        for ecosystem, paths, parser in _LOCKFILE_SPECS:
+        unparsed: List[str] = []
+        for label, paths in LOCKFILES.items():
             path = tree.match(paths)
             if not path:
                 continue
+            if label not in _LOCKFILE_PARSERS:
+                unparsed.append(path)
+                continue
+            ecosystem, parser = _LOCKFILE_PARSERS[label]
             text = await self.forge.file_content(client, ref, path)
             if text is COLLECTION_GAP:
                 saw_gap = True
@@ -384,17 +448,19 @@ class SupplyChainCollector:
             lockfiles.append({**lockfile, "ecosystem": ecosystem, "pinned": len(deps)})
             for dep in deps:
                 source.setdefault(dep, lockfile)
+        all_deps = list(dict.fromkeys(all_deps))
 
-        if not found_files:
+        if not found_files and not unparsed:
             if saw_gap:
                 return {"label": "Dependency Vulnerability Posture", "value": None,
                         "passing": False, "not_collected": True}
+            # Nothing to check isn't a clean result: no mark, not scored.
             return {
-                "label": "Dependency Vulnerability Posture", "passing": True,
-                "value": "No dependency lockfile found at the repository root",
+                "label": "Dependency Vulnerability Posture", "passing": False, "unmeasured": True,
+                "value": "Not measured: no dependency lockfile at the repository root",
                 "evidence": {"searched": [{
                     "text": "Lockfiles looked for (any capitalization)",
-                    "paths": [{"path": p} for _, paths, _ in _LOCKFILE_SPECS for p in paths],
+                    "paths": [{"path": p} for paths in LOCKFILES.values() for p in paths],
                 }]},
             }
 
@@ -403,13 +469,16 @@ class SupplyChainCollector:
                      f"dependenc{'y' if f['pinned'] == 1 else 'ies'}",
              "path": f["path"], "url": f["url"]}
             for f in lockfiles
-        ]}
+        ] + [{"text": "a lockfile this can't read yet", "path": p, "url": tree.match_url([p])}
+             for p in unparsed]}
         if not all_deps:
+            if saw_gap:
+                return {"label": "Dependency Vulnerability Posture", "value": None,
+                        "passing": False, "not_collected": True}
             return {
-                "label": "Dependency Vulnerability Posture", "passing": True,
-                "value": f"{', '.join(found_files)} has no exactly-pinned/registry "
-                         f"dependencies to check",
-                "detail": found_files,
+                "label": "Dependency Vulnerability Posture", "passing": False, "unmeasured": True,
+                "value": f"Not measured: {', '.join(found_files + unparsed)} has no exactly-pinned "
+                         f"registry dependencies this can check",
                 "evidence": read,
             }
 
@@ -470,6 +539,50 @@ class SupplyChainCollector:
         return [(*deps[i], [v.get("id") for v in r["vulns"] if v.get("id")])
                 for i, r in enumerate(results) if r.get("vulns")]
 
+    async def _apply_workflow_attestations(
+        self, client: httpx.AsyncClient, ref: str, tree,
+        sbom: Dict[str, Any], provenance: Dict[str, Any],
+    ) -> None:
+        """Pass SBOM Detection / Build Provenance on a GitHub workflow that
+        publishes them with the images it pushes (docker/build-push-action
+        with `sbom: true` / `provenance: true`, as ORNL/oscar does) or with
+        GitHub's attest actions. Those land in the registry, not among the
+        release assets."""
+        paths = sorted(tree.find(_WORKFLOW_PATH))[:_MAX_WORKFLOWS]
+        found: Dict[str, str] = {}
+        unread = False
+        for path in paths:
+            text = await self.forge.raw_text(client, ref, path)
+            if text is None:
+                unread = True
+                continue
+            for kind in _workflow_attestations(text):
+                found.setdefault(kind, path)
+        for kind, result, label in (("sbom", sbom, "SBOM"), ("provenance", provenance, "provenance")):
+            if result["passing"]:
+                continue
+            path = found.get(kind)
+            if path:
+                url = tree.url_for(path)
+                result.clear()
+                result.update({
+                    "label": "SBOM Detection" if kind == "sbom" else "Build Provenance",
+                    "passing": True,
+                    "value": f"Published with container images by {path}",
+                    "detail": url,
+                    "evidence": {"found": [{"text": f"{label} attestation in a CI workflow",
+                                            "path": path, "url": url}]},
+                })
+            elif unread and not result.get("not_collected"):
+                # A workflow that couldn't be read may be the one that publishes it.
+                result.update({"value": None, "not_collected": True, "evidence": {}})
+            elif paths and result.get("evidence", {}).get("searched") is not None:
+                result["evidence"]["searched"].append({
+                    "text": "Workflows read for docker/build-push-action sbom/provenance "
+                            "inputs and the actions/attest-* actions",
+                    "paths": [{"path": p, "url": tree.url_for(p)} for p in paths],
+                })
+
     # ------------------------------------------------------------------ #
     # Matching                                                             #
     # ------------------------------------------------------------------ #
@@ -498,9 +611,13 @@ class SupplyChainCollector:
 
     @staticmethod
     def _find_provenance(assets: List[Dict[str, str]], has_gap: bool = False) -> Dict[str, Any]:
+        names = {a["name"].lower() for a in assets}
         for asset in assets:
             lower = asset["name"].lower()
-            if any(hint in lower for hint in _PROVENANCE_ASSET_HINTS):
+            # A Sigstore bundle published beside the file it attests, named
+            # after it (llvm-project: LLVM-23.1.8-Linux-X64.tar.xz.jsonl).
+            companion = lower.endswith(".jsonl") and lower[:-len(".jsonl")] in names
+            if companion or any(hint in lower for hint in _PROVENANCE_ASSET_HINTS):
                 return {
                     "label": "Build Provenance", "passing": True,
                     "value": f'Published with release {asset["release"]}: {asset["name"]}',
@@ -558,13 +675,14 @@ class SupplyChainCollector:
         an indicator that can't be automated is dropped from the average
         rather than counted as a failure (CASS §3.5).
         """
-        scorable = {k: v for k, v in sub_metrics.items() if not v.get("not_collected")}
+        scorable = {k: v for k, v in sub_metrics.items()
+                    if not v.get("not_collected") and not v.get("unmeasured")}
         score = sum(1 for v in scorable.values() if v.get("passing"))
         max_score = len(scorable)
         return {
             "score": score,
             "max_score": max_score,
-            "percentage": round(score / max_score * 100, 2) if max_score else 0.0,
+            "percentage": round(score / max_score * 100, 2) if max_score else None,
         }
 
     def _empty_result(self, repo_name: str) -> Dict[str, Any]:

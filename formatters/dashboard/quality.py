@@ -3,6 +3,7 @@
 from typing import Optional
 
 from collectors.common import get_threshold
+from collectors.quality.reproducibility import reproducibility_rows
 from formatters.dashboard.common import Context, sub_row
 
 
@@ -115,58 +116,23 @@ def format_reproducibility(ctx: Context) -> Optional[str]:
     # 1. FAIR4RS Compliance   2. Containerization   3. Version Control Best Practices
     # 4. Environment Management   5. Reproducibility Documentation
     if reproducibility:
-        cats = reproducibility.get("categories", {})
+        # The rows come from the same pass/fail the collector scores, so this
+        # section's "Score: x/5" and its share of the Quality score agree.
         repr_pts = 0
-
-        def _repr_row(label, passing, detail=None, not_collected=False):
-            nonlocal repr_pts
-            # A False built on a gap (at least one candidate in this
-            # category gapped and nothing was confirmed found/absent)
-            # isn't a confirmed miss -- don't count it against repr_pts
+        repr_lines = []
+        for row in reproducibility_rows(reproducibility.get("categories", {})):
+            label = row["label"]
+            # A miss built on a gap isn't a confirmed miss -- don't count it
             # or show it as a confident ✗ alongside real fails.
-            if not passing and not_collected:
-                return f'<p><strong>{label}:</strong> Unavailable this run</p>'
-            repr_pts += 1 if passing else 0
-            mark = "✓" if passing else "✗"
-            row = f'<p><strong>{label}:</strong> {mark}</p>'
-            if detail:
-                row += f'<p class="sub-detail">{detail}</p>'
-            return row
-
-        fair4rs_found = cats.get("fair4rs_metadata", {}).get("found", [])
-        container_found = cats.get("containers", {}).get("found", [])
-        dep_found = cats.get("dependency_pinning", {}).get("found", [])
-        env_detail = cats.get("reproducibility_docs", {}).get("details", {}).get("Environment specification", {})
-        env_spec = env_detail.get("file") if env_detail.get("exists") else None
-        semver = cats.get("semantic_versioning", {})
-
-        repr_lines = [
-            _repr_row("FAIR4RS Compliance Assessment",
-                      reproducibility.get("has_fair4rs_metadata"),
-                      ", ".join(fair4rs_found) if fair4rs_found else None,
-                      bool(cats.get("fair4rs_metadata", {}).get("not_collected"))),
-            _repr_row("Containerization Excellence",
-                      reproducibility.get("has_container"),
-                      ", ".join(container_found) if container_found else None,
-                      bool(cats.get("containers", {}).get("not_collected"))),
-            _repr_row("Version Control Best Practices",
-                      reproducibility.get("uses_semantic_versioning"),
-                      ", ".join(semver.get("example_tags", [])[:2]) if semver.get("example_tags") else None,
-                      bool(semver.get("not_collected"))),
-            # A lockfile, or an environment specification (Spack env,
-            # conda environment, devcontainer): the report's "dependency
-            # management practices, environment specification".
-            _repr_row("Environment Management",
-                      reproducibility.get("has_dependency_pinning") or env_spec is not None,
-                      ", ".join(dep_found + ([env_spec] if env_spec else [])) or None,
-                      bool(cats.get("dependency_pinning", {}).get("not_collected"))),
-            _repr_row("Reproducibility Documentation",
-                      reproducibility.get("has_reproducibility_docs"),
-                      ", ".join(cats.get("reproducibility_docs", {}).get("found", []))
-                      or None,
-                      bool(cats.get("reproducibility_docs", {}).get("not_collected"))),
-            f'<p><strong>Score:</strong> {repr_pts}/5</p>',
-        ]
+            if not row["passing"] and row["not_collected"]:
+                repr_lines.append(f'<p><strong>{label}:</strong> Unavailable this run</p>')
+                continue
+            repr_pts += 1 if row["passing"] else 0
+            line = f'<p><strong>{label}:</strong> {"✓" if row["passing"] else "✗"}</p>'
+            if row["detail"]:
+                line += f'<p class="sub-detail">{row["detail"]}</p>'
+            repr_lines.append(line)
+        repr_lines.append(f'<p><strong>Score:</strong> {repr_pts}/5</p>')
         section_433_data = "\n".join(repr_lines)
     else:
         section_433_data = None

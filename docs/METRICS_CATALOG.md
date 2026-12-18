@@ -464,16 +464,16 @@ and rejected — its public JSON endpoint returns HTTP 403 to non-browser client
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | FAIR4RS Compliance Assessment | ✅ | any of CITATION.cff, codemeta.json, `.zenodo.json` found | |
-| Containerization Excellence | ✅ | any of Dockerfile, Containerfile, docker-compose file, Singularity/Apptainer definition found | |
-| Version Control Best Practices | ✅ | ≥1 of the last 5 releases (or tags, if no releases exist) follows a recognized versioning scheme: semantic versioning, calendar versioning (YY.MM), plain major.minor, or a compact date | `/releases`, falling back to `/tags`; a project-name prefix is stripped and `-`/`_` read as dots |
-| Environment Management | ✅ | any dependency-pinning file found (`requirements.txt`, `poetry.lock`, `conda-lock.yml`, `package-lock.json`, `Cargo.lock`, `uv.lock`, Julia `Manifest.toml`, `renv.lock`, `pixi.lock`, etc.), a root manifest that constrains dependency versions (`pyproject.toml` dependencies, `fpm.toml` tag/rev, Julia `[compat]`), Dependabot configured for the software's own packages (not only CI actions), **or** an environment specification (Spack `spack.yaml`/`spack.lock` or an in-repo Spack recipe, conda `environment*.yml`, Nix, pixi, `.devcontainer`, uberenv config) | the report's "dependency management practices, environment specification completeness" |
+| Containerization Excellence | ✅ | any of Dockerfile, Containerfile, docker-compose file, Singularity/Apptainer definition found; failing those, a published image the README tells users to pull or run (`docker pull ghcr.io/…`), or the project's Spack recipe in the E4S container image environment (the same E4S rule as 4.3.5 Container Availability) | |
+| Version Control Best Practices | ✅ | ≥1 of the 5 newest releases follows a recognized versioning scheme: semantic versioning, calendar versioning (YY.MM), plain major.minor, or a compact date | `/releases` plus dated version tags that have no release object (as in 4.2.3), newest first; with neither, the first tags `/tags` lists. A project-name prefix is stripped and `-`/`_` read as dots |
+| Environment Management | ✅ | any root lockfile found (`poetry.lock`, `Pipfile.lock`, `uv.lock`, `pdm.lock`, `conda-lock.yml`, `pixi.lock`, `package-lock.json`, `yarn.lock`, `Gemfile.lock`, `Cargo.lock`, `go.sum`, Julia `Manifest.toml`, `renv.lock`, or a `requirements.txt` in which every requirement is pinned with `==` — the same list 4.3.8 reads), a root manifest that constrains dependency versions (`pyproject.toml` dependencies, `fpm.toml` tag/rev, Julia `[compat]`), Dependabot configured for the software's own packages (not only CI actions), **or** an environment specification (Spack `spack.yaml`/`spack.lock` or an in-repo Spack recipe, conda `environment*.yml`, Nix, pixi, `.devcontainer`, uberenv config) | the report's "dependency management practices, environment specification completeness" |
 | Reproducibility Documentation | ✅ | any of an install/build guide, release notes, or environment spec (`environment.yml`, `spack.yaml`, devcontainer) found | |
 
-Each row is a plain pass or fail. Separately, the collector combines its five
-categories into one percentage for the Quality dimension score (containers
-20%, dependency pinning 30%, FAIR4RS metadata 20%, docs 15%, versioning 15%);
-a category that couldn't be measured at all (every candidate path gapped) is
-dropped and the remaining weights renormalized, not counted as 0.
+Each row is a plain pass or fail, and passes on any one of its alternatives.
+The collector's percentage for the Quality dimension score is the share of
+the five rows that pass, so it always agrees with the section's "Score: x/5";
+a row that couldn't be measured (its files couldn't be read) is left out
+rather than counted as 0.
 
 ### 4.3.4 Usability
 **Path:** `quality/usability`
@@ -506,7 +506,7 @@ ecosyste.ms a second time for the same answer.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | Portable Build System Detection | ✅ | any of CMake, Spack recipe, Conda recipe, Autoconf, Makefile found at the root, or a CMakeLists.txt / configure.ac one directory down, or a Spack recipe or environment anywhere; failing those, Meson, the Fortran Package Manager, a configure script, a root install script, or a pip-installable Python package (`setup.py`, or `pyproject.toml` with `[project]`/`[build-system]`) | docs, test, example and template directories are ignored; one directory down, the directory the repository is named for (`llvm/` in llvm-project) or `src/` is named first |
-| Container Availability Assessment | ✅ | any of Dockerfile, Singularity/Apptainer definition found, **or** the project's Spack recipe is in the E4S container image environment | E4S builds its Docker/Singularity images (ecpe4s/e4s-cpu) from `environments/x86_64/gnu/cpu/spack.yaml` in E4S-Project/e4s; the recipe is found as for Collaboration (repository name, or the recipe whose URLs are this repository). 4.3.3 Containerization still requires a recipe in the repository. |
+| Container Availability Assessment | ✅ | any of Dockerfile, Singularity/Apptainer definition found, **or** the project's Spack recipe is in the E4S container image environment | E4S builds its Docker/Singularity images (ecpe4s/e4s-cpu) from `environments/x86_64/gnu/cpu/spack.yaml` in E4S-Project/e4s; the recipe is found as for Collaboration (repository name, or the recipe whose URLs are this repository). 4.3.3 Containerization credits the same image. |
 | Architecture Compatibility Analysis | ✅ | ≥1 non-x86 CPU architecture (ARM64, POWER, RISC-V, s390x) or GPU accelerator target (CUDA, ROCm/HIP, SYCL) in CI, in the root build configuration, or in recent release binaries — x86-64 alone doesn't count; not applicable (no mark) to a project with no compiled code (only Python, Julia, R or JavaScript sources), which no CPU architecture limits | GitHub workflows plus GitLab CI config kept in the repo (`.gitlab-ci.yml`, `.gitlab/`), comments stripped; Apple Silicon macOS runners (`macos-14`+, `macos-latest`) count as ARM64; GPU targets from build configuration only (Spack variants, CMake options, GPU arch targets, vendor images, `nvcc`/`hipcc`, GPU model names in runner labels, Kokkos architecture names), and from the root `CMakeLists.txt` / `configure.ac` (a CUDA, HIP/ROCm or SYCL `option()`, `enable_language`, `find_package` or `--with`/`--enable` flag); CPU architectures from the asset names of the 5 newest releases (`darwin24-arm64.dmg`) |
 | Platform Documentation Evaluation | ✅ | ≥2 platform families named in the README | also the two shallowest install guides and the two shallowest getting-started / platform-requirements pages; a mention in a fenced code block, or after a negation in its sentence ("not evaluated on Windows"), doesn't count |
 | Deployment Environment Testing | ✅ | ≥2 distinct OS families across CI runner labels (GitHub-hosted labels, and the OS labels of self-hosted runners, in `runs-on` or a matrix), ignoring YAML comments, `run:`/`script:` step bodies and `runs-on` expression branches for a matrix value no entry has; up to 100 workflow files are read; no mark when it falls short and some CI runs on runners whose OS the configuration doesn't state (hardware-labelled self-hosted runners, a matrix variable with no standard labels in the file, GitLab CI, Jenkins, Travis, Azure, CircleCI, Buildkite) | [`deployment_environments.py`](../collectors/quality/deployment_environments.py) |
@@ -569,13 +569,14 @@ All ten require running benchmarks on target hardware, profiling
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| SBOM Detection | ✅ | an SPDX/CycloneDX-named file found at the repo root, or among the last 5 releases' assets | filename matching only — no SBOM content is parsed or validated |
-| Build Provenance | ✅ | a SLSA/in-toto-attestation-named file found among the last 5 releases' assets | filename matching only |
-| Dependency Vulnerability Posture | ✅ | no pinned dependency in `requirements.txt` (or `requirements/requirements.txt`), `uv.lock`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, or `go.sum` has a known OSV.dev vulnerability. Also passes when there is no supported lockfile, or one with no exact pins to check | [OSV.dev](https://osv.dev) batch query API — free, unauthenticated, no Dependabot alert access needed on the target repo |
+| SBOM Detection | ✅ | an SPDX/CycloneDX-named file found at the repo root, or among the last 5 releases' assets, or a GitHub workflow that publishes one with the images it pushes | filename matching — no SBOM content is parsed or validated; workflows: `docker/build-push-action` with `push` and `sbom` on, or `actions/attest-sbom` |
+| Build Provenance | ✅ | a SLSA/in-toto/Sigstore attestation among the last 5 releases' assets (named for it, or `<asset>.jsonl` beside the asset it attests), or a GitHub workflow that publishes one with the images it pushes | filename matching; workflows: `docker/build-push-action` with `push` and `provenance` on, or `actions/attest-build-provenance` |
+| Dependency Vulnerability Posture | ✅ | no pinned dependency in a root lockfile has a known OSV.dev vulnerability. With no lockfile, or none with a dependency this can check, the row says so with no mark and is left out of the score | [OSV.dev](https://osv.dev) batch query API — free, unauthenticated, no Dependabot alert access needed on the target repo |
 | Dependency Freshness | 🔲 | — | needs a machine-readable dependency manifest with enough history to compute a lag, not just pinned versions |
 
 The score counts SBOM Detection, Build Provenance and Dependency
-Vulnerability Posture, each when it was measured; Dependency Freshness isn't
+Vulnerability Posture, each when it was measured (a project without a
+lockfile isn't scored on vulnerabilities); Dependency Freshness isn't
 collected and is left out rather than scored as a failure (§3.5). When the
 project has an OpenSSF Best Practices badge or a Scorecard, its level is shown
 as an unscored context line, since this section explicitly "does not restate
@@ -586,10 +587,12 @@ small hint list (`sbom`, `spdx`, `cyclonedx`, `intoto`, `slsa`, `.sigstore`,
 …) — no SBOM/attestation content is parsed or validated against the
 SPDX/CycloneDX/SLSA specs.
 
-**Dependency Vulnerability Posture's coverage is real but narrow.** Six
-kinds of lockfiles are read, all at the repository root (plus
-`requirements/requirements.txt`), all resolved
-against `RepoTree`: `requirements.txt` and `Pipfile.lock` (PyPI, only exact
+**Dependency Vulnerability Posture's coverage is real but narrow.** It
+looks for the same root lockfiles as 4.3.3 Environment Management
+(`LOCKFILES` in `collectors/common.py`) and parses these, all at the
+repository root (plus `requirements/requirements.txt`), all resolved
+against `RepoTree`: `pixi.lock` (its PyPI packages; OSV has no conda
+ecosystem), `Gemfile.lock` (RubyGems), `package-lock.json` (npm), `requirements.txt` and `Pipfile.lock` (PyPI, only exact
 `==` pins — OSV.dev's query API takes a single version, not a range, so
 `numpy>=1.20` names a real dependency the check can't evaluate; `Pipfile.lock`
 is checked in both its `default` and `develop` sections, since a dev/test-only
@@ -602,8 +605,9 @@ repo with more than one is fully supported — findings are merged into a
 single query. Nested lockfiles anywhere other than the root
 (`docs/requirements.txt`, a sub-package's own `poetry.lock`, CI-tooling pins)
 are deliberately not matched, since a stale doc-theme or sub-tool pin isn't a
-supply-chain finding the way a stale runtime dependency is. `package-lock.json`
-and `yarn.lock` (npm) aren't parsed yet.
+supply-chain finding the way a stale runtime dependency is. `yarn.lock`,
+`pdm.lock`, `conda-lock.yml`, `Manifest.toml` and `renv.lock` are recognized
+but not parsed yet; a project with only those gets "Not measured", naming the file.
 
 Of the 71 tracked repositories, 9 pin `requirements.txt` at the repository
 root and 1 has a root-level `uv.lock` — this check found two real, currently
