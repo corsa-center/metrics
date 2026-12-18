@@ -63,6 +63,15 @@ _ANALYSIS_CONFIGS = {
 # ("LLVM", "HTML", "Gnuplot").
 _CERT_NOT_APPLICABLE = {"python", "jupyter notebook", "r", "julia", "javascript", "typescript", "matlab"}
 
+# GitHub's primary language is the byte majority, which notebooks distort:
+# xolotl is a C++ code whose 6.4 MB of notebooks outweigh 2.9 MB of C++, so
+# it was reported as a Jupyter Notebook project. CERT still applies when C or
+# C++ is at least this share of the code; notebook bytes (mostly embedded
+# output) are left out of the total.
+_CERT_LANGUAGES = {"c", "c++", "cuda", "objective-c", "objective-c++"}
+_CERT_MIN_SHARE = 0.25
+_NOT_CODE_LANGUAGES = {"jupyter notebook"}
+
 # Hosted analysis services leave no config file in the tree; a README badge
 # for this repository is the evidence the project is registered with one.
 # {repo} is filled with owner/repo (or its underscore form) where the badge
@@ -134,8 +143,8 @@ _HARDENING_MARKERS = {
     # Also the CMake options projects expose for them
     # (SUNDIALS_ENABLE_ADDRESS_SANITIZER, ENABLE_UBSAN, ...).
     "Sanitizers": re.compile(
-        r"-fsanitize=|\b\w*(?:ADDRESS|MEMORY|LEAK|THREAD|UNDEFINED(?:_BEHAVIOR)?)_SANITIZER\b"
-        r"|ENABLE_[AUMT]SAN\b",
+        r"-fsanitize=|(?:\b\w*(?:ADDRESS|MEMORY|LEAK|THREAD|UNDEFINED(?:_BEHAVIOR)?)_SANITIZER"
+        r"|ENABLE_[AUMT]SAN)\b(?![ \t]*=[ \t]*[\"']?(?:OFF|FALSE|NO|0)\b)",
         re.I,
     ),
     "CERT / MISRA reference": re.compile(r"\b(?:CERT[- ]?C\b|MISRA)\b", re.I),
@@ -149,9 +158,18 @@ _HARDENING_LOOKED_FOR = {
     "CERT / MISRA reference": "CERT C or MISRA named",
 }
 
+# Comment lines in CMake, YAML, shell, Makefiles and configure.ac, and
+# trailing " # ..." comments. A commented-out option is not a setting: dyninst
+# was credited with sanitizers for "#  opts+=\"-DENABLE_TSAN=OFF \"".
+_COMMENT = re.compile(r"(?m)^[ \t]*(?:#|dnl\b).*$|[ \t]#[ \t].*$")
+
 # Labels projects use for defect reports, across the conventions in common use.
-_DEFECT_LABELS = ["bug", "defect", "crash", "regression", "type: bug", "kind/bug",
-                  "type/bug", "bug report"]
+# Used when the repository's own labels can't be listed (GitLab answers an
+# anonymous label listing with 401): HPCToolkit labels with GitLab's scoped
+# "type::bug". GitHub search caps a query at 256 characters, so the list
+# stays short.
+_DEFECT_LABELS = ["bug", "defect", "crash", "regression", "type: bug", "type::bug",
+                  "kind/bug", "kind::bug", "type/bug", "bug report"]
 
 # GitHub issue *types* are a native field, separate from labels, and are what
 # several of these projects actually use. HDF5 carries no bug label at all but
@@ -171,6 +189,26 @@ _TREND_WINDOW_DAYS = 365
 
 def _url(tree, path: str) -> Optional[str]:
     return tree.url_for(path) if isinstance(tree, RepoTree) else None
+
+
+def _strip_comments(text: str) -> str:
+    """`text` with comments blanked, keeping line breaks so match offsets
+    still point at the right lines for an excerpt."""
+    return _COMMENT.sub("", text)
+
+
+def _cert_applies(language: Optional[str], languages: Any) -> bool:
+    """Whether CERT's C/C++ guidance applies. Only a primary language in
+    _CERT_NOT_APPLICABLE can rule it out, and then only if the language
+    breakdown (when there is one) doesn't show substantial C or C++."""
+    if not language or language.lower() not in _CERT_NOT_APPLICABLE:
+        return True
+    if not isinstance(languages, dict):
+        return False
+    sizes = {k.lower(): v for k, v in languages.items() if isinstance(v, (int, float))}
+    total = sum(v for k, v in sizes.items() if k not in _NOT_CODE_LANGUAGES)
+    c_family = sum(v for k, v in sizes.items() if k in _CERT_LANGUAGES)
+    return total > 0 and c_family / total >= _CERT_MIN_SHARE
 
 
 def _binomial_tail(recent: int, total: int, direction: str) -> float:
@@ -206,6 +244,10 @@ class ReliabilityCollector:
                 self._analysis_badges(client, ref),
                 return_exceptions=True,
             )
+            language = package.get("language")
+            # Only needed to overturn a primary language CERT doesn't cover.
+            languages = (await self.forge.languages(client, ref)
+                         if language and language.lower() in _CERT_NOT_APPLICABLE else None)
 
         if isinstance(results[0], Exception):
             logger.warning(f"COLLECTION-GAP category=analysis_tools reason=exception:{results[0]!r}")
@@ -238,7 +280,7 @@ class ReliabilityCollector:
 
         overall = self._calculate_score(
             tools, hardening, trend, tools_gap, hardening_gap,
-            language=package.get("language"))
+            language=language, languages=languages)
         workflows_read = [{"path": p, "url": _url(tree, p)} for p, _ in workflows]
         self._add_evidence(
             overall["sub_scores"], workflows_read,
@@ -322,12 +364,13 @@ class ReliabilityCollector:
         cert["evidence"] = evidence
 
         # The row says which convention the count came from; this says which
-        # types and labels, which is what a project needs to adopt to be counted.
+        # types and labels (an issue with either counts once), which is what a
+        # project needs to adopt to be counted.
         if not trend.get("not_collected") and trend.get("issue_types"):
             searched = [{"text": "Defect reports counted by issue type",
                          "paths": [{"path": t} for t in trend["issue_types"]]}]
             if trend.get("labels_searched"):
-                searched.append({"text": "Too few by type, so also counted by label",
+                searched.append({"text": "Defect reports counted by label",
                                  "paths": [{"path": l} for l in trend["labels_searched"]]})
             sub["reliability_trend"]["evidence"] = {"searched": searched}
 
@@ -371,6 +414,7 @@ class ReliabilityCollector:
                                    "url": tree.match_url(paths)}
 
         for path, text in workflows:
+            text = _strip_comments(text)
             for tool, pattern in _ANALYSIS_IN_CI.items():
                 m = pattern.search(text)
                 if m and tool not in found:
@@ -445,9 +489,14 @@ class ReliabilityCollector:
         build = [(p, t) for p, t in zip(build_paths, texts) if t]
         seen: Dict[str, List] = {"found": [], "read": [{"path": p, "url": _url(tree, p)}
                                                        for p, _ in build]}
+        corpus = build + list(workflows)
+        uncommented = [(p, _strip_comments(t)) for p, t in corpus]
         markers = []
         for label, pattern in _HARDENING_MARKERS.items():
-            for path, text in build + list(workflows):
+            # A comment naming CERT or MISRA is still a reference to it; a
+            # commented-out flag is not a setting.
+            texts = corpus if label == "CERT / MISRA reference" else uncommented
+            for path, text in texts:
                 m = pattern.search(text)
                 if m:
                     markers.append(label)
@@ -524,40 +573,31 @@ class ReliabilityCollector:
             return total, False
 
 
-        # Issue types first, since a project using them generally does not also
-        # label defects.
-        (recent, recent_gap), (previous, previous_gap) = await asyncio.gather(
-            count(recent_start, today, issue_types=_DEFECT_ISSUE_TYPES),
-            count(prev_start, recent_start, issue_types=_DEFECT_ISSUE_TYPES),
-        )
-        saw_gap = recent_gap or previous_gap
-        source = "issue type"
+        # Both conventions are always counted, and an issue carrying either
+        # counts once. Preferring whichever came first undercounted badly:
+        # Trilinos has 2 Bug-typed issues in the last year and 129 labelled
+        # "type: bug", and was reported as improving on the strength of the 2.
+        # GitHub ANDs the type: and label: qualifiers, so the overlap is one
+        # more query per window, made only when both conventions are in use.
+        types = list(_DEFECT_ISSUE_TYPES)
+        windows = [(recent_start, today), (prev_start, recent_start)]
+        by_type = await asyncio.gather(*[count(s, e, issue_types=types) for s, e in windows])
+        by_label = await asyncio.gather(*[count(s, e, labels=labels) for s, e in windows])
+        saw_gap = any(gap for _, gap in by_type + by_label)
+        totals = []
+        for (s_, e_), (typed, _), (labelled, _) in zip(windows, by_type, by_label):
+            both = 0
+            if typed and labelled:
+                both, gap = await count(s_, e_, issue_types=types, labels=labels)
+                saw_gap = saw_gap or gap
+            totals.append(typed + labelled - both)
+        recent, previous = totals
+        typed_any = any(n for n, _ in by_type)
+        labelled_any = any(n for n, _ in by_label)
+        source = ("issue type and label" if typed_any and labelled_any
+                  else "issue type" if typed_any else "label")
         # What was counted, for the report.
-        searched: Dict[str, List[str]] = {"issue_types": list(_DEFECT_ISSUE_TYPES)}
-
-        # Fall back to labels whenever types alone can't carry the comparison,
-        # not only when they return exactly zero. A single natively-typed
-        # issue used to suppress the fallback entirely: AMReX has one typed
-        # issue and 35 bug-labelled ones, and reported "does not record defect
-        # reports by type or label" on the strength of that one. Projects
-        # migrating to issue types have both conventions in play at once.
-        min_volume = get_threshold("quality/reliability", "Reliability Trend Analysis", "min_trend_volume")
-        if recent + previous < min_volume:
-            # Comma-separated values in a label: qualifier are ORed, so one
-            # query covers every convention in _DEFECT_LABELS. Attempted even
-            # if the type search gapped, since it's an independent query --
-            # any gap it hits is merged into saw_gap below either way.
-            (label_recent, recent_gap), (label_previous, previous_gap) = await asyncio.gather(
-                count(recent_start, today, labels=labels),
-                count(prev_start, recent_start, labels=labels),
-            )
-            saw_gap = saw_gap or recent_gap or previous_gap
-            searched["labels_searched"] = list(labels)
-            # Keep whichever convention actually carries the project's
-            # defects, rather than assuming the second query supersedes.
-            if label_recent + label_previous > recent + previous:
-                recent, previous = label_recent, label_previous
-                source = "label"
+        searched: Dict[str, List[str]] = {"issue_types": types, "labels_searched": list(labels)}
 
         if saw_gap:
             return {"measurable": False, "recent": recent, "previous": previous,
@@ -591,7 +631,7 @@ class ReliabilityCollector:
     def _calculate_score(
         self, tools: List[str], hardening: List[str], trend: Dict,
         tools_gap: bool = False, hardening_gap: bool = False,
-        language: Optional[str] = None,
+        language: Optional[str] = None, languages: Optional[Dict[str, int]] = None,
     ) -> Dict[str, Any]:
         sub: Dict[str, Dict[str, Any]] = {}
 
@@ -618,7 +658,7 @@ class ReliabilityCollector:
         }
         if not hardening and hardening_gap:
             cert_entry["not_collected"] = True
-        elif not hardening and language and language.lower() in _CERT_NOT_APPLICABLE:
+        elif not hardening and not _cert_applies(language, languages):
             cert_entry.update({
                 "value": f"Not applicable to a {language} project",
                 "detail": None, "not_collected": True, "not_applicable": True,

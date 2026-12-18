@@ -163,6 +163,11 @@ def format_governance(ctx: Context) -> Optional[str]:
         days = eff.get("days_since_governance_update")
         if days is not None:
             eff_signals.append(f"docs updated {days} days ago")
+        elif eff:
+            # Without this, pumi-pic read "CODEOWNERS defined ✗": the
+            # failing half -- no document to have been kept up -- went unsaid.
+            eff_signals.append("last document change unknown" if eff.get("documents_found")
+                               else "no governance or contributing document to date")
         eff_ok = bool(eff.get("has_codeowners")) and bool(eff.get("maintained"))
         gov_pts += 1 if eff_ok else 0
         gov_lines.append(

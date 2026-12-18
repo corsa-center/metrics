@@ -79,6 +79,15 @@ class CICDMetricsCollector:
 
         async with httpx.AsyncClient(transport=RetryingTransport()) as client:
             branch = package.get("repo_branch") or await self._get_default_branch(client, ref)
+            ci_files = await self.forge.ci_config_files(client, ref)
+            # A project whose CI runs only on another branch (torchbraid's
+            # test.yml runs on cmake-version, none on master) had its run
+            # time and time to failure measured over zero runs and failed
+            # both. The default branch is preferred; failing that, every branch.
+            if not package.get("repo_branch"):
+                on_branch = await self.forge.ci_runs(client, ref, branch=branch, per_page=1)
+                if not on_branch and on_branch is not COLLECTION_GAP:
+                    branch = None
             (
                 exec_time,
                 workflow_success,
@@ -102,6 +111,9 @@ class CICDMetricsCollector:
         results.update(releases)
         results.update(time_to_failure)
         results.update(cycle_time)
+        # [] is a confirmed absence; a gap leaves the question open.
+        if ci_files == []:
+            results["has_ci"] = False
         return self._calculate_score(results)
 
     # ------------------------------------------------------------------ #
@@ -198,24 +210,40 @@ class CICDMetricsCollector:
         checks.append(("Average pull request cycle time", _duration(cycle_time) if cycle_time
                        else "no merged pull requests measured", f"under {max_cycle_hours:g} h", cycle_ok))
 
+        # Release frequency and PR cycle time need no CI, and alone gave a
+        # pass to projects with none at all (ChatVis, tagtorch, dakota).
+        no_ci = results.get("has_ci") is False
+        if no_ci:
+            score = 0
         safe_max = max(max_score, 1)
-        return {
+        evidence = _checks_evidence(checks)
+        if no_ci:
+            evidence = {
+                "found": [],
+                "missing": [{"text": "A CI workflow or pipeline (no CI configuration found)"}],
+                "notes": [{"text": f"{check} not scored without CI: {measured}"}
+                          for check, measured, _, _ in checks],
+            }
+        out = {
             "score": score,
             "max_score": max_score,
             "percentage": round((score / safe_max) * 100, 2),
-            "details": list(results.items()),
+            "details": [(k, v) for k, v in results.items() if k != "has_ci"],
             # The dashboard formatter builds this row from the score alone, which
             # never said which of the six checks failed.
             "row_evidence": {"cicd": {"label": "CI/CD Effectiveness Assessment",
-                                      "evidence": _checks_evidence(checks)}},
+                                      "evidence": evidence}},
         }
+        if no_ci:
+            out["no_ci"] = True
+        return out
 
     # ------------------------------------------------------------------ #
     # Metric collectors                                                    #
     # ------------------------------------------------------------------ #
 
     async def workflow_execution_time(
-        self, client: httpx.AsyncClient, ref: str, branch: str, num_workflows: int = 100
+        self, client: httpx.AsyncClient, ref: str, branch: Optional[str], num_workflows: int = 100
     ) -> Dict[str, float]:
         """Average workflow execution time (seconds) over the last N runs."""
         workflows = await self._get_last_n_workflow_runs(
@@ -350,7 +378,7 @@ class CICDMetricsCollector:
         return {key: release_count}
 
     async def average_time_failure(
-        self, client: httpx.AsyncClient, ref: str, branch: str, num_workflows: int = 100
+        self, client: httpx.AsyncClient, ref: str, branch: Optional[str], num_workflows: int = 100
     ) -> Dict[str, float]:
         """Average duration (seconds) of failed workflow runs over the last N runs."""
         runs = await self._get_last_n_workflow_runs(
@@ -401,7 +429,7 @@ class CICDMetricsCollector:
         client: httpx.AsyncClient,
         ref: str,
         num_workflows: int = 100,
-        branch: str = "main",
+        branch: Optional[str] = "main",
         status: Optional[str] = None,
     ) -> List[Dict]:
         """Fetch up to `num_workflows` workflow runs, paging as needed."""

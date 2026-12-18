@@ -70,6 +70,18 @@ _LICENSE_CLAUSE_FINGERPRINTS = [
         r"permission to use, copy, modify, and(?:/or)? distribute this software for any purpose "
         r"with or without fee is hereby granted",
     ]),
+    # Historical Permission Notice and Disclaimer (TAU's licence).
+    ("HPND", [
+        r"permission to use, copy, modify,? and(?:/or)? distribute this software and its "
+        r"documentation for any purpose",
+        r"(?:this|the) permission notice appears? in supporting documentation",
+    ]),
+    # The Apache 2.0 body under a header that doesn't name it the usual way
+    # (CodeScribe's "Apache Open-Source License / Version 2.0, January 2004").
+    ("Apache-2.0", [
+        r"terms and conditions for use, reproduction,? and distribution",
+        r"grant of patent licen[sc]e",
+    ]),
 ]
 
 # SPDX ids a project may declare in CITATION.cff, mapped to the family the
@@ -85,18 +97,35 @@ _DECLARED_SPDX_FAMILIES = [
     (r"LGPL-(?:2\.1|3\.0)(?:-only|-or-later|\+)?", "LGPL"),
     (r"GPL-(?:2\.0|3\.0)(?:-only|-or-later|\+)?", "GPL"),
     (r"MPL-2\.0", "MPL-2.0"),
+    (r"HPND", "HPND"),
 ]
 
 # Markers that the licence carries terms beyond the standard grant.
 _EXCEPTION_MARKERS = [
     ("Named exception", r"\bwith\s+(?:the\s+)?[A-Za-z0-9 ]{2,30}\s+exceptions?\b"),
     ("Additional terms", r"\badditional (?:terms|conditions|restrictions)\b"),
-    ("Dual licensing", r"\b(?:dual[- ]licen[sc]ed|either .{0,20}licen[sc]e)\b"),
+    # Not a bare "either ... license": every GPL text says "either version 3
+    # of the License, or (at your option) any later version".
+    ("Dual licensing", r"\bdual[- ]licen[sc](?:ed|ing)\b"
+                       r"|\b(?:licen[sc]ed|available|distributed|released) under (?:the terms of )?either\b"
+                       r"|\beither (?:of )?the (?!GNU)[\w .-]{1,40}?licen[sc]e,? (?:\(\S+\) )?or (?:the )?\S"),
 ]
+
+# The body of a standard licence, which itself says "additional terms" (GPL-3
+# section 7, Apache-2.0 section 4, MPL-2.0 section 3.3) and so isn't searched
+# for markers: the project's own additions are in the header, or after the
+# body, where LLVM's exception to Apache-2.0 sits.
+_STANDARD_BODY = re.compile(
+    r"(?ms)^[ \t]*TERMS AND CONDITIONS\b.*?^[ \t]*END OF TERMS AND CONDITIONS[ \t]*$"
+    r"|^1\. Definitions\b.*?(?=^Exhibit A\b)")
 
 # Counted rather than matched: copyright lines are usually separated by blank
 # lines, so a regex requiring consecutive lines never fires on a real licence.
-_COPYRIGHT_LINE = re.compile(r"(?im)^\s*copyright\b.*$")
+# Only notices -- "Copyright" then a year, (c) or © -- count, not licence
+# prose that wraps onto "copyright license to reproduce"; and not the
+# licence's own notice (the FSF's) or its "<year> <name of author>" template.
+_COPYRIGHT_LINE = re.compile(
+    r"(?im)^[ \t]*copyright[ \t]*(?:\(c\)|©|\d{4})(?!.*(?:<|free software foundation)).*$")
 _MULTIPLE_HOLDERS = 3
 
 # Recent tags searched for a version number when there are no releases.
@@ -121,6 +150,18 @@ _BIBTEX_TO_CITATION_FIELD = {
     "title": "title", "author": "authors", "version": "version",
     "license": "license", "doi": "doi",
 }
+
+
+def _outside_standard_body(text: str) -> str:
+    """`text` without the body of a standard licence it reproduces."""
+    return _STANDARD_BODY.sub("", text)
+
+
+def _flatten(text: str) -> str:
+    """Licence text as one line: comment-box prefixes ("**", "#", "//")
+    dropped from each line, since TAU's notice sits in a C comment box, and
+    whitespace collapsed, since licences wrap mid-clause."""
+    return re.sub(r"\s+", " ", re.sub(r"(?m)^[ \t]*(?:[*#;]+|//+)", "", text))
 
 
 def _excerpt(text: str, match: Optional["re.Match"]) -> Optional[str]:
@@ -233,6 +274,7 @@ class FairLicensingCollector:
             return {"spdx_id": None, "text": ""}, False
         return {
             "spdx_id": data["spdx_id"],
+            "key": data.get("key"),
             "name": data["name"],
             "text": data["text"],
             "file_path": data.get("file_path"),
@@ -305,7 +347,12 @@ class FairLicensingCollector:
 
         resolved, resolved_via = None, None
         if not classified:
-            if text:
+            # GitLab names the licence by key ("bsd-3-clause") and gives no
+            # SPDX id; the license row already shows that name, so this row
+            # must not then call the licence unidentified (VTK).
+            resolved = self._license_from_declaration(license_data.get("key"))
+            resolved_via = "forge" if resolved else None
+            if not resolved and text:
                 resolved = self._license_named_in_text(text)
                 resolved_via = "text" if resolved else None
             if not resolved and text:
@@ -315,11 +362,12 @@ class FairLicensingCollector:
                 resolved = self._license_from_declaration(declared)
                 resolved_via = "citation" if resolved else None
 
+        own = _outside_standard_body(text)
         markers = [
             label for label, pattern in _EXCEPTION_MARKERS
-            if text and re.search(pattern, text, re.IGNORECASE)
+            if own and re.search(pattern, own, re.IGNORECASE)
         ]
-        if text and len(_COPYRIGHT_LINE.findall(text)) >= _MULTIPLE_HOLDERS:
+        if own and len(_COPYRIGHT_LINE.findall(own)) >= _MULTIPLE_HOLDERS:
             markers.append("Multiple copyright holders")
         identified = classified or bool(resolved)
         result = {
@@ -340,7 +388,13 @@ class FairLicensingCollector:
     @classmethod
     def _license_named_in_text(cls, text: str) -> Optional[str]:
         hit = cls._license_name_match(text)
-        return hit[0] if hit else None
+        if not hit:
+            return None
+        # "BSD License" says only the family; the clauses say which (papi's
+        # BSD-3-Clause text was shown as "BSD").
+        if hit[0] == "BSD":
+            return cls._license_from_clauses(text) or "BSD"
+        return hit[0]
 
     @staticmethod
     def _license_name_match(text: str) -> Optional[tuple]:
@@ -353,7 +407,7 @@ class FairLicensingCollector:
 
     @staticmethod
     def _license_from_clauses(text: str) -> Optional[str]:
-        flat = re.sub(r"\s+", " ", text).lower()
+        flat = _flatten(text).lower()
         # "(1)" / "1." / "*" list markers sit between clauses, not inside
         # them, so collapsing whitespace is enough for the phrases to match.
         for name, phrases in _LICENSE_CLAUSE_FINGERPRINTS:
@@ -643,20 +697,25 @@ class FairLicensingCollector:
             # The endorsement clause is BSD-3's distinguishing one; for the
             # others the last phrase is as telling as any.
             phrase = dict(_LICENSE_CLAUSE_FINGERPRINTS)[family][-1]
-            m = re.search(phrase, re.sub(r"\s+", " ", text), re.IGNORECASE)
+            m = re.search(phrase, _flatten(text), re.IGNORECASE)
             found.append({"text": f"The standard {family} clauses", **license_src,
                           "quote": m.group(0) if m else None})
         elif via == "citation":
             found.append({"text": "License declaration", **citation_src,
                           "quote": f"license: {declared}"})
+        elif via == "forge":
+            host = getattr(self.forge, "display_name", None) or "the forge"
+            found.append({"text": f"{family} named by {host}'s license detection",
+                          "quote": license_data.get("name") or license_data.get("key")})
 
         markers = exceptions.get("exception_markers", [])
+        own = _outside_standard_body(text)
         for label, pattern in _EXCEPTION_MARKERS:
             if label in markers:
                 found.append({"text": label, **license_src,
-                              "quote": _excerpt(text, re.search(pattern, text, re.IGNORECASE))})
+                              "quote": _excerpt(own, re.search(pattern, own, re.IGNORECASE))})
         if "Multiple copyright holders" in markers:
-            count = len(_COPYRIGHT_LINE.findall(text))
+            count = len(_COPYRIGHT_LINE.findall(own))
             found.append({"text": f"Multiple copyright holders ({count} copyright lines)",
                           **license_src})
 
@@ -742,9 +801,11 @@ class FairLicensingCollector:
         if exceptions.get("api_classified"):
             value = f"{exceptions['api_spdx']} recognised by the {self.forge.display_name} classifier"
         elif exceptions.get("resolved_from_text"):
+            host = getattr(self.forge, "display_name", None) or "the forge"
             source = {
                 "clauses": "licence clauses match",
                 "citation": "CITATION.cff declares",
+                "forge": f"{host}'s license detection names",
             }.get(exceptions.get("resolved_via"), "text identifies")
             value = (f"Reported as \"{exceptions.get('api_spdx') or 'none'}\"; "
                      f"{source} {exceptions['resolved_from_text']}")
