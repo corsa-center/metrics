@@ -365,3 +365,18 @@ class TestAbandonmentGap:
         html = _render_423(_maint(abandonment={"measurable": False, "reason": "unavailable"}))
         assert "Contributor Abandonment Forecasting:</strong> Unavailable this run" in html
         assert "needs two years" not in html
+
+
+class TestPartialGitLabHistory:
+    def test_contributor_window_is_stated(self):
+        html = _render(_maint(contributor_activity={
+            "total_contributors": 65, "bus_factor": 3, "top_contributor_pct": 25.1,
+            "commit_window": 2000}))
+        assert "65 contributors in the latest 2,000 commits; top contributor 25.1%" in html
+
+    def test_truncated_commit_count_is_a_floor(self):
+        html = _render(_maint(commit_activity={
+            "total_commits_52w": 40000, "active_weeks_52w": 30,
+            "recent_trend": "stable", "truncated": True}))
+        assert "at least 40,000 commits" in html
+        assert "active in at least 30/52 weeks" in html

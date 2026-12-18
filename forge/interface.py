@@ -122,6 +122,11 @@ class Forge(ABC):
     #:   security_scan_workflows   -- dedicated code-scanning CI files
     PLATFORM_PATHS: Dict[str, List[str]] = {}
 
+    #: When set, contributors() tallies only this many of the newest commits
+    #: rather than the whole history (GitLab: 2,000). Contributor counts and
+    #: shares built from it describe that recent window, and callers say so.
+    CONTRIBUTOR_COMMIT_WINDOW: Optional[int] = None
+
     def platform_paths(self, kind: str) -> List[str]:
         """This platform's own paths for `kind` (see PLATFORM_PATHS)."""
         return list(self.PLATFORM_PATHS.get(kind, []))
@@ -317,7 +322,10 @@ class Forge(ABC):
     @abstractmethod
     async def issue_comments(
         self, client: httpx.AsyncClient, ref: str, number: int, *, per_page: int = 10
-    ) -> List[Dict[str, Any]]: ...
+    ):
+        """Comments on an issue as [{author, created_at, is_bot}], or
+        COLLECTION_GAP when they couldn't be read (GitLab answers 401 to
+        anonymous note reads); a gap must not read as "no response"."""
 
     @abstractmethod
     async def issues_opened_between(

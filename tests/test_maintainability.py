@@ -394,3 +394,30 @@ class TestVendoredAndParallelTests:
         comp = MaintainabilityCollector(None)._analyze_tree([
             _f("src/H5.c"), _f("testpar/t_filters_parallel.c", 460_000)])
         assert comp["source_files"] == 1 and comp["test_files"] == 1
+
+
+class TestUnknownFileSizes:
+    """GitLab's tree API carries no blob sizes. Averaging them as 0 showed
+    "mean 0.0 KB, 0.0% over 100 KB" for ParaView, VTK, petsc, HPCToolkit."""
+
+    def test_unknown_sizes_are_not_zero(self, collector):
+        comp = collector._analyze_tree([_f("src/a.c", None), _f("src/b.c", None)])
+        assert comp["sizes_known"] is False
+        assert comp["mean_source_bytes"] is None
+        assert comp["large_file_share"] is None
+        assert comp["largest_sources"] == []
+
+    def test_row_says_sizes_were_not_collected_and_is_unscored(self):
+        collector = MaintainabilityCollector(FakeForge(display_name="GitLab"))
+        comp = collector._analyze_tree([_f("src/a.c", None), _f("tests/test_a.c", None)])
+        s = collector._calculate_score(comp, TestScoring()._ref())
+        row = s["sub_scores"]["complexity_analysis"]
+        assert row["unmeasured"] is True
+        assert "KB" not in row["value"]
+        assert "file sizes not collected (GitLab tree listings carry none)" in row["value"]
+        assert s["max_score"] == 3
+
+    def test_known_sizes_unchanged(self, collector):
+        comp = collector._analyze_tree([_f("src/a.c", 2048)])
+        assert comp["sizes_known"] is True
+        assert comp["mean_source_bytes"] == 2048

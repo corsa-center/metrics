@@ -289,8 +289,10 @@ def format_active_maintenance(ctx: Context) -> Optional[str]:
             status, commit_ok = "Active", True
         maint_pts += 1 if commit_ok else 0
         quiet = ", none in the last 6 months" if status == "Sporadic" else ""
+        # A truncated count (GitLab paging stopped short of the year) is a floor.
+        at_least = "at least " if commits.get("truncated") else ""
         maint_lines.append(f'<p><strong>Commit Activity Pattern Analysis:</strong> {status} '
-                            f'— {n_commits:,} commit{"" if n_commits == 1 else "s"} (52 weeks){quiet} '
+                            f'— {at_least}{n_commits:,} commit{"" if n_commits == 1 else "s"} (52 weeks){quiet} '
                             f'{"✓" if commit_ok else "✗"}</p>')
         if commits.get("branch"):
             maint_lines.append(
@@ -326,9 +328,11 @@ def format_active_maintenance(ctx: Context) -> Optional[str]:
 
         # Contributor context — sub-detail under Contributor Abandonment Forecasting
         if contribs.get("total_contributors"):
+            window = contribs.get("commit_window")
             maint_lines.append(
                 f'<p class="sub-detail">Contributors: {contribs["total_contributors"]}'
-                f' (bus factor: {contribs.get("bus_factor", 0)}; bots and AI assistants excluded)</p>'
+                + (f' in the latest {window:,} commits' if window else '')
+                + f' (bus factor: {contribs.get("bus_factor", 0)}; bots and AI assistants excluded)</p>'
             )
 
         # 5. Multi-Channel Communication Activity
@@ -468,9 +472,10 @@ def format_project_longevity(ctx: Context) -> Optional[str]:
             f'<p><strong>Comprehensive Activity Analysis:</strong> '
             f'{dims_active}/3 dimensions active {"✓" if activity_ok else "✗"}</p>'
         )
+        at_least = "at least " if commits.get("truncated") else ""
         section_4210_lines.append(
-            f'<p class="sub-detail">{commits_52w:,} commits and {rel_last_year} '
-            f'release(s) in the last year; active in {active_weeks}/52 weeks</p>'
+            f'<p class="sub-detail">{at_least}{commits_52w:,} commits and {rel_last_year} '
+            f'release(s) in the last year; active in {at_least}{active_weeks}/52 weeks</p>'
         )
 
         # 2. Contributor Viability Assessment — bus factor.
@@ -482,9 +487,11 @@ def format_project_longevity(ctx: Context) -> Optional[str]:
             f'<p><strong>Contributor Viability Assessment:</strong> '
             f'Bus factor {bus_factor} {"✓" if viable else "✗"}</p>'
         )
+        window = contribs.get("commit_window")
         section_4210_lines.append(
-            f'<p class="sub-detail">{total_contribs} contributors; top contributor '
-            f'{contribs.get("top_contributor_pct", 0)}% of commits</p>'
+            f'<p class="sub-detail">{total_contribs} contributors'
+            + (f' in the latest {window:,} commits' if window else '')
+            + f'; top contributor {contribs.get("top_contributor_pct", 0)}% of commits</p>'
         )
 
         # 3. Maintenance Mode Detection — archive status, maintenance keywords in

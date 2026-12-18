@@ -241,6 +241,10 @@ class ActiveMaintenanceCollector:
                     if page == 1:
                         return None
                     break
+                if any("is_outsider" in i and i["is_outsider"] is None for i in items):
+                    # Membership unreadable (GitLab without a token): who is
+                    # an outsider is unknown, not "everyone".
+                    return None
                 outside += sum(1 for i in items if is_outside_author(i, maintainers))
                 if outside >= enough or len(items) < 100:
                     break
@@ -252,6 +256,8 @@ class ActiveMaintenanceCollector:
                 if not isinstance(prs, list):
                     break
                 recent = [p for p in prs if (p.get("created_at") or "") >= since]
+                if any("is_outsider" in p and p["is_outsider"] is None for p in recent):
+                    return None
                 outside += sum(1 for p in recent if is_outside_author(p, maintainers))
                 if len(recent) < len(prs) or len(prs) < 100:
                     break
@@ -529,6 +535,9 @@ class ActiveMaintenanceCollector:
 
         total_52w = sum(all_weeks)
         active_weeks = sum(1 for w in all_weeks if w > 0)
+        # GitLab pages commits to build these counts; if paging stopped short
+        # of the year, they are lower bounds and the report says so.
+        truncated = bool(participation.get("truncated"))
         avg_per_week = total_52w / len(all_weeks) if all_weeks else 0
 
         # Trend: compare last 13 weeks vs previous 13 weeks
@@ -565,6 +574,7 @@ class ActiveMaintenanceCollector:
             "last_commit_date": last_date,
             "days_since_last_commit": days_since,
             "recent_trend": trend,
+            **({"truncated": True} if truncated else {}),
         }
 
     def _analyze_releases(self, releases: List[Dict]) -> Dict:
@@ -611,6 +621,7 @@ class ActiveMaintenanceCollector:
         """Analyze contributor concentration (bus factor) among people:
         bots and AI assistants credited as authors are left out, and commit
         authors without a linked account are counted, grouped by email."""
+        raw_contributors = contributors
         bots = 0
         people: Dict[str, int] = {}
         for c in contributors or []:
@@ -626,6 +637,13 @@ class ActiveMaintenanceCollector:
         contributors = [{"commit_count": n} for n in people.values()]
         result = self._bus_factor(contributors)
         result.update(automation_accounts_excluded=bots, unlinked_authors=anonymous)
+        # A forge that tallies only its newest N commits (GitLab: 2,000) gives
+        # a recent window, not the history; label it once the window is full.
+        # Bot commits are part of that window too, so they count toward it.
+        window = getattr(self.forge, "CONTRIBUTOR_COMMIT_WINDOW", None)
+        tallied = sum(c.get("commit_count", 0) for c in raw_contributors or [])
+        if isinstance(window, int) and tallied >= window:
+            result["commit_window"] = window
         return result
 
     @staticmethod

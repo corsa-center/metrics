@@ -246,6 +246,13 @@ for every other project with a modified licence.)
 | Communication Pattern Analysis | ✅ | ≥70% of issues answered within a week | discussion issues only, as above |
 | Community Participation Assessment | ✅ | ≥15% of issues and PRs opened from outside the maintainer group | discussion issues only, as above. The maintainer group is the owners, members and collaborators (`author_association`) plus the committers behind 80% of the commits, each with at least 2% of them (`/contributors`), since GitHub reports a private organization member as a mere CONTRIBUTOR to an unprivileged token; bots are never outsiders |
 
+On GitLab, issue comments and project members can't be read without a token
+(gitlab.com and gitlab.kitware.com answer 401). Response Time Tracking and
+Communication Pattern Analysis then read "Unavailable this run", and so does
+Community Participation Assessment, since GitLab marks maintainers by
+project membership. Set the host's token under `api_credentials.gitlab` in
+`config/orchestrator.yaml` to measure them.
+
 **The issue sample was silently 4 items.** GitHub's `/issues` endpoint returns
 pull requests too and offers no way to exclude them, so one page of 30 yielded
 26 PRs and 4 real issues on HDF5 — every median in this section was computed
@@ -392,12 +399,21 @@ already fetched for 4.2.3. Costs **zero additional API calls**.
 | Community Health Trends | ✅ | 52-week commit trend is stable or increasing | |
 | Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Dormant (under 5 yrs, no release in the year and no commit in 6 months), Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
 
+On GitLab the weekly commit counts are built by paging the last two years of
+commits (VTK: about 140 requests); if paging stops short of the year the
+counts read "at least". GitLab's contributors endpoint tallies only the newest
+2,000 non-merge commits, so on a busy project the contributor count, bus
+factor and top-contributor share cover months, not the whole history; the
+rows then say "in the latest 2,000 commits".
+
 **Project age reports both dates**, because for a migrated project they differ
 by decades and neither alone is honest:
 
 - **First commit** — the age of the code history. Found via the `rel="last"`
   Link header on `/commits?per_page=1`, so it costs two requests regardless of
-  history size. Reset by a history rewrite.
+  history size. GitLab sends no such header and ignores `sort=asc`, so there
+  the date is found by bisecting `until=` (about 16 one-commit requests).
+  Reset by a history rewrite.
 - **GitHub repository creation** — `created_at`. Understates any project that
   moved to GitHub from another VCS.
 
@@ -525,7 +541,7 @@ plus the bus factor reused from `active_maintenance.py`.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Advanced Complexity Analysis | ✅ | <5% of source files over 100 KB, **and** directory depth ≤10 | source-file size distribution; depth over non-test source files, so test-data fixtures don't set it |
+| Advanced Complexity Analysis | ✅ | <5% of source files over 100 KB, **and** directory depth ≤10 | source-file size distribution; depth over non-test source files, so test-data fixtures don't set it. GitLab's tree listing has no file sizes, so on GitLab the row shows the file count and depth, says sizes were not collected, and is not scored |
 | Code Quality Assessment | ✅ | test-file-to-source-file ratio ≥0.20 | tests by directory or file name with test(s) as a word, splitting on `_`, `-`, `.` and camelCase (`tests/`, `testing/`, `unit_test/`, `FortranTests/`; `test_io.py`, `io_test.c`, `testParser.cpp`, `Map_UnitTests.cpp`); a name merely ending in "test" (`coretest_main.cpp`) counts only beside a file already counted |
 | Documentation Quality Evaluation | ✅ | a doc generator (Doxygen / Sphinx / MkDocs) is configured, **or** doc-file-to-source-file ratio ≥5% | |
 | Knowledge Distribution Analysis | ✅ | bus factor ≥3 (same threshold as 4.2.3 and 4.2.10) | top-contributor share shown as context, not scored separately |
