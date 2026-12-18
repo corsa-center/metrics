@@ -329,8 +329,8 @@ only 9 packages); both are real evidence of ecosystem integration.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Enhanced Funding Documentation Analysis | ✅ | a funding file exists, **or** ≥1 award reference or funder acknowledgment found | FUNDING.yml / funding.json; award numbers in the README, root NOTICE/ACKNOWLEDGMENTS/FUNDING/COPYRIGHT files, and the docs landing and acknowledgments pages, in formats used by US (DOE, NNSA, NSF, NIH, DoD), EU/ERC, UKRI, DFG, ANR, NSERC, JSPS/JST, ARC, NSFC, SNSF and Wellcome awards, or given in context ("grant agreement No …", "project number …"); funders named in a funding sentence or under an Acknowledgments/Funding heading (Markdown or reStructuredText) |
-| Institutional Affiliation Tracking | ✅ | ≥3 distinct organizations found | `company` field of the top 25 contributors' GitHub profiles, as it reads today: a contributor who has changed employers counts for the new one, and individual and institutional contributions aren't told apart |
+| Enhanced Funding Documentation Analysis | ✅ | a funding file exists, **or** ≥1 award reference or funder acknowledgment found | FUNDING.yml / funding.json; award numbers in the README, root NOTICE/ACKNOWLEDGMENTS/FUNDING/COPYRIGHT/LICENSE/COPYING files, and the docs funding, acknowledgments and landing pages, in formats used by US (DOE, NNSA, NSF, NIH, DoD), EU/ERC, UKRI, DFG, ANR, NSERC, JSPS/JST, ARC, NSFC, SNSF and Wellcome awards, or given in context ("grant agreement No …", "project number …"); funders named in a funding sentence, a sentence naming a DOE funding program (SciDAC), or under an Acknowledgments/Funding heading (Markdown or reStructuredText) |
+| Institutional Affiliation Tracking | ✅ | ≥3 distinct organizations found | `company` field of the top 25 contributors' GitHub profiles (bots and AI coding agents such as `claude` and Copilot left out), as it reads today: a contributor who has changed employers counts for the new one, and individual and institutional contributions aren't told apart |
 | NIH R50 Award Tracking | 🔲 | — | NIH RePORTER API is public and unauthenticated — a Tier 2 win, not yet wired |
 | Corporate Sponsorship Detection | ✅ | ≥1 declared funding platform, **or** the repository is organization-owned | |
 | Funding Portfolio Analysis | ✅ | ≥2 distinct sources (funding platforms, award references, and acknowledged funders not already represented by an award) | |
@@ -339,6 +339,13 @@ only 9 packages); both are real evidence of ecosystem integration.
 > "HDFGroup" and "The HDFgroup" count as one organization. Without that the
 > free-text `company` field inflates the diversity figure — HDF5 read as 5
 > organizations instead of its actual 3.
+> The field is also split on commas, semicolons and bars, a split-off
+> corporate form ("Kitware, Inc.") or US state is dropped, "role @ Org"
+> yields Org, and @-handles after a name (GitHub organizations the person
+> belongs to) are ignored. Corporate suffixes and Lab/Laboratory are folded,
+> and a short alias table merges acronyms and former names (ORNL, LLNL, LBNL,
+> SNL, ANL, LANL, AWS/Amazon, Meta/Facebook …). Each person counts once per
+> organization.
 
 ### 4.2.9 Institutional & Organizational Support
 **Path:** `ecosystem/institutional_support`
