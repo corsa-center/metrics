@@ -228,7 +228,7 @@ affected repos) · ⚪ latent (same code path, no portfolio hit yet)
 | 4.2.7 | **Collaboration Network Analysis** | 🔴 F8, F12 | **#50** — source-level coupling invisible to registries |
 | 4.2.7 | Advanced Dependency Analysis | ✅ fixed | spurious zero-dependent `go` entries dropped; conda-forge now looked up by name on anaconda.org, credited only if it links back |
 | 4.2.8 | Funding Documentation Analysis | ⚪ F2, F6 | award-number regex is DOE/NSF/NIH-shaped only |
-| 4.2.8 | Institutional Affiliation | ⚪ F10, F12 | top-25 sample; free-text `company` often blank |
+| 4.2.8 | Institutional Affiliation | ⚪ F10, F12 | top-25 sample; free-text `company` often blank; current employer, not the one at the time of the work |
 | 4.3.1 | **CERT Guidelines Compliance** | ✅ fixed | **#51** — flag-file scan whole-tree (`.cmake`); workflow read hinted-then-all, partial scans now honest |
 | 4.3.1 | **Reliability Trend Analysis** | ✅ fixed | **#52**, **#72** — label fallback no longer suppressed by one typed issue; a trend needs a significant change |
 | 4.3.1 | Advanced Static Analysis | ✅ fixed | config paths via RepoTree; workflow read now hinted-then-all |

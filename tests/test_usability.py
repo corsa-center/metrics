@@ -284,7 +284,44 @@ class TestDocumentationEvidence:
         ]
         assert ev["searched"] == [{"text": "Documentation directories looked for (any capitalization)",
                                    "paths": [{"path": "docs/"}, {"path": "doc/"},
-                                             {"path": "documentation/"}]}]
+                                             {"path": "documentation/"}, {"path": "doxygen/"}]}]
+
+    def test_example_directories_cover_examples(self, collector):
+        # A project with an Examples/ per module, mentioned in body text
+        # only.
+        ev = self._collect(collector, self.README,
+                           ["solver/Examples/a.cpp", "io/Examples/b.cpp",
+                            "python/x.py", "tpls/lib/examples/c.c",
+                            "Doxygen/Installation.md"],
+                           {"homepage": "", "has_pages": False})
+        assert {"text": "Examples (2 example directories; the README has no examples heading)"} in ev["found"]
+        assert {"path": "io/Examples/",
+                "url": "https://github.com/o/r/tree/HEAD/io/Examples"} in ev["found"]
+        assert not any("Examples section" in m["text"] for m in ev["missing"])
+        assert {"path": "Doxygen/", "url": "https://github.com/o/r/tree/HEAD/Doxygen"} in ev["found"]
+
+    def test_example_directories_make_the_readme_complete(self, collector):
+        import asyncio
+        import base64
+        from unittest.mock import AsyncMock, patch
+        tree = RepoTree(FakeForge(), "o/r", ["examples/a.c"], truncated=False)
+
+        async def get(client, url, params=None):
+            if url.endswith("/readme"):
+                return {"content": base64.b64encode(self.README.encode()).decode()}
+            return {"homepage": "", "has_pages": False}
+
+        with patch.object(RepoTree, "fetch", new=AsyncMock(return_value=tree)), \
+             patch.object(collector.forge, "_github_get", side_effect=get):
+            r = asyncio.run(collector.collect({"name": "r", "repo_url": "https://github.com/o/r"}))
+        assert r["readme"]["sections"] == ["Installation", "Usage", "Examples", "Support"]
+        assert r["readme"]["missing"] == []
+        assert r["overall_score"]["sub_scores"]["documentation_completeness"]["passing"]
+
+    def test_vendored_examples_do_not_count(self, collector):
+        ev = self._collect(collector, self.README, ["third_party/lib/examples/c.c"],
+                           {"homepage": "", "has_pages": False})
+        assert any(m["text"].startswith("Examples section") for m in ev["missing"])
 
     def test_doc_directory_and_site_are_linked(self, collector):
         ev = self._collect(collector, self.README, ["Docs/index.rst"],

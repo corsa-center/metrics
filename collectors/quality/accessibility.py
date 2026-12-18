@@ -20,7 +20,8 @@ import re
 from typing import Any, Dict, List, Optional
 
 from collectors.common import (
-    _VENDORED_DIR, COLLECTION_GAP, CONTAINER_FILE_PATTERNS, RepoTree, RetryingTransport,
+    _VENDORED_DIR, COLLECTION_GAP, CONTAINER_FILE_PATTERNS, NON_BUILD_PATH, RepoTree,
+    RetryingTransport,
 )
 from forge.interface import Forge
 
@@ -84,7 +85,7 @@ _CHECKS: Dict[str, Dict[str, List[str]]] = {
 # kept below the root, a build one directory down (llvm/, src/), and a root
 # installation script -- which the report names alongside build systems.
 _NON_BUILD_DIR = r"(?!(?:tests?|examples?|docs?|data|tutorials?|benchmarks?|demos?|sphinx)/)"
-_NON_BUILD_PATH = re.compile(r"(?:^|/)(?:tests?|examples?|docs?|tutorials?|demos?|templates?)[/_-]", re.I)
+_NON_BUILD_PATH = NON_BUILD_PATH
 _OTHER_BUILD_PATTERNS = [
     ("Meson", r"^meson\.build$"),
     ("Fortran Package Manager", r"^fpm\.toml$"),
@@ -104,6 +105,12 @@ _TREE_PATTERNS = {
     ("containers", label): pattern
     for label, pattern in CONTAINER_FILE_PATTERNS.items() if label != "docker-compose"
 }
+# A Python package kept below the root, as a C++ project's bindings often are
+# (bindings/python/pyproject.toml). Not one under tests, examples or docs.
+_TREE_PATTERNS.update({
+    ("python_packaging", name): rf"(?:^|/){re.escape(name)}$"
+    for name in _CHECKS["python_packaging"]
+})
 
 class AccessibilityCollector:
     """Detects portable build systems and container configs (Section 4.3.5)."""
@@ -245,6 +252,14 @@ class AccessibilityCollector:
         return None, names
 
     @staticmethod
+    def _packaging_file(tree, pattern: str) -> Optional[str]:
+        """Shallowest file matching pattern in the project's own code,
+        outside its tests, examples and docs."""
+        hits = [p for p in tree.find(pattern)
+                if not _VENDORED_DIR.search(p) and not _NON_BUILD_PATH.search(p)]
+        return min(hits, key=lambda p: (p.count("/"), p), default=None)
+
+    @staticmethod
     def _other_build(tree) -> Optional[str]:
         """A portable build or install path the root-level labels miss,
         described with its file, or None. Kept out of the labelled
@@ -308,7 +323,8 @@ class AccessibilityCollector:
                 url = tree.match_url(paths) if matched_path else None
                 pattern = _TREE_PATTERNS.get((category, label))
                 if not matched_path and pattern:
-                    matched_path = tree.find_owned(pattern)
+                    matched_path = (self._packaging_file(tree, pattern)
+                                    if category == "python_packaging" else tree.find_owned(pattern))
                     url = tree.url_for(matched_path) if matched_path else None
                 if matched_path:
                     found.append(label)

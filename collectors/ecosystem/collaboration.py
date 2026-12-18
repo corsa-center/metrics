@@ -18,6 +18,14 @@ record the project's own homepage as their repository URL rather than the GitHub
 repo — HDF5's Spack entry points at support.hdfgroup.org, so the repository-URL
 lookup alone misses the single most relevant package manager for this portfolio.
 
+PyPI is looked up by name for the same reason: a C++ project's Python bindings
+often name the project's website, not its repository, so the repository-URL
+lookup misses them. A name the
+repository's own pyproject.toml or setup.py declares is credited, since the
+repository ships that package's source; the repository's name is credited
+only if the PyPI package links back. The catalog entry can also name the
+package (`pypi_package`).
+
 conda-forge is looked up by name on anaconda.org too, because ecosyste.ms does
 not index every feedstock: AMReX ships `amrex` on conda-forge but ecosyste.ms
 has no record of it. A name match is only accepted when the package's own
@@ -35,13 +43,14 @@ Compliance Tracking (both need domain-specific standards knowledge).
 import asyncio
 import logging
 import re
+import tomllib
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
 import httpx
 
 from forge.interface import Forge
-from collectors.common import get_threshold
+from collectors.common import _VENDORED_DIR, COLLECTION_GAP, NON_BUILD_PATH, RepoTree, get_threshold
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +74,15 @@ _DEPENDENCY_AUDIT_PATH = ("corsa-center/project-dependent-tracking/"
 _DEPENDENCY_AUDIT = ("https://raw.githubusercontent.com/corsa-center/project-dependent-tracking"
                      "/main/{name}-dependency-context/dependency_graph.json")
 _AUDIT_CONFIDENCE = {"high", "medium"}
+
+# ecosyste.ms answers 429 to requests with a default client User-Agent
+# (python-httpx/...), which made every lookup fail.
+_USER_AGENT = "CASS-Metrics-Collector"
+
+# Python packaging files read for the package name they declare.
+_PYTHON_PACKAGING = r"(?:^|/)(?:pyproject\.toml|setup\.py)$"
+_MAX_PACKAGING_FILES = 3
+_SETUP_NAME = re.compile(r"""\bname\s*=\s*['"]([A-Za-z0-9][A-Za-z0-9._-]*)['"]""")
 
 # ecosyste.ms publishes a low per-second rate limit; one retry with a pause
 # covers the throttling seen when several lookups run back to back.
@@ -106,8 +124,10 @@ class CollaborationCollector:
         owner, _, repo = ref.rpartition("/")
 
         # What each lookup searched, for the report's evidence lines.
-        lookups: Dict[str, Dict[str, Any]] = {"repository": {}, "spack": {}, "conda": {}, "audit": {}}
-        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True) as client:
+        lookups: Dict[str, Dict[str, Any]] = {
+            "repository": {}, "spack": {}, "conda": {}, "pypi": {}, "audit": {}}
+        async with httpx.AsyncClient(timeout=30.0, follow_redirects=True,
+                                     headers={"User-Agent": _USER_AGENT}) as client:
             # When the orchestrator ran Spack, it has already matched this
             # repository to its recipe (or found it has none); otherwise the
             # recipe is looked for by name.
@@ -118,10 +138,11 @@ class CollaborationCollector:
                 spack_lookup = self._lookup_spack(
                     client, repo, owner, lookups["spack"], package.get("spack_package"))
 
-            by_repo, spack, conda, source = await asyncio.gather(
+            by_repo, spack, conda, pypi, source = await asyncio.gather(
                 self._lookup_by_repository(client, ref, lookups["repository"]),
                 spack_lookup,
                 self._lookup_conda_forge(client, owner, repo, lookups["conda"]),
+                self._lookup_pypi(client, owner, repo, lookups["pypi"], package.get("pypi_package")),
                 self._source_dependents(client, owner, repo, lookups["audit"]),
                 return_exceptions=True,
             )
@@ -142,8 +163,12 @@ class CollaborationCollector:
             logger.warning(f"conda-forge lookup failed: {conda}")
             conda = None
             lookups["conda"]["failed"] = True
+        if isinstance(pypi, Exception):
+            logger.warning(f"PyPI lookup failed: {pypi}")
+            pypi = None
+            lookups["pypi"]["failed"] = True
 
-        registries = self._merge(by_repo + [r for r in (spack, conda) if r])
+        registries = self._merge(by_repo + [r for r in (spack, conda, pypi) if r])
         registries = self._drop_spurious_go_entries(registries, package.get("language"))
         return {
             "package_name": repo_name,
@@ -375,6 +400,71 @@ class CollaborationCollector:
             }
         return None
 
+    async def _lookup_pypi(
+        self, client: httpx.AsyncClient, owner: str, repo: str, trace: Optional[Dict] = None,
+        pypi_package: Optional[str] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """PyPI package for this repository, looked up by name: the catalog
+        entry's `pypi_package` and any name the repository's own packaging
+        files declare, taken as given, then the repository name, accepted
+        only if the package's homepage, repository or project URLs link back
+        to the repository.
+
+        `trace`, if given, records the names tried, packages found but not
+        linked back (as {"name", "url"}), and whether any lookup failed.
+        """
+        trace = {} if trace is None else trace
+        trace.update(names=[], unlinked=[], failed=False)
+        target = f"{self.forge.host}/{owner}/{repo}".lower()
+        shipped = await self._shipped_python_names(client, f"{owner}/{repo}")
+        if isinstance(pypi_package, str) and pypi_package.strip():
+            shipped.insert(0, pypi_package.strip())
+        # PyPI names compare case-insensitively.
+        trusted = {n.lower() for n in shipped}
+        for name in dict.fromkeys(n.lower() for n in shipped + [repo]):
+            data = await self._get_json(client, f"{_PACKAGES_API}/registries/pypi.org/packages/{quote(name)}")
+            trace["names"].append(name)
+            trace["failed"] |= data is _FETCH_FAILED
+            if not isinstance(data, dict) or not data.get("name"):
+                continue
+            project_urls = (data.get("metadata") or {}).get("project_urls")
+            links = [data.get("repository_url") or "", data.get("homepage") or ""] + (
+                [u for u in project_urls.values() if isinstance(u, str)]
+                if isinstance(project_urls, dict) else [])
+            if name not in trusted and not any(self._points_at(link, target) for link in links):
+                logger.debug(f"PyPI '{name}' does not link to {target}; not credited")
+                trace["unlinked"].append({"name": data["name"], "url": data.get("registry_url")})
+                continue
+            return self._normalize({**data, "ecosystem": "pypi"})
+        return None
+
+    async def _shipped_python_names(self, client: httpx.AsyncClient, ref: str) -> List[str]:
+        """Package names declared by the pyproject.toml or setup.py files in
+        the project's own code (not tests, examples, docs or vendored code),
+        shallowest first. Best-effort: a file that can't be read adds none."""
+        tree = await RepoTree.fetch(client, self.forge, ref)
+        if tree is COLLECTION_GAP:
+            return []
+        paths = sorted((p for p in tree.find(_PYTHON_PACKAGING)
+                        if not _VENDORED_DIR.search(p) and not NON_BUILD_PATH.search(p)),
+                       key=lambda p: (p.count("/"), p))[:_MAX_PACKAGING_FILES]
+        texts = await asyncio.gather(*[self.forge.raw_text(client, ref, p) for p in paths])
+        names = []
+        for path, text in zip(paths, texts):
+            if not text:
+                continue
+            if path.endswith(".toml"):
+                try:
+                    name = tomllib.loads(text).get("project", {}).get("name")
+                except tomllib.TOMLDecodeError:
+                    name = None
+            else:
+                m = _SETUP_NAME.search(text)
+                name = m.group(1) if m else None
+            if isinstance(name, str) and name.strip():
+                names.append(name.strip())
+        return list(dict.fromkeys(names))
+
     @staticmethod
     def _points_at(link: str, target: str) -> bool:
         """Whether a URL is this GitHub repository (scheme, www, .git and a
@@ -488,6 +578,15 @@ class CollaborationCollector:
                                         "so it isn't credited)"})
             searched.append({"text": "conda-forge packages looked for by name",
                              "paths": [{"path": n} for n in conda["names"]]})
+        pypi = lookups.get("pypi", {})
+        if "pypi" not in ecosystems and pypi.get("names") and not pypi.get("failed"):
+            for pkg in pypi.get("unlinked", []):
+                missing.append({"text": f"a link to this repository from PyPI's {pkg['name']} "
+                                        "(its homepage, repository and project URLs point "
+                                        "elsewhere, and no pyproject.toml or setup.py in the "
+                                        "repository declares it, so it isn't credited)"})
+            searched.append({"text": "PyPI packages looked for by name",
+                             "paths": [{"path": n} for n in pypi["names"]]})
         return {"found": found, "missing": missing, "searched": searched}
 
     @staticmethod
@@ -567,6 +666,12 @@ class CollaborationCollector:
             "passing": len(ecosystems) >= get_threshold("ecosystem/collaboration", "Advanced Dependency Analysis"),
             "evidence": self._registry_evidence(registries, lookups),
         }
+        # A registry that didn't answer could hold the package that would
+        # have made this pass, so a shortfall then isn't a confirmed one.
+        lookup_failed = any(lookups.get(k, {}).get("failed")
+                            for k in ("repository", "spack", "conda", "pypi"))
+        if lookup_failed and not sub["advanced_dependency_analysis"]["passing"]:
+            sub["advanced_dependency_analysis"]["not_collected"] = True
 
         reach = (
             max_packages >= get_threshold("ecosystem/collaboration", "Collaboration Network Analysis", "min_dependent_packages")
@@ -614,6 +719,7 @@ class CollaborationCollector:
                      f"{'s' if len(installable) != 1 else ''}: " + ", ".join(installable)
                      if installable else "No package-manager install path found",
             "passing": bool(installable),
+            **({"not_collected": True} if lookup_failed and not installable else {}),
             # The row renders in 4.3.4 (Quality) though this collector is
             # Ecosystem's, so the report matches it by section, not dimension.
             "section": "quality/usability",

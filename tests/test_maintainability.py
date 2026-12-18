@@ -61,6 +61,8 @@ class TestTreeClassification:
 
     def test_doc_generator_detection(self, collector):
         assert collector._analyze_tree([_f("Doxyfile")])["doc_generators"] == ["Doxygen"]
+        # A manual built with doxygen_add_docs, no Doxyfile.
+        assert collector._analyze_tree([_f("Doxygen/CMakeLists.txt")])["doc_generators"] == ["Doxygen"]
         assert collector._analyze_tree([_f("docs/conf.py")])["doc_generators"] == ["Sphinx"]
         assert collector._analyze_tree([_f("mkdocs.yml")])["doc_generators"] == ["MkDocs"]
 
@@ -169,14 +171,39 @@ class TestTestNamingConventions:
         "packages/tpetra/core/src/Tpetra_Map_UnitTests.cpp",
         "hello_world/hello_world_unit_tests.cpp",
         "src/thing_tests.py",
+        # camelCase names and test directories named for what they test.
+        "parser/testParser.cpp",
+        "python/testAcceleration.py",
+        "solver/optimization/solverOptimizationTests.cpp",
+        "core/coreExternalTests.cpp",
+        "bindings/FortranTests/mpitester.f90",
+        "matlab/pkgCoreTests.m",
+        "TESTING/a.c",
     ])
     def test_counted_as_test(self, collector, path):
         c = collector._analyze_tree([_f(path), _f("src/a.c")])
         assert c["test_files"] == 1
 
-    @pytest.mark.parametrize("path", ["src/latest.py", "src/contest.c", "src/testament.c"])
+    @pytest.mark.parametrize("path", ["src/latest.py", "src/contest.c", "src/testament.c",
+                                      "src/attestation.c", "src/Contested.cpp",
+                                      "src/coretest_main.cpp"])
     def test_not_counted_as_test(self, collector, path):
         assert collector._analyze_tree([_f(path)])["test_files"] == 0
+
+    def test_test_driver_named_beside_tests_counts(self, collector):
+        # coretest_main.cpp sits beside coretestUnitTests.cpp; on its own
+        # "coretest" is just a word ending in "test".
+        c = collector._analyze_tree([
+            _f("core/coretestUnitTests.cpp"), _f("core/coretest_main.cpp"),
+            _f("core/coretestHelpers.hpp"), _f("core/latest.cpp"),
+            _f("core/grid.cpp")])
+        assert c["test_files"] == 3 and c["source_files"] == 2
+
+    def test_test_directory_named_for_its_language(self, collector):
+        c = collector._analyze_tree([_f("bindings/FortranTests/test_common.f90"),
+                                     _f("bindings/FortranTests/fortranbindingtester.f90")])
+        assert c["test_files"] == 2
+        assert c["test_dirs"] == {"bindings/FortranTests": 2}
 
 
 class TestDepthIgnoresTestData:
@@ -245,7 +272,7 @@ class TestEvidence:
         evidence = collector._calculate_score(c, {"sampled": 0})["sub_scores"][
             "code_quality"]["evidence"]
         assert evidence["found"] == []
-        assert evidence["missing"][0]["text"].startswith("test files: source files under a test")
+        assert evidence["missing"][0]["text"].startswith("test files: source files under a directory with test")
 
     def test_doc_generator_config_is_named(self, collector):
         c = collector._analyze_tree([_f("src/a.c"), _f("doxygen/Doxyfile.in"), _f("README.md")])
@@ -259,7 +286,7 @@ class TestEvidence:
         c = collector._analyze_tree([_f("src/a.c")])
         missing = collector._calculate_score(c, {"sampled": 0})["sub_scores"][
             "documentation_quality"]["evidence"]["missing"]
-        assert "(Doxyfile, docs/conf.py, docs/source/conf.py, mkdocs.yml" in missing[0]["text"]
+        assert "(Doxyfile, Doxygen/CMakeLists.txt, docs/conf.py, docs/source/conf.py, mkdocs.yml" in missing[0]["text"]
         assert missing[1]["text"].startswith("documentation files: .adoc, .dox, .md")
 
     def test_empty_tree_claims_no_search(self, collector):

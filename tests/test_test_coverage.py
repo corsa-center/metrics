@@ -116,3 +116,23 @@ class TestCoverageInCi:
                                  ".github/workflows/nightly.yml": "run: gcovr -r ."}
         found = asyncio.run(collector._coverage_in_ci(None, "o/r"))
         assert found == ".github/workflows/nightly.yml"
+
+
+class TestCoverageRow:
+    """How 4.3.1's coverage row reads without a public report."""
+
+    def _row(self, test_coverage):
+        from formatters.dashboard.common import Context
+        from formatters.dashboard.quality import format_reliability
+        html = format_reliability(Context({"quality": {"sub_results": {"test_coverage": test_coverage}}}))
+        return next(line for line in html.split("\n") if "Test Coverage Excellence" in line)
+
+    def test_no_public_report_is_not_a_fail(self):
+        # A project may measure coverage offline and publish nothing.
+        row = self._row({"coverage_exists": False, "coverage_in_ci": None})
+        assert "Unavailable" in row and "✗" not in row
+        assert "No public coverage report found" in row
+
+    def test_codecov_report_below_threshold_is_a_fail(self):
+        row = self._row({"coverage_exists": True, "coverage_percentage": 40.0, "coverage_url": ""})
+        assert "40.0%" in row and "✗" in row

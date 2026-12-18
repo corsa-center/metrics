@@ -496,6 +496,7 @@ class TestGoFilterUsesThePackagesLanguage:
                           new=AsyncMock(return_value=[collector._normalize(go)])), \
              patch.object(collector, "_lookup_spack", new=AsyncMock(return_value=spack)), \
              patch.object(collector, "_lookup_conda_forge", new=AsyncMock(return_value=None)), \
+             patch.object(collector, "_lookup_pypi", new=AsyncMock(return_value=None)), \
              patch.object(collector, "_source_dependents", new=AsyncMock(return_value=None)):
             return asyncio.run(collector.collect(
                 {"name": "HDF5", "repo_url": "https://github.com/HDFGroup/hdf5", "language": language}))
@@ -550,3 +551,113 @@ class TestSpackFromOrchestratorMatch:
             }))
         by_name.assert_not_called()
         assert "spack" in result["ecosystems"]
+
+
+class TestPyPILookup:
+    """A PyPI project that links to the project's website, not its
+    repository, which the repository-URL lookup misses."""
+
+    RECORD = {"ecosystem": "pypi", "name": "pkg", "homepage": "https://pkg.example.org",
+              "repository_url": "https://github.com/someone/pkg_aux_files",
+              "install_command": "pip install pkg", "registry_url": "https://pypi.org/project/pkg/",
+              "dependent_packages_count": 0, "dependent_repos_count": 1, "downloads": 648,
+              "downloads_period": "last-month"}
+
+    def _lookup(self, record, pypi_package=None):
+        from tests.fakes import FakeForge
+        collector = CollaborationCollector(FakeForge())
+        urls = []
+
+        async def get_json(client, url):
+            urls.append(url)
+            return record if url.endswith("/" + record["name"]) else None
+
+        trace = {}
+        with patch.object(collector, "_get_json", side_effect=get_json), \
+             patch.object(collector, "_shipped_python_names", new=AsyncMock(return_value=[])):
+            result = asyncio.run(collector._lookup_pypi(None, "owner", "PKG", trace, pypi_package))
+        return result, trace, urls
+
+    def test_unlinked_package_is_not_credited(self):
+        result, trace, _ = self._lookup(self.RECORD)
+        assert result is None
+        assert trace["unlinked"] == [{"name": "pkg", "url": "https://pypi.org/project/pkg/"}]
+
+    def test_catalog_named_package_is_credited(self):
+        result, trace, urls = self._lookup(self.RECORD, pypi_package="pkg")
+        assert result["ecosystem"] == "pypi" and result["install_command"] == "pip install pkg"
+        assert urls == ["https://packages.ecosyste.ms/api/v1/registries/pypi.org/packages/pkg"]
+
+    def test_package_linking_back_is_credited(self):
+        record = {**self.RECORD, "metadata": {"project_urls": {"Source": "https://github.com/owner/PKG"}}}
+        result, _, _ = self._lookup(record)
+        assert result["name"] == "pkg"
+
+    def test_package_the_repository_declares_is_credited(self):
+        # The repository's bindings/python/pyproject.toml declares
+        # name = "Pkg": the repository ships that package's source.
+        from tests.fakes import FakeForge
+        collector = CollaborationCollector(FakeForge())
+
+        async def get_json(client, url):
+            return self.RECORD if url.endswith("/pkg") else None
+
+        with patch.object(collector, "_get_json", side_effect=get_json), \
+             patch.object(collector, "_shipped_python_names", new=AsyncMock(return_value=["Pkg"])):
+            result = asyncio.run(collector._lookup_pypi(None, "owner", "PKG", {}))
+        assert result["ecosystem"] == "pypi" and result["name"] == "pkg"
+
+    def test_declared_names_are_read_from_the_projects_own_packaging(self):
+        from tests.fakes import FakeForge
+        forge = FakeForge(files={
+            "bindings/python/pyproject.toml": '[project]\nname = "Pkg"\n',
+            "bindings/python/setup.py": "setup(\n    name='Pkg',\n)\n",
+            "python/setup.py": 'setup(name="pkg-extras")\n',
+            "pyproject.toml": "[tool.ruff]\nline-length = 99\n",
+            "examples/demo/setup.py": "setup(name='demo')\n",
+            "third_party/x/pyproject.toml": '[project]\nname = "x"\n',
+        })
+        names = asyncio.run(CollaborationCollector(forge)._shipped_python_names(None, "o/declared"))
+        assert names == ["pkg-extras", "Pkg"]
+
+    def test_unlinked_package_is_named_in_evidence(self):
+        lookups = {"pypi": {"names": ["pkg"], "failed": False,
+                            "unlinked": [{"name": "pkg", "url": None}]}}
+        ev = CollaborationCollector._registry_evidence([], lookups)
+        assert "no pyproject.toml or setup.py" in ev["missing"][0]["text"]
+        assert {"text": "PyPI packages looked for by name", "paths": [{"path": "pkg"}]} in ev["searched"]
+
+
+class TestFailedLookups:
+    def test_failed_lookup_leaves_rows_not_collected(self):
+        from tests.fakes import FakeForge
+        lookups = {"repository": {"failed": True}, "spack": {}, "conda": {}, "pypi": {}}
+        sub = CollaborationCollector(FakeForge())._calculate_score([], None, lookups)["sub_scores"]
+        assert sub["advanced_dependency_analysis"]["not_collected"] is True
+        assert sub["installation_success"]["not_collected"] is True
+
+    def test_failed_lookup_does_not_undo_a_pass(self):
+        from tests.fakes import FakeForge
+        lookups = {"repository": {"failed": True}}
+        sub = CollaborationCollector(FakeForge())._calculate_score(
+            [_pkg("spack", "x", install="spack install x"), _pkg("debian", "x", install="apt install x")],
+            None, lookups)["sub_scores"]
+        assert sub["advanced_dependency_analysis"]["passing"]
+        assert "not_collected" not in sub["advanced_dependency_analysis"]
+        assert "not_collected" not in sub["installation_success"]
+
+    def test_requests_carry_a_user_agent(self):
+        # ecosyste.ms rejects httpx's default User-Agent with a 429.
+        from tests.fakes import FakeForge
+        seen = []
+        collector = CollaborationCollector(FakeForge())
+
+        async def get_json(client, url):
+            seen.append(client.headers.get("User-Agent"))
+            return None
+
+        with patch.object(collector, "_get_json", side_effect=get_json), \
+             patch.object(collector, "_source_dependents", new=AsyncMock(return_value=None)), \
+             patch.object(collector, "_main_spack_recipe", new=AsyncMock(return_value=[])):
+            asyncio.run(collector.collect({"name": "r", "repo_url": "https://github.com/o/r"}))
+        assert seen and all(ua == "CASS-Metrics-Collector" for ua in seen)

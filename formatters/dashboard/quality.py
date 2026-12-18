@@ -86,8 +86,13 @@ def format_reliability(ctx: Context) -> Optional[str]:
                 f'({test_coverage["coverage_in_ci"]}) but not published to Codecov</p>'
             )
         else:
+            # No public report isn't the same as no coverage: a project on
+            # free CI runners may measure it offline, and nothing here can
+            # tell the two apart, so this isn't scored as a fail either.
             section_431_lines.append(
-                '<p><strong>Test Coverage Excellence:</strong> No Codecov data found ✗</p>'
+                '<p><strong>Test Coverage Excellence:</strong> Unavailable</p>'
+                '<p class="sub-detail">No public coverage report found (no Codecov project, '
+                'and no coverage step in CI)</p>'
             )
 
         if reliability:

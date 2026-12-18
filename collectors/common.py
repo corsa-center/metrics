@@ -32,6 +32,10 @@ _VENDORED_DIR = re.compile(
     re.I,
 )
 
+# Paths under tests, examples, docs, tutorials, demos or templates: a build
+# or packaging file there builds a sample, not the software.
+NON_BUILD_PATH = re.compile(r"(?:^|/)(?:tests?|examples?|docs?|tutorials?|demos?|templates?)[/_-]", re.I)
+
 # Container definitions, anywhere a project keeps them: SUNDIALS builds its
 # images from scripts/docker/Dockerfile, which a root/docker/.docker
 # candidate list never reached. Shared by reproducibility (4.3.3) and
