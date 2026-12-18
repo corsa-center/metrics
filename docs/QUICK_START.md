@@ -1,225 +1,106 @@
-# 🚀 Quick Start Guide - Citation Metrics Collector
+# Quick Start Guide
 
-**5-Minute Setup & Test**
+Collect the metrics for one package and look at the result.
 
 ---
 
-## Step 1: Setup (2 minutes)
+## Step 1: Set up
 
 ```bash
-# Navigate to project
-cd /home/brtnfld/work/metrics
-
-# Activate virtual environment
+git clone https://github.com/corsa-center/metrics
+cd metrics
+python3 -m venv venv
 source venv/bin/activate
+pip install -r requirements.txt
+```
 
-# Verify installation
-python -c "import httpx; print('✓ Ready!')"
+Check that the tests pass:
+
+```bash
+python -m pytest -q
 ```
 
 ---
 
-## Step 2: Test with NumPy (1 minute)
+## Step 2: Set credentials
+
+Credentials come from environment variables, which `config/orchestrator.yaml`
+reads through `${VAR}` placeholders.
 
 ```bash
-# Run basic test
-python test_citation.py
-```
-
-**Expected output:**
-```json
-{
-  "score": 60.0,
-  "formal_citations": 18878,
-  "informal_mentions": 100
-}
-```
-
----
-
-## Step 3: Detailed API Test (2 minutes)
-
-```bash
-# Run detailed test
-python test_citation_detailed.py
-```
-
-**Expected output:**
-```
-Testing Individual API Integrations
-1. Semantic Scholar... ✓ 16,479 citations
-2. OpenAlex...         ✓ 18,878 citations
-3. Zenodo...           ✓ API working
-```
-
----
-
-## Step 4: Generate CORSA Data (Optional)
-
-```bash
-# Test with 3 repositories
-python scripts/generate_corsa_citations.py \
-  --catalog /tmp/corsa-dashboard/explore/github-data/intRepo_Metadata.json \
-  --limit 3
-
-# View results
-cat output/citationSummary.json
-```
-
----
-
-## 📋 Common Commands
-
-### Basic Testing
-```bash
-# Simple test
-python test_citation.py
-
-# Detailed test with API breakdown
-python test_citation_detailed.py
-```
-
-### CORSA Integration
-```bash
-# Test with 3 repos
-python scripts/generate_corsa_citations.py \
-  --catalog /path/to/intRepo_Metadata.json \
-  --limit 3
-
-# Full catalog (all repos)
-python scripts/generate_corsa_citations.py \
-  --catalog /path/to/intRepo_Metadata.json \
-  --output citationMetrics.json
-```
-
-### View Results
-```bash
-# Summary statistics
-cat output/citationSummary.json
-
-# Detailed metrics
-cat output/citationMetrics.json | jq
-
-# Specific repository
-cat output/citationMetrics.json | jq '.["numpy/numpy"]'
-```
-
----
-
-## 🔑 Environment Variables (Optional)
-
-For better results, set these before running:
-
-```bash
-# GitHub token (for dependent packages)
+# Needed in practice: the package catalog is read from the GitHub API, and
+# unauthenticated requests are limited to 60 an hour
 export GITHUB_TOKEN="ghp_xxxxxxxxxxxx"
 
-# Semantic Scholar API key (for higher rate limits)
-export SEMANTIC_SCHOLAR_KEY="your_key_here"
-
-# OpenAlex email (for polite pool)
-export OPENALEX_EMAIL="your-email@example.com"
+# Optional
+export GITLAB_TOKEN="..."            # gitlab.com projects
+export SEMANTIC_SCHOLAR_KEY="..."    # higher citation-lookup rate limits
+export OPENALEX_EMAIL="you@example.com"
 ```
 
 ---
 
-## 📊 What Gets Collected
+## Step 3: Collect one package
 
-For each repository:
+`--software` keeps the catalog packages whose name contains the text you give
+(case-insensitive). The catalog is
+[corsa-center/metrics_packages](https://github.com/corsa-center/metrics_packages).
 
-| Metric | Source | Weight |
-|--------|--------|--------|
-| **Formal Citations** | Semantic Scholar + OpenAlex | 40% |
-| **Informal Mentions** | Semantic Scholar search | 20% |
-| **Dependent Packages** | GitHub API | 30% |
-| **DOI Resolutions** | Zenodo | 10% |
-
-**Final Score:** 0-100 (weighted average)
-
----
-
-## 🛠️ Troubleshooting
-
-### Rate Limit Errors (429)
-
-**Problem:** Too many API requests
-
-**Solution:**
 ```bash
-# Add delay between requests
-python scripts/generate_corsa_citations.py --rate-limit 5.0
+python orchestrator.py --software HDF5 --output-path ./output
 ```
 
-### Missing Citations
+To scan a repository that isn't in the catalog:
 
-**Problem:** No citations found
-
-**Solution:**
-- Check if DOI exists in `catalog/doi_mapping.json`
-- Verify repository name is correct
-- Some repos may genuinely have no academic papers
-
-### GitHub Authentication Failed
-
-**Problem:** 401 error from GitHub
-
-**Solution:**
 ```bash
-# Set GitHub token
-export GITHUB_TOKEN="your_token_here"
-
-# Or edit test_citation.py and add your token
+python orchestrator.py --repo https://github.com/owner/repo --repo-type github \
+  --name MyProject --output-path ./output
 ```
 
----
-
-## 📁 Key Files
-
-| File | Purpose |
-|------|---------|
-| `test_citation.py` | Basic test script |
-| `test_citation_detailed.py` | Detailed API test |
-| `../scripts/generate_corsa_citations.py` | CORSA integration |
-| `../collectors/impact/citation.py` | Main collector |
-| `catalog/doi_mapping.json` | DOI mappings |
+Add `--dry-run` to collect without writing anything.
 
 ---
 
-## 📖 Full Documentation
+## Step 4: Look at the result
 
-- **[README.md](../README.md)** - Complete documentation
-- **[ORCHESTRATOR_GUIDE.md](ORCHESTRATOR_GUIDE.md)** - Integration guide
-- **[METRICS_CATALOG.md](METRICS_CATALOG.md)** - Project summary
+```bash
+open output/hdf5-metrics/report.html            # every row, its evidence and threshold
+jq '.formatted' output/hdf5-metrics/metrics.json  # the sections the dashboard shows
+jq '.all_packages' output/orchestrator_summary.json   # overall score per package
+```
 
----
-
-## ✅ Success Checklist
-
-- [ ] Virtual environment activated
-- [ ] Basic test runs successfully
-- [ ] Detailed test shows API results
-- [ ] CORSA integration script tested
-- [ ] Results in `../output` directory
+The directory is named after the last part of the repository URL
+(`HDFGroup/hdf5` → `hdf5-metrics`), not the catalog name.
 
 ---
 
-## 🎯 Next Steps
+## Troubleshooting
 
-1. ✅ **You've completed basic testing!**
+### Rate limits
 
-2. **To integrate with CORSA:**
-   - Read [ORCHESTRATOR_GUIDE.md](ORCHESTRATOR_GUIDE.md)
-   - Add DOI mappings for your repositories
-   - Run full catalog collection
-   - Copy output to CORSA dashboard
+GitHub and GitLab requests that hit a rate limit are retried automatically.
+The scholarly APIs (Semantic Scholar, OpenAlex, Zenodo) pace their own requests
+but aren't retried, so a rate-limited citation lookup leaves its row
+"Unavailable this run". If a run still runs out of quota, set `GITHUB_TOKEN`
+and `SEMANTIC_SCHOLAR_KEY`, and lower `rate_limiting.concurrent_packages` in
+`config/orchestrator.yaml`.
 
-3. **To customize:**
-   - Edit weights in `test_citation.py`
-   - Add new API integrations in `../integrations`
-   - Modify normalization in `citation.py`
+### "Unavailable this run" rows
+
+A lookup failed during this run (a rate limit, a network error). The row isn't
+scored, and the next run may fill it in. "Not yet implemented" rows are
+sub-metrics nothing measures yet.
+
+### No formal citations
+
+The citation lookup needs the software's DOI. Set `doi:` in the package's
+metrics_packages file, or add a `CITATION.cff` with a DOI to the repository.
+See [PACKAGE_CONFIG.md](PACKAGE_CONFIG.md).
 
 ---
 
-**Status:** ✅ Ready to use!
+## Next steps
 
-*For questions: Read [README.md](../README.md) or check [METRICS_CATALOG.md](METRICS_CATALOG.md)*
+- [ORCHESTRATOR_GUIDE.md](ORCHESTRATOR_GUIDE.md): how a run works, and every option
+- [CONFIGURATION.md](CONFIGURATION.md): `config/orchestrator.yaml` and thresholds
+- [METRICS_CATALOG.md](METRICS_CATALOG.md): what each metric measures

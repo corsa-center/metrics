@@ -1,4 +1,4 @@
-# CASS Metrics Collection Framework
+# Sustainability Metrics Collection Framework
 
 A system for collecting and analyzing software sustainability metrics for scientific open-source software.
 
@@ -8,12 +8,12 @@ This framework collects metrics from multiple sources and integrates with the [C
 
 ### Key Features
 
-- **Multi-Source Data Collection**: GitHub, Semantic Scholar, OpenAlex, Zenodo
-- **Orchestrated Workflows**: Configurable collection pipelines
-- **CASS Framework**: Three dimensions - Impact, Ecosystem, Quality
-- **Dashboard Integration**: Generate JSON data for CORSA dashboard
-- **Automated Collection**: GitHub Actions workflows
+- **Multi-Source Data Collection**: GitHub, GitLab, Semantic Scholar, OpenAlex, Zenodo, OpenSSF, package registries, Spack and more (see [METRICS_CATALOG.md § API sources](docs/METRICS_CATALOG.md#api-sources))
+- **CASS Sustainability Metrics Report**: Three dimensions - Impact, Ecosystem, Quality
+- **Dashboard Integration**: per-package `metrics.json` and `report.html`, plus the dashboard's catalog files
 - **Extensible Framework**: Modular collector design for incremental implementation
+
+The packages to collect are listed in [corsa-center/metrics_packages](https://github.com/corsa-center/metrics_packages) (see [PACKAGE_CONFIG.md](docs/PACKAGE_CONFIG.md)). Scheduled collection runs in the metrics_data repository's workflows; this repository's own workflows run the tests on pull requests (`tests.yml`) and a weekly portfolio check (`portfolio-probe.yml`).
 
 ## Quick Start
 
@@ -21,12 +21,13 @@ This framework collects metrics from multiple sources and integrates with the [C
 
 - Python 3.11+
 - Git
+- Optional: [Spack](https://spack.io), on `PATH`, for Spack dependency data and recipe matching
 
 ### Installation
 
 ```bash
 # Clone repository
-git clone https://github.com/brtnfld/metrics
+git clone https://github.com/corsa-center/metrics
 cd metrics
 
 # Create virtual environment
@@ -42,117 +43,144 @@ pip install -r requirements.txt
 #### Using the Orchestrator
 
 ```bash
-# Configure your workflow
-cp config/api_credentials.yaml.example config/api_credentials.yaml
-# Edit config/api_credentials.yaml with your API keys
+# Credentials are read from the environment (see Configuration below)
+export GITHUB_TOKEN="your_github_token"
 
-# Run orchestrator
-python orchestrator.py config/orchestrator.yaml
+# Collect one package from the catalog
+python orchestrator.py --software HDF5 --output-path ./output
+
+# Or scan a repository that isn't in the catalog
+python orchestrator.py --repo https://github.com/owner/repo --repo-type github \
+  --name MyProject --output-path ./output
 ```
 
-#### Generate Citation Metrics
+Each package gets `output/<repo>-metrics/metrics.json` and `report.html`. See
+[ORCHESTRATOR_GUIDE.md](docs/ORCHESTRATOR_GUIDE.md) for every option.
+
+#### Running the tests
 
 ```bash
-# Set environment variables (optional but recommended)
-export GITHUB_TOKEN="your_github_token"
-export SEMANTIC_SCHOLAR_KEY="your_api_key"
-export OPENALEX_EMAIL="your-email@example.com"
+python -m pytest -q
+```
 
-# Generate metrics
+#### Generate Citation Metrics (standalone)
+
+```bash
 python scripts/generate_corsa_citations.py \
   --catalog /path/to/intRepo_Metadata.json \
   --output output/citationMetrics.json
 ```
 
-## CASS Dimensions
+## Sustainability Dimensions
 
-The framework follows the CASS (Consortium for Advancement of Scientific Software) sustainability model with three main dimensions:
+The framework follows the [CASS Sustainability Metrics Report](https://doi.org/10.5281/zenodo.17704988), which defines three dimensions:
 
 | Dimension | Status | Description |
 |----------|--------|-------------|
-| **Impact** | ✅ Implemented | Software citation, adoption, and field research impact |
-| **Ecosystem** | ✅ Partially Implemented | CoC/governance, licensing, maintenance, engagement, community health, long-term sustainability, security, and licensing |
-| **Quality** | ✅ Partially Implemented | CI/CD practices, accessibility, reproducibility, OpenSSF badge/scorecard |
+| **Impact** | Partially implemented | 4.1.1 software citation and adoption; 4.1.2 field research impact is not yet implemented |
+| **Ecosystem** | Partially implemented | All ten sections (4.2.1–4.2.10) collected; some sub-metrics in 4.2.5–4.2.9 are not yet implemented |
+| **Quality** | Partially implemented | 4.3.1–4.3.6 and 4.3.8 collected; 4.3.7 performance and efficiency is not yet implemented |
 
-Each dimension contains multiple sub-categories and metrics that contribute to an overall sustainability score.
+Each dimension contains multiple sub-categories and metrics that contribute to an overall sustainability score. Per-row detail is in [METRICS_CATALOG.md](docs/METRICS_CATALOG.md); what's left is in [METRICS_ROADMAP.md](docs/METRICS_ROADMAP.md).
 
 ## Project Structure
 
-```
+```text
 metrics/
-├── collectors/              # CASS dimension collectors
+├── orchestrator.py          # Main orchestrator: catalog -> collection -> metrics.json / report.html
+├── package_report.py        # Per-package report.html
+│
+├── catalog/catalog.py       # Loads the package catalog from metrics_packages
+├── forge/                   # GitHub and GitLab clients, chosen per package by repo_type
+│
+├── collectors/              # Sustainability dimension collectors
+│   ├── dimension.py               # Base class: runs a dimension's sub-collectors and averages them
+│   ├── common.py                  # Shared helpers (thresholds, repository tree)
+│   ├── dependencies.py            # Dependency graph and Spack dependency data
+│   ├── cdash.py                   # Does a package's CDash project publish clang-tidy metrics?
 │   ├── impact/
-│   │   ├── citation.py     # Citation metrics (✅ implemented)
-│   │   └── dimension.py    # Impact dimension collector
+│   │   ├── citation.py            # 4.1.1 Citation and adoption
+│   │   └── dimension.py
 │   ├── ecosystem/
-│   │   ├── chaoss_governance.py   # 4.2.1 CoC, governance & contributor guidelines
-│   │   ├── licensing.py           # 4.2.2 Open-source licensing & FAIR compliance
-│   │   ├── active_maintenance.py  # 4.2.3 Active maintenance
-│   │   ├── engagement.py          # 4.2.4 Community engagement
-│   │   ├── community_health.py    # 4.2.10 Project longevity & community health
-│   │   ├── openssf_badge.py       # OpenSSF best practices badge
-│   │   ├── openssf_scorecard.py   # OpenSSF scorecard
-│   │   └── dimension.py           # Ecosystem dimension: runs and averages its sub-collectors
-│   ├── quality/
-│   │   ├── development_practices/
-│   │   │   └── ci_cd.py           # 4.3.2 CI/CD development practices
-│   │   ├── reproducibility.py     # 4.3.3 Reproducibility
-│   │   ├── accessibility.py       # 4.3.5 Accessibility (portable build systems)
-│   │   └── dimension.py           # Quality dimension: runs and averages its sub-collectors
-│   └── dimension.py               # Base class for the dimension collectors
+│   │   ├── community_health.py    # 4.2.1 CoC, governance & contributor guidelines
+│   │   ├── chaoss_governance.py   # 4.2.1 CHAOSS governance metrics
+│   │   ├── openssf_badge.py       # 4.2.1, 4.3.2 OpenSSF Best Practices badge
+│   │   ├── openssf_scorecard.py   # 4.2.1 OpenSSF Scorecard
+│   │   ├── licensing.py           # 4.2.2 License detection, OSI validation
+│   │   ├── fair_licensing.py      # 4.2.2 FAIR4RS, license exceptions, citation metadata
+│   │   ├── active_maintenance.py  # 4.2.3 Active maintenance (4.2.10 is derived from it)
+│   │   ├── engagement.py          # 4.2.4 Engagement
+│   │   ├── outreach.py            # 4.2.5 Outreach
+│   │   ├── welcomeness.py         # 4.2.6 Welcomeness
+│   │   ├── collaboration.py       # 4.2.7 Collaboration (also 4.1.1 reverse dependencies, 4.3.4 install paths)
+│   │   ├── funding.py             # 4.2.8 Financial sustainability, 4.2.9 Institutional support
+│   │   └── dimension.py
+│   └── quality/
+│       ├── test_coverage.py       # 4.3.1 Test coverage (Codecov)
+│       ├── static_analysis.py     # 4.3.1 Security analysis (CodeQL, GitLab SAST)
+│       ├── reliability.py         # 4.3.1 Static analysis tools, hardening, defect trend
+│       ├── development_practices/
+│       │   ├── ci_cd.py           # 4.3.2 CI/CD effectiveness
+│       │   └── dev_tooling.py     # 4.3.2 Testing, code review, tool integration
+│       ├── reproducibility.py     # 4.3.3 Reproducibility
+│       ├── usability.py           # 4.3.4 Usability
+│       ├── accessibility.py       # 4.3.5 Accessibility (portability)
+│       ├── deployment_environments.py  # 4.3.5 CI runner OS families
+│       ├── maintainability.py     # 4.3.6 Maintainability
+│       ├── supply_chain.py        # 4.3.8 Supply chain integrity
+│       └── dimension.py
 │
 ├── formatters/              # Present the collected results
 │   ├── base.py                    # Formatter interface
-│   └── dashboard/                 # Dashboard sections: one module per dimension
+│   └── dashboard/                 # Dashboard sections: one module per dimension, plus SECTIONS
 │
-├── integrations/            # API integrations
-│   ├── base.py             # Base API client
-│   ├── github_api.py       # GitHub API
-│   ├── semantic_scholar.py # Semantic Scholar API
-│   ├── openalex.py         # OpenAlex API
-│   └── zenodo.py           # Zenodo API
+├── integrations/            # Scholarly API clients
+│   ├── base.py
+│   ├── semantic_scholar.py
+│   ├── openalex.py
+│   └── zenodo.py
 │
 ├── scripts/
-│   └── generate_corsa_citations.py  # CORSA integration
+│   └── generate_corsa_citations.py  # Standalone citation metrics
 │
 ├── config/
-│   ├── orchestrator.yaml          # Workflow configuration
-│   └── api_credentials.yaml.example
+│   ├── orchestrator.yaml          # Run configuration
+│   └── thresholds.yaml            # Every "meets threshold when" value
 │
 ├── tools/
-│   ├── dashboard_data.py          # Dashboard repository/dependency files
-│   └── spack_dependencies.py      # Dashboard Spack dependency files
+│   ├── dashboard_data.py          # Builds the dashboard's files from metrics.json
+│   ├── spack_dependencies.py      # Run under `spack python` by collectors/dependencies.py
+│   ├── spack_batch.py             # Spack data for a whole catalog, run separately
+│   └── portfolio_probe.py         # Checks the heuristics against every tracked repository
 │
-└── orchestrator.py          # Main orchestrator
+└── tests/                   # pytest suite
 ```
 
 ## Configuration
 
-Environment variables (all optional for better rate limits):
+Credentials are read from environment variables through `${VAR}` placeholders in
+`config/orchestrator.yaml`:
 
 | Variable | Description |
 |----------|-------------|
-| `GITHUB_TOKEN` | GitHub personal access token |
-| `SEMANTIC_SCHOLAR_KEY` | Semantic Scholar API key |
-| `OPENALEX_EMAIL` | Email for OpenAlex polite pool |
-| `ZENODO_TOKEN` | Zenodo access token |
+| `GITHUB_TOKEN` | GitHub personal access token. Needed in practice: the catalog itself is fetched from the GitHub API, and unauthenticated requests are limited to 60 an hour |
+| `GITLAB_TOKEN` | gitlab.com token (optional; public projects work without one, at a lower rate limit) |
+| `GITLAB_KITWARE_TOKEN` | gitlab.kitware.com token (optional, as above) |
+| `SEMANTIC_SCHOLAR_KEY` | Semantic Scholar API key (optional; improves rate limits) |
+| `OPENALEX_EMAIL` | Email for OpenAlex's polite pool (optional) |
 
-See [CONFIGURATION.md](docs/CONFIGURATION.md) for detailed setup.
+See [CONFIGURATION.md](docs/CONFIGURATION.md) for the rest of the configuration.
 
 ## Documentation
 
-- [CONFIGURATION.md](docs/CONFIGURATION.md) - Configuration details
-- [ORCHESTRATOR_GUIDE.md](docs/ORCHESTRATOR_GUIDE.md) - Orchestrator usage
+- [ORCHESTRATOR_GUIDE.md](docs/ORCHESTRATOR_GUIDE.md) - How a run works, and every option
+- [CONFIGURATION.md](docs/CONFIGURATION.md) - `config/orchestrator.yaml` and thresholds
+- [PACKAGE_CONFIG.md](docs/PACKAGE_CONFIG.md) - Package files in metrics_packages
+- [METRICS_CATALOG.md](docs/METRICS_CATALOG.md) - What each metric measures, and its threshold
+- [METRICS_ROADMAP.md](docs/METRICS_ROADMAP.md) - What's done and what's next
 - [QUICK_START.md](docs/QUICK_START.md) - Getting started guide
 - [QUICK_REFERENCE.md](docs/QUICK_REFERENCE.md) - Command reference
-- [CASS-Sustainability-Metrics-Report.pdf](CASS-Sustainability-Metrics-Report.pdf) - CASS framework specification
-
-## API Integrations
-
-- **Semantic Scholar**: Academic citations
-- **OpenAlex**: Citation database
-- **Zenodo**: DOI resolution and downloads
-- **GitHub**: Repository metadata and dependents
+- [CASS-Sustainability-Metrics-Report.pdf](docs/CASS-Sustainability-Metrics-Report.pdf) - the CASS Sustainability Metrics Report ([Zenodo](https://doi.org/10.5281/zenodo.17704988))
 
 ## License
 
@@ -161,7 +189,7 @@ MIT License - See [LICENSE](LICENSE) for details.
 ## Contact
 
 - **CORSA Dashboard**: info@corsa.center
-- **Issues**: [GitHub Issues](https://github.com/brtnfld/metrics/issues)
+- **Issues**: [GitHub Issues](https://github.com/corsa-center/metrics/issues)
 
 ## Acknowledgements
 

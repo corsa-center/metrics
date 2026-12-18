@@ -142,9 +142,9 @@ Fixed 2026-09-19 — `ci_cd.py` now resolves the repository's real default branc
 ### F6 — Format and scheme rigidity
 
 A strict three-component semver regex rejects the versioning conventions this
-community uses. Calendar versioning is now accepted; the dominant HPC pattern —
-a project-name-prefixed tag — still fails and accounts for most of the
-remaining 16.
+community uses. Calendar versioning was accepted first; the dominant HPC
+pattern — a project-name-prefixed tag — accounted for most of the remaining 16,
+and was fixed in Phase 3 (15 of 16 now resolve; see #53 below).
 
 ```
 llvm       llvmorg-23.1.1              Legion   legion-26.06.0
@@ -209,7 +209,7 @@ affected repos) · ⚪ latent (same code path, no portfolio hit yet)
 |---|---|---|---|
 | 4.1.1 | Formal Citations / Informal Mentions | ⚪ F8, F12 | literature-DB name matching |
 | 4.1.1 | Dependent Packages | 🟡 F8, F12 | registry proxy; same ecosyste.ms gap as 4.2.7 |
-| 4.2.1 | Enhanced Document Detection | ⚪ F2, F14 | only collector immune to F1; `.rst` gap fixed |
+| 4.2.1 | Enhanced Document Detection | ⚪ F2; F14 mitigated | only collector immune to F1; `.rst` gap fixed; the owner's `governance` and `.github` repositories are checked too |
 | 4.2.1 | Governance Keyword Analysis | ⚪ F6 | fixed keyword vocabulary |
 | 4.2.1 | Governance Effectiveness | 🟡 F1, ⚪ F2 | CODEOWNERS at three literal paths |
 | 4.2.1 | CHAOSS Governance Metrics | ⚪ F10, F8 | 30–50 item samples; popularity weighted on stars |
@@ -218,36 +218,36 @@ affected repos) · ⚪ latent (same code path, no portfolio hit yet)
 | 4.2.3 | Release Pattern Assessment | 🟡 F6, ⚪ F10 | tag-name parsing; `per_page=20` |
 | 4.2.3 | Multi-Channel Communication | ⚪ F2, F6 | README link detection by pattern |
 | 4.2.3 | Contributor Abandonment | ⚪ F10, F11 | `/stats/` returns 202 while computing |
-| 4.2.4 | **Engagement Quality Metrics** | 🔴 F9, ⚪ F10 | **#48** — deliberate triage reads as disengagement |
-| 4.2.4 | **Community Participation** | 🔴 F9 | **#48** — maintainer-authored work penalised |
+| 4.2.4 | **Engagement Quality Metrics** | ◐ F9, ⚪ F10 | **#48** — internal triage tickets now excluded; median-comments threshold unchanged |
+| 4.2.4 | **Community Participation** | ◐ F9 | **#48** — internal triage tickets now excluded |
 | 4.2.4 | Response Time / Issue Resolution | ⚪ F10, F9 | 30-issue sample; bot-closed issues counted |
 | 4.2.5 | **Onboarding Infrastructure** | ✅ fixed | **#49** — fixed via RepoTree; getting-started guide now found by regex, not 6 literal paths |
 | 4.2.5 | New Contributor / Retention / Lifecycle | ⚪ F10 | 5-page contributor cap, 10-page commit cap |
 | 4.2.5 | Good First Issue Effectiveness | ⚪ F6, F9 | label vocabulary; penalises promptly-fixed issues |
 | 4.2.6 | Decision-Making Visibility | ✅ fixed | roadmap/meeting-notes now regex-matched (CHIP-SPV, Viskores, petsc, llvm all confirmed live) |
 | 4.2.7 | **Collaboration Network Analysis** | 🔴 F8, F12 | **#50** — source-level coupling invisible to registries |
-| 4.2.7 | Advanced Dependency Analysis | ✅ fixed | spurious zero-dependent `go` entries dropped; conda-forge coverage unchanged |
+| 4.2.7 | Advanced Dependency Analysis | ✅ fixed | spurious zero-dependent `go` entries dropped; conda-forge now looked up by name on anaconda.org, credited only if it links back |
 | 4.2.8 | Funding Documentation Analysis | ⚪ F2, F6 | award-number regex is DOE/NSF/NIH-shaped only |
 | 4.2.8 | Institutional Affiliation | ⚪ F10, F12 | top-25 sample; free-text `company` often blank |
 | 4.3.1 | **CERT Guidelines Compliance** | ✅ fixed | **#51** — flag-file scan whole-tree (`.cmake`); workflow read hinted-then-all, partial scans now honest |
-| 4.3.1 | **Reliability Trend Analysis** | 🔴 F7 | **#52** — fallback suppressed by one typed issue |
+| 4.3.1 | **Reliability Trend Analysis** | ✅ fixed | **#52**, **#72** — label fallback no longer suppressed by one typed issue; a trend needs a significant change |
 | 4.3.1 | Advanced Static Analysis | ✅ fixed | config paths via RepoTree; workflow read now hinted-then-all |
 | 4.3.1 | Test Coverage Excellence | ⚪ F12 | Codecov-only; near-universally unmeasurable for HPC |
-| 4.3.2 | CI/CD Effectiveness | 🔴 F5, ⚪ F10 | fixed — was zeroing 71% of the portfolio |
+| 4.3.2 | CI/CD Effectiveness | ✅ F5 fixed, ⚪ F10 | was zeroing 71% of the portfolio |
 | 4.3.2 | Testing Framework Excellence | ✅ fixed | `Tests/`, `TESTING/`, `TEST/`, vendored frameworks all case-insensitive now |
 | 4.3.2 | Development Tool Integration | ⚪ F1, F2 | literal config paths at repo root |
 | 4.3.2 | Code Review Quality | ⚪ F10, F9 | last 50 PRs; self-merge conventions differ |
 | 4.3.3 | **Version Control Best Practices** | ✅ fixed | **#53** — CalVer, prefixed/normalized tags, major.minor, compact date; 15/16 flagged repos confirmed live (the 16th, Albany, has no real versioning to detect — see Phase 4) |
-| 4.3.3 | Environment Management | ◐ F1 fixed, F2 open | case-insensitive now; 23 repos still pin deps at an unenumerated nested path (needs a scope decision, see Phase 1 footnote) |
-| 4.3.3 | Containerization Excellence | ◐ F1 fixed, F2 open | case-insensitive now; CI-only Dockerfiles deliberately still excluded (needs a scope decision, see Phase 1 footnote) |
+| 4.3.3 | Environment Management | ✅ fixed | case-insensitive, and environment specs searched tree-wide outside vendored code |
+| 4.3.3 | Containerization Excellence | ✅ fixed | case-insensitive, and container definitions searched tree-wide outside vendored code |
 | 4.3.3 | FAIR4RS / Reproducibility Docs | ⚪ F1, F2 | literal path lists |
-| 4.3.4 | **Documentation Completeness** | 🔴 F1, ⚪ F6 | **#54** — `Docs` fixed; `DOC/` still misses |
+| 4.3.4 | **Documentation Completeness** | ◐ F1 fixed, ⚪ F6 | **#54** — `Docs`/`DOC/` fixed; heading-regex rigidity pending |
 | 4.3.5 | Portable Build System | ✅ fixed | `GNUmakefile.in`, `Makefile.am` (6 autotools repos) both now detected |
 | 4.3.5 | Platform Documentation | ⚪ F6 | README platform-name regex |
 | 4.3.5 | Deployment Environment Testing | ⚪ F10 | workflow scan capped — AMReX scanned 25 of 26 |
 | 4.3.6 | Complexity / Code Quality / Docs Quality | ⚪ F8 | **immune to F1–F3** — reads the recursive tree |
 | 4.3.8 | SBOM / Build Provenance | ⚪ F2, F6, F10 | filename matching only; last 5 releases |
-| — | Catalog repository identity | ◐ pipeline-side fixed | pipeline now skips a 404'd entry loudly instead of scoring nothing silently; the 5 stale entries themselves live in the `dashboard` repo, not fixed here |
+| — | Catalog repository identity | ◐ pipeline-side fixed | pipeline now skips a 404'd entry loudly instead of scoring nothing silently; stale entries are fixed in metrics_packages' `package_config/` files |
 
 ---
 
@@ -286,7 +286,8 @@ indexing both files and (inferred) directories case-insensitively.
 
 **Feasibility, measured:** 64 of 65 repositories return a complete tree.
 Only `llvm/llvm-project` truncates (64,859 paths); Trilinos at 51,729 does not.
-`_check_file_exists` remains available as a fallback for a truncated tree.
+`community_health.py` keeps a per-path check (`_check_file_exists`) for a
+truncated tree.
 
 **This reduces request volume.** Up to ~112 per-path probes per repository
 collapse into one tree call.
@@ -309,11 +310,13 @@ Migration order, by measured exposure:
 migration: `static_analysis.py`'s literal CodeQL-workflow filenames are
 already backed by a whole-directory content-scan fallback (finds ADIOS2's
 `everything.yml`), so it isn't actually exposed to F1/F2 the way the others
-were; `licensing.py` doesn't use a candidate-path list at all — it reads
-GitHub's License API directly.
+were; `licensing.py` asks the forge's license API first, and only then
+probes a literal `LICENSE_PATTERNS` path list.
 
-¹ **Containers/Environment Management are case-insensitive and single-fetch
-now, but still exact-path matching, not regex.** Broadening them to "found
+¹ *Superseded:* container definitions and environment specs are now searched
+tree-wide outside vendored code (see the issue table below). At the time:
+**Containers/Environment Management were case-insensitive and single-fetch,
+but still exact-path matching, not regex.** Broadening them to "found
 anywhere in the tree" was deliberately *not* done: the probe's F2 counts for
 these two categories included CI-only artifacts (e.g. kokkos's
 `scripts/docker/Dockerfile.gcc-10`, built to test compilers, not shipped for
@@ -460,13 +463,13 @@ exists before running any of the three CASS dimensions:
   (the same classic-PAT-lifetime org policy noted throughout this doc) and
   correctly still counted as existing rather than being skipped.
 
-**Not done, and out of scope for this repo:** actually correcting the stale
-catalog entries. The catalog itself
-(`{dashboard}/explore/github-data/intReposInfo.json`) lives in the
-**`dashboard` repo**, not `metrics` — a separate codebase this plan's PRs
-don't touch. What landed here makes the pipeline *notice and skip* a bad
-entry loudly instead of silently scoring on nothing; someone still needs to
-fix the entries themselves in `dashboard`. Known corrections, confirmed live
+**Not done here:** correcting the stale catalog entries themselves. The
+catalog now lives in
+[metrics_packages](https://github.com/corsa-center/metrics_packages)
+(`package_config/*.yaml`); `intReposInfo.json` is generated from the collected
+data. What landed here makes the pipeline *notice and skip* a bad entry loudly
+instead of silently scoring on nothing; the entries are fixed in
+metrics_packages. Known corrections, confirmed live
 via the GitHub API:
 
 | Catalog entry | Correct location |
@@ -547,7 +550,7 @@ with the collectors automatically instead of drifting into its own,
 eventually-wrong idea of what they do. This wasn't hypothetical: a first
 draft reimplemented the version-scheme check as a simplified standalone
 helper, which immediately fell one Phase behind the real
-`_check_semantic_versioning` (missing its Phase 4 release→tags fallback)
+`_check_semantic_versioning` (missing its zero-releases → tags fallback)
 and wrongly re-flagged `sandialabs/Albany` as unresolved. Caught by running
 the probe against the live catalog before committing it, same as every
 other fix in this document.
