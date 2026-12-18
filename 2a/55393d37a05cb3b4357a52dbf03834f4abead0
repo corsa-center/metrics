@@ -1,0 +1,28 @@
+collectors/quality/reliability.py
+  s_59f537bf72ca26::t_b5623342fed8eb 367-368,373,576-598,600
+  s_59f537bf72ca26::t_fcbfefb00f1931 247-250,283,634,661
+  s_59f537bf72ca26::t_90e4ff65af3e27 146-147,417,492-493,496-499
+  s_59f537bf72ca26::t_79d0d372860024 66-74,161-163,165,167-172,194-211
+  s_59f537bf72ca26::t_e2831323798ac4 164
+  s_59f537bf72ca26::t_a2c5d12a88485d 212-213
+tests/test_reliability.py
+  s_59f537bf72ca26::t_13cb421e13d07b 4-5,385-401,404,431-493,530-548,676
+docs/METRICS_CATALOG.md
+  s_59f537bf72ca26::t_3d0f8d3eafefe7 412,414
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "2a55393d37a05cb3b4357a52dbf03834f4abead0",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
