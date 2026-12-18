@@ -161,7 +161,7 @@ class AccessibilityCollector:
                 image = readme_container_image(readme if isinstance(readme, str) else None)
                 if image:
                     result["has_container"] = True
-                    result["container_image"] = f"Published image named in the README: {image}"
+                    result["container_image"] = f"Published container image ({image})"
             if not result["has_portable_build_system"] and tree is not COLLECTION_GAP:
                 package, pyproject_read = await self._python_package(client, ref, result)
                 if package:
@@ -207,8 +207,8 @@ class AccessibilityCollector:
 
         container: Dict[str, List] = {"found": found_files("containers")}
         image = result.get("container_image") or ""
-        if image.startswith("Published image named in the README"):
-            container["found"].append({"text": image, "path": "README"})
+        if image.startswith("Published container image"):
+            container["found"].append({"text": f"{image}, named in the README", "path": "README"})
         elif image:
             container["found"].append({"text": "Listed in the E4S image environment",
                                        "path": "E4S-Project/e4s spack.yaml", "url": _E4S_ENVIRONMENT_PAGE})

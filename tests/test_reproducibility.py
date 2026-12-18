@@ -792,3 +792,15 @@ class TestLatestVersionsShown:
                                "from_tag": True}])
         assert _collect_fake(forge)["categories"]["semantic_versioning"]["example_tags"] == [
             "2.1.2", "v0.31"]
+
+    def test_back_filled_releases_are_dated_by_their_commits(self):
+        # upcxx published its whole release history as Release objects in
+        # 2026; created_at is each tagged commit's date.
+        forge = FakeForge(release_list=[
+            {"tag_name": "upcxx-2023.3.0", "published_at": "2026-04-06T00:00:00Z",
+             "created_at": "2023-03-31T00:00:00Z"},
+            {"tag_name": "upcxx-2025.10.1", "published_at": "2025-11-02T00:00:00Z",
+             "created_at": "2025-11-01T00:00:00Z"},
+        ])
+        semver = _collect_fake(forge)["categories"]["semantic_versioning"]
+        assert semver["example_tags"][0] == "upcxx-2025.10.1"

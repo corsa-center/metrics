@@ -624,7 +624,11 @@ class ReproducibilityCollector:
             # to whatever tags there are.
             return await self._check_tags(client, ref, sample)
 
-        dated.sort(key=lambda r: r.get("published_at") or r.get("created_at") or "", reverse=True)
+        # Dated by the earlier of publish date and the tagged commit's date,
+        # as 4.2.3 does: upcxx back-filled its whole release history in
+        # 2026, which put upcxx-2023.3.0 first by publish date.
+        dated.sort(key=lambda r: min((d for d in (r.get("published_at"), r.get("created_at")) if d),
+                                     default=""), reverse=True)
         tags = [r.get("tag_name", "") for r in dated[:sample]]
         return {**self._summarize_tags(tags), "source": "releases" if releases else "tags"}
 
