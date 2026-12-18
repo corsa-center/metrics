@@ -5,39 +5,19 @@ catalog package information, as well as enabling different catalogs to be implem
 import asyncio
 import base64
 import logging
-import time
 from typing import Dict, Optional, List
 from urllib.parse import urlparse
 
 import httpx
 import yaml
 
+from collectors.rate_limit import MAX_RATE_LIMIT_WAIT, rate_limit_wait as _rate_limit_wait
+
 logger = logging.getLogger(__name__)
 
 
 # Catalog package schema
 PACKAGE_CONFIG_SCHEMA_VERSION = 1
-
-# Longest wait for GitHub's rate limit to reset before giving up on the
-# catalog. Nothing can be collected without it, and the quota is hourly.
-MAX_RATE_LIMIT_WAIT = 20 * 60
-
-
-def _rate_limit_wait(response: httpx.Response) -> Optional[float]:
-    """Seconds until GitHub lets this token make requests again, if the
-    response is a rate limit (Retry-After, or an exhausted quota's
-    x-ratelimit-reset); None for any other response."""
-    if response.status_code not in (403, 429):
-        return None
-    retry_after = response.headers.get("retry-after")
-    if retry_after and retry_after.isdigit():
-        return float(retry_after)
-    if response.headers.get("x-ratelimit-remaining") == "0":
-        reset = response.headers.get("x-ratelimit-reset")
-        if reset and reset.isdigit():
-            return max(0.0, int(reset) - time.time()) + 5
-    return None
-
 
 async def _wait_limit_get(client: httpx.AsyncClient, url: str, headers: Dict[str, str]) -> httpx.Response:
     """GET, waiting out a GitHub rate limit once if it resets within

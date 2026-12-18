@@ -588,6 +588,12 @@ metric_weights:
 Sections with no collector contribute 0 and are excluded from their dimension's
 average rather than dragging it down.
 
+The same holds one level up: a dimension with no scored collector (turned
+off, failed, or every collector gapped) is left out of the overall score, and
+the remaining weights are rescaled to sum to 1. A package with no dimension
+scored has no overall score (`null`) and is left out of the summary's
+averages and score bands.
+
 ---
 
 ## Configuration
