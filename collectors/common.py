@@ -62,6 +62,75 @@ ENVIRONMENT_SPEC_PATTERN = (
     r"|(?:^|/)spack/(?:[^/]+/)*packages/[^/]+/package\.py$"
 )
 
+# Dependency lockfiles, label -> repository-root candidate paths. Shared by
+# 4.3.3 Environment Management and 4.3.8 Dependency Vulnerability Posture so
+# the two sections recognize the same files. Root only: requirements.txt
+# also sits at docs/ and CI paths, where it pins documentation or CI tooling
+# rather than the software's own dependencies.
+LOCKFILES: Dict[str, List[str]] = {
+    "pip lock (requirements.txt)": ["requirements.txt", "requirements/requirements.txt"],
+    "Poetry lock": ["poetry.lock"],
+    "Pipfile.lock": ["Pipfile.lock"],
+    "uv.lock": ["uv.lock"],
+    "pdm.lock": ["pdm.lock"],
+    "conda-lock": ["conda-lock.yml", "conda-lock.yaml"],
+    "pixi.lock": ["pixi.lock"],
+    "package-lock.json": ["package-lock.json"],
+    "yarn.lock": ["yarn.lock"],
+    "Gemfile.lock": ["Gemfile.lock"],
+    "Cargo.lock": ["Cargo.lock"],
+    "go.sum": ["go.sum"],
+    "Julia Manifest.toml": ["Manifest.toml"],
+    "renv.lock": ["renv.lock"],
+}
+
+# An exactly-pinned PyPI requirement: name[extras]==version (or ===).
+_PYPI_PIN_RE = re.compile(
+    r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*===?\s*([A-Za-z0-9][A-Za-z0-9.+!_-]*)$"
+)
+
+
+def requirements_pins(text: str) -> tuple:
+    """(exactly-pinned (name, version) pairs, number of requirement lines)
+    in a requirements.txt. Comments, environment markers and --hash options
+    are stripped and backslash continuations joined; pip options (-r, -e,
+    --index-url) aren't requirements. A file is a lock only when every
+    requirement is pinned: `numpy>=1.20` names a dependency without fixing it.
+    """
+    pins, total = [], 0
+    for raw_line in re.sub(r"\\\r?\n", " ", text).splitlines():
+        line = re.split(r"(?:^|\s)#", raw_line, maxsplit=1)[0].split(";", 1)[0]
+        line = re.sub(r"\s--hash[=\s]\S+", "", line).strip()
+        if not line or line.startswith("-"):
+            continue
+        total += 1
+        match = _PYPI_PIN_RE.match(line)
+        if match:
+            pins.append((match.group(1), match.group(2)))
+    return pins, total
+
+
+# A container image the README tells users to pull or run, or names on a
+# public registry (SCOREC/pcms: `docker pull ghcr.io/scorec/pcms:develop`).
+_REGISTRY_IMAGE = (r"(?:ghcr\.io|quay\.io|docker\.io|registry\.gitlab\.com|"
+                   r"hub\.docker\.com/r)/[\w.-]+/[\w./-]*[\w-](?::[\w.-]+)?")
+_README_IMAGE_RE = re.compile(
+    rf"\b({_REGISTRY_IMAGE})"
+    r"|\b(?:docker|podman)\s+(?:pull|run)\b[^\n`]*?\s([a-z0-9][\w.-]*/[\w.-]+(?::[\w.-]+)?)(?=[\s`]|$)"
+    r"|\b(?:singularity|apptainer)\s+(?:pull|build|run|exec)\b[^\n`]*?\s((?:docker|oras|library)://\S+)",
+    re.I | re.M,
+)
+
+
+def readme_container_image(text: Optional[str]) -> Optional[str]:
+    """The first published container image a README names, or None."""
+    if not text:
+        return None
+    match = _README_IMAGE_RE.search(text)
+    if not match:
+        return None
+    return next(g for g in match.groups() if g)
+
 
 # Community channels a README can link to, shared by Multi-Channel
 # Communication (4.2.3) and Decision-Making Visibility (4.2.6).
