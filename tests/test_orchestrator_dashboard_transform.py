@@ -382,6 +382,23 @@ class TestWriteMetrics:
         assert "org/pkg" in all_packages
         assert "org/pkg2" in all_packages
 
+    def test_unscored_packages_are_left_out_of_averages_and_bands(self, orchestrator, tmp_path):
+        summary_file = tmp_path / "orchestrator_summary.json"
+        metrics = {
+            "org/a": {**_base_metrics(), "overall_score": 80},
+            "org/b": {**_base_metrics(), "overall_score": None},
+        }
+        orchestrator.write_summary(summary_file, metrics, {"org/c": None, "org/d": 40})
+        summary = json.loads(summary_file.read_text())
+        assert summary["total_packages"] == 2
+        assert summary["unscored_packages"] == 1
+        assert summary["avg_overall_score"] == 80
+        assert summary["packages_by_score"]["needs_improvement (0-39)"] == 0
+        assert summary["top_packages"] == [["org/a", 80]]
+        assert summary["total_packages_overall"] == 4
+        assert summary["avg_overall_score_overall"] == 60
+        assert summary["all_packages"]["org/b"] is None
+
 
     def test_metrics_json_layout(self, orchestrator, tmp_path):
         # #105: the formatted sections under `formatted` only, and the

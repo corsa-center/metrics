@@ -418,8 +418,16 @@ class MetricsOrchestrator:
         impact: Dict,
         ecosystem: Dict,
         quality: Dict,
-    ) -> int:
-        """Calculate weighted overall sustainability score based on 3 dimensions
+    ) -> Optional[int]:
+        """Weighted average of the dimensions that produced a score.
+
+        A dimension is present when at least one of its sub-collectors was
+        scored (`score_components` is non-empty). One that was turned off,
+        raised, was skipped, or had every sub-collector gap still reports
+        score 0.0, but counting that 0 would drag the overall score down for
+        data that was never measured. So absent dimensions are left out and
+        the remaining weights are renormalised. None when no dimension is
+        present.
 
         Default weights (can be configured):
         - Impact: 33%
@@ -427,22 +435,19 @@ class MetricsOrchestrator:
         - Quality: 33%
         """
         weights = self._metric_weights()
-        impact_weight = weights["impact"]
-        ecosystem_weight = weights["ecosystem"]
-        quality_weight = weights["quality"]
-
-        # Extract scores from dimension results
-        impact_score = impact.get("score", 0)
-        ecosystem_score = ecosystem.get("score", 0)
-        quality_score = quality.get("score", 0)
-
-        # Calculate weighted average
-        overall = (
-            impact_score * impact_weight
-            + ecosystem_score * ecosystem_weight
-            + quality_score * quality_weight
-        )
-
+        present = [
+            (result.get("score", 0), weights[name])
+            for name, result in (
+                ("impact", impact),
+                ("ecosystem", ecosystem),
+                ("quality", quality),
+            )
+            if result.get("score_components")
+        ]
+        total_weight = sum(weight for _, weight in present)
+        if total_weight <= 0:
+            return None
+        overall = sum(score * weight for score, weight in present) / total_weight
         return int(round(overall))
 
     async def process_all_software(
@@ -523,51 +528,41 @@ class MetricsOrchestrator:
         for k, v in metrics.items():
             all_packages[k] = v["overall_score"]
 
+        # A package with no dimension present has no overall score (None);
+        # it is counted in the totals but left out of averages and bands.
+        scored = {k: m["overall_score"] for k, m in metrics.items()
+                  if m["overall_score"] is not None}
+        scored_overall = {k: v for k, v in all_packages.items() if v is not None}
+
         summary_report = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "total_packages": len(metrics),
-            "avg_overall_score": sum(m["overall_score"] for m in metrics.values())
-            / len(metrics)
-            if metrics
+            "unscored_packages": len(metrics) - len(scored),
+            "avg_overall_score": sum(scored.values()) / len(scored)
+            if scored
             else 0,
             "packages_by_score": {
-                "excellent (80-100)": sum(
-                    1 for m in metrics.values() if m["overall_score"] >= 80
-                ),
-                "good (60-79)": sum(
-                    1 for m in metrics.values() if 60 <= m["overall_score"] < 80
-                ),
-                "fair (40-59)": sum(
-                    1 for m in metrics.values() if 40 <= m["overall_score"] < 60
-                ),
-                "needs_improvement (0-39)": sum(
-                    1 for m in metrics.values() if m["overall_score"] < 40
-                ),
+                "excellent (80-100)": sum(1 for v in scored.values() if v >= 80),
+                "good (60-79)": sum(1 for v in scored.values() if 60 <= v < 80),
+                "fair (40-59)": sum(1 for v in scored.values() if 40 <= v < 60),
+                "needs_improvement (0-39)": sum(1 for v in scored.values() if v < 40),
             },
             "top_packages": sorted(
-                [(k, v["overall_score"]) for k, v in metrics.items()],
+                scored.items(),
                 key=lambda x: x[1],
                 reverse=True,
             )[:10],
             "total_packages_overall": len(all_packages),
-            "avg_overall_score_overall": sum(v for v in all_packages.values()) / len(
-                all_packages) if all_packages else 0,
+            "avg_overall_score_overall": sum(scored_overall.values()) / len(
+                scored_overall) if scored_overall else 0,
             "packages_by_score_overall": {
-                "excellent (80-100)": sum(
-                    1 for v in all_packages.values() if v >= 80
-                ),
-                "good (60-79)": sum(
-                    1 for v in all_packages.values() if 60 <= v < 80
-                ),
-                "fair (40-59)": sum(
-                    1 for v in all_packages.values() if 40 <= v < 60
-                ),
-                "needs_improvement (0-39)": sum(
-                    1 for v in all_packages.values() if v < 40
-                ),
+                "excellent (80-100)": sum(1 for v in scored_overall.values() if v >= 80),
+                "good (60-79)": sum(1 for v in scored_overall.values() if 60 <= v < 80),
+                "fair (40-59)": sum(1 for v in scored_overall.values() if 40 <= v < 60),
+                "needs_improvement (0-39)": sum(1 for v in scored_overall.values() if v < 40),
             },
             "top_packages_overall": sorted(
-                [(k, v) for k, v in all_packages.items()],
+                scored_overall.items(),
                 key=lambda x: x[1],
                 reverse=True,
             )[:10],

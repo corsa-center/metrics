@@ -111,7 +111,8 @@ class TestCollectAllMetrics:
         # It used to be passed on as the exception object, and the overall
         # score's .get("score") then crashed the whole package.
         o = MetricsOrchestrator(config_path="config/orchestrator.yaml")
-        dim = {"dimension": "x", "score": 50.0, "max_score": 100.0}
+        dim = {"dimension": "x", "score": 50.0, "max_score": 100.0,
+               "score_components": {"some_collector": 50.0}}
         with patch.object(o, "_update_repo_info", new=AsyncMock(return_value=(True, ""))), \
              patch.object(o.dependency_collector, "collect", new=AsyncMock(return_value={})), \
              patch.object(o.dimensions["impact"], "collect", new=AsyncMock(side_effect=RuntimeError("boom"))), \
@@ -120,8 +121,66 @@ class TestCollectAllMetrics:
             metrics = asyncio.run(o.collect_all_metrics(dict(PACKAGE)))
         assert metrics["dimensions"]["impact"] == {"dimension": "impact", "score": 0.0, "max_score": 100.0}
         assert metrics["dimensions"]["ecosystem"] == dim
+        # The raised dimension is absent, not a 0: the average is over the
+        # two that were scored.
+        assert metrics["overall_score"] == 50
+
+
+def _dim(score):
+    """A dimension result that was scored over one sub-collector."""
+    return {"dimension": "x", "score": score, "max_score": 100.0,
+            "score_components": {"c": score}}
+
+
+def _absent():
+    """What a dimension reports when it was off, raised or fully gapped."""
+    return {"dimension": "x", "score": 0.0, "max_score": 100.0}
+
+
+class TestOverallScore:
+    @pytest.fixture
+    def o(self):
+        return MetricsOrchestrator(config_path="config/orchestrator.yaml")
+
+    def test_all_dimensions_present_is_the_weighted_average(self, o):
         w = o._metric_weights()
-        assert metrics["overall_score"] == round(50 * w["ecosystem"] + 50 * w["quality"])
+        expected = round((60 * w["impact"] + 70 * w["ecosystem"] + 80 * w["quality"])
+                         / sum(w.values()))
+        assert o._calculate_overall_score(_dim(60), _dim(70), _dim(80)) == expected
+
+    def test_an_absent_dimension_is_left_out_not_counted_as_zero(self, o):
+        assert o._calculate_overall_score(_absent(), _dim(80), _dim(80)) == 80
+
+    def test_a_dimension_with_no_scored_components_is_absent(self, o):
+        gapped = {**_absent(), "score_components": {}}
+        assert o._calculate_overall_score(gapped, _dim(40), _absent()) == 40
+
+    def test_a_scored_zero_still_counts(self, o):
+        w = o._metric_weights()
+        expected = round(100 * w["ecosystem"] / (w["impact"] + w["ecosystem"]))
+        assert o._calculate_overall_score(_dim(0), _dim(100), _absent()) == expected
+
+    def test_no_dimension_present_has_no_overall_score(self, o):
+        assert o._calculate_overall_score(_absent(), _absent(), _absent()) is None
+
+    def test_impact_records_its_citation_score_as_a_component(self, monkeypatch):
+        collector = ImpactDimensionCollector(ON)
+        monkeypatch.setattr(collector, "forge_for", lambda package: object())
+
+        class _Citations:
+            def __init__(self, config, forge):
+                pass
+
+            async def collect(self, package):
+                return self.result
+
+        _Citations.result = {"score": 30.0}
+        monkeypatch.setattr("collectors.impact.citation.CitationMetricCollector", _Citations)
+        assert asyncio.run(collector.collect(dict(PACKAGE)))["score_components"] == {"citation": 30.0}
+
+        _Citations.result = {"score": None}
+        result = asyncio.run(collector.collect(dict(PACKAGE)))
+        assert result["score_components"] == {} and result["score"] == 0
 
 
 class TestRobustness:

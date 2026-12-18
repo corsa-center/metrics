@@ -41,11 +41,17 @@ class ImpactDimensionCollector(DimensionCollector):
                 from collectors.impact.citation import CitationMetricCollector
 
                 result = await CitationMetricCollector(self.config, forge).collect(package)
+                score = result.get("score") if isinstance(result, dict) else None
+                scored = isinstance(score, (int, float)) and not isinstance(score, bool)
                 return {
                     "dimension": "impact",
-                    "score": result.get("score", 0) if result else 0,
+                    "score": score if scored else 0,
                     "max_score": 100.0,
                     "sub_results": result,
+                    # Like the other dimensions': what the score was taken
+                    # over. Empty when citations produced no score, so the
+                    # overall score leaves Impact out.
+                    "score_components": {"citation": score} if scored else {},
                 }
             except Exception as e:
                 logger.error(f"Citation collection failed for {package['name']}: {e}")

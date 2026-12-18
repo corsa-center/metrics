@@ -634,6 +634,12 @@ The weights aren't renormalized: a dimension turned off under `collectors:`
 scores 0 and still carries its weight. Stub sections (4.1.2, 4.3.7) play no
 part in any score.
 
+The same holds one level up: a dimension with no scored collector (turned
+off, failed, or every collector gapped) is left out of the overall score, and
+the remaining weights are rescaled to sum to 1. A package with no dimension
+scored has no overall score (`null`) and is left out of the summary's
+averages and score bands.
+
 ---
 
 ## Configuration

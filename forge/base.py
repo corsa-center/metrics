@@ -12,6 +12,8 @@ import httpx
 import logging
 from typing import Dict, Optional
 
+from collectors.rate_limit import MAX_RATE_LIMIT_WAIT, rate_limit_wait
+
 logger = logging.getLogger(__name__)
 
 # Normalized repository info, or None (confirmed absent) / COLLECTION_GAP.
@@ -110,10 +112,9 @@ COLLECTION_GAP = _CollectionGap()
 
 # Every collector builds its own httpx client, so this has to be module-level
 # (not per-instance) to actually coalesce requests issued by different
-# collector objects for the same package. One process per orchestrator run,
-# so it's never cleared -- at most ~1 entry per tracked package, trivial
-# memory, and each URL is only ever fetched during that package's brief
-# collection window anyway.
+# collector objects for the same package. One process per orchestrator run;
+# successes stay for the run (at most ~1 entry per tracked package), failures
+# are dropped so the next collector asks again (see _deduped).
 _repo_info_cache: Dict[str, "asyncio.Future[httpx.Response]"] = {}
 
 # The bare repo-info endpoint, no query string -- confirmed independently
@@ -147,8 +148,10 @@ class RetryingTransport(httpx.AsyncBaseTransport):
     data" instead of being retried -- turned up in three places.
 
     A plain permission 403 (private repo, bad token) is NOT retried: only a
-    403 carrying a Retry-After header is treated as the throttle it actually
-    is. This is deliberately narrower than message-sniffing for "secondary
+    403 carrying a Retry-After header, or an exhausted quota's
+    x-ratelimit-reset (see collectors.rate_limit.rate_limit_wait), is treated
+    as the throttle it actually is. A reset further off than
+    MAX_RATE_LIMIT_WAIT is not waited for. This is deliberately narrower than message-sniffing for "secondary
     rate limit"/"abuse" text: a first version did that too, and multiplying
     every throttled call across ~20 collectors x 70+ packages up to 3x each
     pushed total request volume for a full run past GitHub's 5,000/hour
@@ -189,7 +192,24 @@ class RetryingTransport(httpx.AsyncBaseTransport):
         if future is None:
             future = asyncio.ensure_future(self._request_with_retry(request))
             _repo_info_cache[key] = future
-        return await future
+        try:
+            response = await future
+        except BaseException:
+            self._forget(key, future)
+            raise
+        # Only a success is kept. A rate limit, server error or network
+        # failure would otherwise be replayed to every later collector for
+        # the rest of the run; callers already awaiting this future still
+        # share its result, so a burst is still one request.
+        if response.status_code != 200:
+            self._forget(key, future)
+        return response
+
+    @staticmethod
+    def _forget(key: str, future: "asyncio.Future[httpx.Response]") -> None:
+        """Drop `future` from the cache, unless a retry has already replaced it."""
+        if _repo_info_cache.get(key) is future:
+            del _repo_info_cache[key]
 
     async def _request_with_retry(self, request: httpx.Request) -> httpx.Response:
         response: Optional[httpx.Response] = None
@@ -199,26 +219,34 @@ class RetryingTransport(httpx.AsyncBaseTransport):
                 await response.aread()
                 return response
 
-            retry_after = response.headers.get("Retry-After")
-            if response.status_code == 403 and not retry_after:
+            wait = rate_limit_wait(response)
+            if response.status_code == 403 and wait is None:
                 await response.aread()
                 # COLLECTION-GAP: grep-able tag so "why is this metric
                 # empty" can be answered from orchestrator.log instead of
                 # reproducing the collector locally by hand, which is how
                 # every gap in the 2026-09-16 incident actually got
                 # diagnosed. Not a 404 (that's a trustworthy "confirmed
-                # absent", not a gap) -- this is specifically a 403 with no
-                # Retry-After, i.e. a permission error or primary quota
-                # exhaustion, neither of which retrying would have fixed.
+                # absent", not a gap) -- this is specifically a 403 with
+                # neither Retry-After nor an exhausted quota's reset time,
+                # i.e. a permission error, which retrying wouldn't fix.
                 logger.warning(
                     f"COLLECTION-GAP url={request.url} status=403 "
                     f"reason=not_retried_no_retry_after"
                 )
                 return response
 
+            if wait is not None and wait > MAX_RATE_LIMIT_WAIT:
+                await response.aread()
+                logger.warning(
+                    f"COLLECTION-GAP url={request.url} status={response.status_code} "
+                    f"reason=rate_limit_reset_too_far wait_s={wait:.0f}"
+                )
+                return response
+
             if attempt < _RETRY_ATTEMPTS - 1:
                 await response.aread()
-                delay = float(retry_after) if retry_after else min(30, 3 * (2 ** attempt))
+                delay = wait if wait is not None else min(30, 3 * (2 ** attempt))
                 logger.debug(
                     f"HTTP {response.status_code} from {request.url}, retrying in {delay:.0f}s"
                 )

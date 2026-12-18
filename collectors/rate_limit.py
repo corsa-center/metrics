@@ -19,6 +19,7 @@ concern, not just a politeness one.
 import asyncio
 import logging
 import time
+from email.utils import parsedate_to_datetime
 from typing import Optional
 
 import httpx
@@ -65,6 +66,48 @@ class _MinuteLimiter:
                 await asyncio.sleep(wait)
 
 
+# Longest wait for a rate limit to reset before giving up on the request.
+# The primary quota is hourly; waiting out most of it beats reporting every
+# remaining metric as a gap.
+MAX_RATE_LIMIT_WAIT = 20 * 60
+
+# Margin past the advertised reset time, for clock skew between us and the
+# API server.
+_RESET_MARGIN_SECONDS = 5
+
+
+def rate_limit_wait(response) -> Optional[float]:
+    """Seconds until the API accepts requests again, if `response` is a rate
+    limit; None for any other response.
+
+    Reads, in order: Retry-After (seconds or an HTTP date), then an exhausted
+    quota's reset time -- GitHub's x-ratelimit-reset or GitLab's
+    ratelimit-reset, both epoch seconds, sent with remaining == 0. A 403
+    with none of these is a permission error, not a rate limit.
+    """
+    if response.status_code not in (403, 429):
+        return None
+    headers = httpx.Headers(response.headers)
+
+    retry_after = (headers.get("retry-after") or "").strip()
+    if retry_after:
+        try:
+            return max(0.0, float(retry_after))
+        except ValueError:
+            try:
+                when = parsedate_to_datetime(retry_after).timestamp()
+                return max(0.0, when - time.time())
+            except (TypeError, ValueError):
+                pass
+
+    for prefix in ("x-ratelimit-", "ratelimit-"):
+        if headers.get(prefix + "remaining") == "0":
+            reset = headers.get(prefix + "reset") or ""
+            if reset.isdigit():
+                return max(0.0, int(reset) - time.time()) + _RESET_MARGIN_SECONDS
+    return None
+
+
 # One limiter per process, shared by every collector that searches.
 search_limiter = _MinuteLimiter(_SEARCH_PER_MINUTE)
 
@@ -74,9 +117,10 @@ async def search_get(
 ) -> Optional[httpx.Response]:
     """GET a search URL under the shared throttle, retrying on rate limits.
 
-    Honours Retry-After when GitHub sends it, and treats 403 as a secondary
-    rate limit rather than a permanent failure — that is how GitHub signals
-    "too fast", and giving up on it silently produces a wrong answer.
+    Waits as long as the rate-limit headers say (see rate_limit_wait), up to
+    MAX_RATE_LIMIT_WAIT, and treats a bare 403 as a secondary rate limit
+    rather than a permanent failure -- that is how GitHub signals "too
+    fast", and giving up on it silently produces a wrong answer.
     """
     for attempt in range(attempts):
         await search_limiter.acquire()
@@ -92,10 +136,15 @@ async def search_get(
         if resp.status_code == 200:
             return resp
         if resp.status_code in (403, 429) and attempt < attempts - 1:
-            retry_after = resp.headers.get("Retry-After")
-            delay = float(retry_after) if retry_after else min(60, 5 * (2 ** attempt))
+            wait = rate_limit_wait(resp)
+            if wait is not None and wait > MAX_RATE_LIMIT_WAIT:
+                logger.warning(
+                    f"Search rate limit resets in {wait / 60:.0f} min; not waiting"
+                )
+                return None
+            delay = wait if wait is not None else min(60, 5 * (2 ** attempt))
             logger.debug(f"Search {resp.status_code}, backing off {delay:.0f}s")
             await asyncio.sleep(delay)
             continue
-        return resp if resp.status_code == 200 else None
+        return None
     return None

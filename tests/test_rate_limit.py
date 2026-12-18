@@ -3,7 +3,11 @@
 import asyncio
 
 
-from collectors.rate_limit import _MinuteLimiter, search_get
+import time
+from email.utils import formatdate
+
+from collectors import rate_limit
+from collectors.rate_limit import _MinuteLimiter, rate_limit_wait, search_get
 
 
 class _Resp:
@@ -114,6 +118,68 @@ class TestSearchGet:
     def test_non_rate_limit_error_is_not_retried(self, monkeypatch):
         monkeypatch.setattr("collectors.rate_limit.asyncio.sleep", _noop)
         client = _Client([_Resp(404), _Resp(200)])
+        assert asyncio.run(search_get(client, "http://x", {})) is None
+        assert client.calls == 1
+
+
+class TestRateLimitWait:
+    def test_retry_after_seconds(self):
+        assert rate_limit_wait(_Resp(429, headers={"Retry-After": "7"})) == 7.0
+
+    def test_retry_after_http_date(self):
+        when = formatdate(time.time() + 120, usegmt=True)
+        assert 115 <= rate_limit_wait(_Resp(429, headers={"Retry-After": when})) <= 121
+
+    def test_github_exhausted_quota_waits_until_reset(self):
+        reset = str(int(time.time()) + 600)
+        wait = rate_limit_wait(_Resp(403, headers={
+            "X-RateLimit-Remaining": "0", "X-RateLimit-Reset": reset}))
+        assert 600 <= wait <= 606
+
+    def test_gitlab_exhausted_quota_waits_until_reset(self):
+        reset = str(int(time.time()) + 90)
+        wait = rate_limit_wait(_Resp(429, headers={
+            "RateLimit-Remaining": "0", "RateLimit-Reset": reset}))
+        assert 90 <= wait <= 96
+
+    def test_a_reset_in_the_past_waits_only_the_margin(self):
+        reset = str(int(time.time()) - 30)
+        wait = rate_limit_wait(_Resp(403, headers={
+            "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset}))
+        assert 0 < wait <= 5
+
+    def test_quota_left_is_not_a_rate_limit(self):
+        assert rate_limit_wait(_Resp(403, headers={"x-ratelimit-remaining": "12"})) is None
+        assert rate_limit_wait(_Resp(403)) is None
+
+    def test_only_403_and_429(self):
+        assert rate_limit_wait(_Resp(200, headers={"Retry-After": "7"})) is None
+        assert rate_limit_wait(_Resp(503, headers={"Retry-After": "7"})) is None
+
+
+class TestSearchGetReset:
+    def test_waits_for_the_quota_reset(self, monkeypatch):
+        seen = []
+
+        async def record(delay):
+            seen.append(delay)
+
+        monkeypatch.setattr("collectors.rate_limit.asyncio.sleep", record)
+        reset = str(int(time.time()) + 45)
+        client = _Client([
+            _Resp(403, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": reset}),
+            _Resp(200),
+        ])
+        assert asyncio.run(search_get(client, "http://x", {})) is not None
+        assert any(45 <= d <= 51 for d in seen)
+
+    def test_does_not_wait_past_the_limit(self, monkeypatch):
+        monkeypatch.setattr("collectors.rate_limit.asyncio.sleep", _noop)
+        reset = str(int(time.time()) + rate_limit.MAX_RATE_LIMIT_WAIT + 600)
+        client = _Client([
+            _Resp(403, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": reset}),
+            _Resp(200),
+        ])
         assert asyncio.run(search_get(client, "http://x", {})) is None
         assert client.calls == 1
 
