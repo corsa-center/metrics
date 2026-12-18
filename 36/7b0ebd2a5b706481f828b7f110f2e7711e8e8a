@@ -1,0 +1,23 @@
+collectors/ecosystem/collaboration.py
+  s_59f537bf72ca26::t_9c70d81da08f35 79
+collectors/ecosystem/funding.py
+  s_59f537bf72ca26::t_9c70d81da08f35 511
+docs/METRIC_BLIND_SPOTS.md
+  s_59f537bf72ca26::t_9c70d81da08f35 231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "367b0ebd2a5b706481f828b7f110f2e7711e8e8a",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
