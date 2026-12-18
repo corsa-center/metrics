@@ -1,0 +1,19 @@
+README.md
+  s_d94cbc3d07a552::t_e36524bc40f433 1,12,74,76,96,183
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8cdf7f487dcfc170cd2b83c25d683dda68667094",
+  "prompts": {},
+  "sessions": {
+    "s_d94cbc3d07a552": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4713d4c6-d82f-4afb-bfb5-0f5ff43e1dab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
