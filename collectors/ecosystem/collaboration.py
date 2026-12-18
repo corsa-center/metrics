@@ -19,8 +19,8 @@ repo — HDF5's Spack entry points at support.hdfgroup.org, so the repository-UR
 lookup alone misses the single most relevant package manager for this portfolio.
 
 PyPI is looked up by name for the same reason: a C++ project's Python bindings
-often name its website, not its repository (Tasmanian's PyPI project links to
-tasmanian.ornl.gov), so the repository-URL lookup misses them. A name the
+often name the project's website, not its repository, so the repository-URL
+lookup misses them. A name the
 repository's own pyproject.toml or setup.py declares is credited, since the
 repository ships that package's source; the repository's name is credited
 only if the PyPI package links back. The catalog entry can also name the

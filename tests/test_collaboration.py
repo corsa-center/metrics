@@ -554,12 +554,12 @@ class TestSpackFromOrchestratorMatch:
 
 
 class TestPyPILookup:
-    """Tasmanian's PyPI project links to tasmanian.ornl.gov, not its
-    repository, so the repository-URL lookup misses it (corsa-center/metrics#141)."""
+    """A PyPI project that links to the project's website, not its
+    repository, which the repository-URL lookup misses."""
 
-    RECORD = {"ecosystem": "pypi", "name": "tasmanian", "homepage": "https://tasmanian.ornl.gov",
-              "repository_url": "https://github.com/mkstoyanov/tasmanian_aux_files",
-              "install_command": "pip install tasmanian", "registry_url": "https://pypi.org/project/tasmanian/",
+    RECORD = {"ecosystem": "pypi", "name": "pkg", "homepage": "https://pkg.example.org",
+              "repository_url": "https://github.com/someone/pkg_aux_files",
+              "install_command": "pip install pkg", "registry_url": "https://pypi.org/project/pkg/",
               "dependent_packages_count": 0, "dependent_repos_count": 1, "downloads": 648,
               "downloads_period": "last-month"}
 
@@ -575,57 +575,57 @@ class TestPyPILookup:
         trace = {}
         with patch.object(collector, "_get_json", side_effect=get_json), \
              patch.object(collector, "_shipped_python_names", new=AsyncMock(return_value=[])):
-            result = asyncio.run(collector._lookup_pypi(None, "ORNL", "TASMANIAN", trace, pypi_package))
+            result = asyncio.run(collector._lookup_pypi(None, "owner", "PKG", trace, pypi_package))
         return result, trace, urls
 
     def test_unlinked_package_is_not_credited(self):
         result, trace, _ = self._lookup(self.RECORD)
         assert result is None
-        assert trace["unlinked"] == [{"name": "tasmanian", "url": "https://pypi.org/project/tasmanian/"}]
+        assert trace["unlinked"] == [{"name": "pkg", "url": "https://pypi.org/project/pkg/"}]
 
     def test_catalog_named_package_is_credited(self):
-        result, trace, urls = self._lookup(self.RECORD, pypi_package="tasmanian")
-        assert result["ecosystem"] == "pypi" and result["install_command"] == "pip install tasmanian"
-        assert urls == ["https://packages.ecosyste.ms/api/v1/registries/pypi.org/packages/tasmanian"]
+        result, trace, urls = self._lookup(self.RECORD, pypi_package="pkg")
+        assert result["ecosystem"] == "pypi" and result["install_command"] == "pip install pkg"
+        assert urls == ["https://packages.ecosyste.ms/api/v1/registries/pypi.org/packages/pkg"]
 
     def test_package_linking_back_is_credited(self):
-        record = {**self.RECORD, "metadata": {"project_urls": {"Source": "https://github.com/ORNL/TASMANIAN"}}}
+        record = {**self.RECORD, "metadata": {"project_urls": {"Source": "https://github.com/owner/PKG"}}}
         result, _, _ = self._lookup(record)
-        assert result["name"] == "tasmanian"
+        assert result["name"] == "pkg"
 
     def test_package_the_repository_declares_is_credited(self):
-        # Tasmanian's InterfacePython/PipInstaller/pyproject.toml declares
-        # name = "Tasmanian": the repository ships that package's source.
+        # The repository's bindings/python/pyproject.toml declares
+        # name = "Pkg": the repository ships that package's source.
         from tests.fakes import FakeForge
         collector = CollaborationCollector(FakeForge())
 
         async def get_json(client, url):
-            return self.RECORD if url.endswith("/tasmanian") else None
+            return self.RECORD if url.endswith("/pkg") else None
 
         with patch.object(collector, "_get_json", side_effect=get_json), \
-             patch.object(collector, "_shipped_python_names", new=AsyncMock(return_value=["Tasmanian"])):
-            result = asyncio.run(collector._lookup_pypi(None, "ORNL", "TASMANIAN", {}))
-        assert result["ecosystem"] == "pypi" and result["name"] == "tasmanian"
+             patch.object(collector, "_shipped_python_names", new=AsyncMock(return_value=["Pkg"])):
+            result = asyncio.run(collector._lookup_pypi(None, "owner", "PKG", {}))
+        assert result["ecosystem"] == "pypi" and result["name"] == "pkg"
 
     def test_declared_names_are_read_from_the_projects_own_packaging(self):
         from tests.fakes import FakeForge
         forge = FakeForge(files={
-            "InterfacePython/PipInstaller/pyproject.toml": '[project]\nname = "Tasmanian"\n',
-            "InterfacePython/PipInstaller/setup.py": "setup(\n    name='Tasmanian',\n)\n",
-            "python/setup.py": 'setup(name="tsg-extras")\n',
+            "bindings/python/pyproject.toml": '[project]\nname = "Pkg"\n',
+            "bindings/python/setup.py": "setup(\n    name='Pkg',\n)\n",
+            "python/setup.py": 'setup(name="pkg-extras")\n',
             "pyproject.toml": "[tool.ruff]\nline-length = 99\n",
             "examples/demo/setup.py": "setup(name='demo')\n",
             "third_party/x/pyproject.toml": '[project]\nname = "x"\n',
         })
         names = asyncio.run(CollaborationCollector(forge)._shipped_python_names(None, "o/declared"))
-        assert names == ["tsg-extras", "Tasmanian"]
+        assert names == ["pkg-extras", "Pkg"]
 
     def test_unlinked_package_is_named_in_evidence(self):
-        lookups = {"pypi": {"names": ["tasmanian"], "failed": False,
-                            "unlinked": [{"name": "tasmanian", "url": None}]}}
+        lookups = {"pypi": {"names": ["pkg"], "failed": False,
+                            "unlinked": [{"name": "pkg", "url": None}]}}
         ev = CollaborationCollector._registry_evidence([], lookups)
         assert "no pyproject.toml or setup.py" in ev["missing"][0]["text"]
-        assert {"text": "PyPI packages looked for by name", "paths": [{"path": "tasmanian"}]} in ev["searched"]
+        assert {"text": "PyPI packages looked for by name", "paths": [{"path": "pkg"}]} in ev["searched"]
 
 
 class TestFailedLookups:

@@ -48,13 +48,13 @@ _README_SECTIONS = {
 }
 README_SECTION_TERMS = {label: ", ".join(words) for label, words in _README_SECTION_WORDS.items()}
 
-# Doxygen/ holds Tasmanian's whole manual: the .md pages and the CMake that
-# builds them (corsa-center/metrics#141).
+# A Doxygen/ directory can hold a project's whole manual: the .md pages and
+# the CMake that builds them.
 _DOC_DIRECTORIES = ["docs", "doc", "documentation", "doxygen"]
 
-# Directories of worked examples, at any depth: Tasmanian keeps one per module
-# (SparseGrids/Examples/, DREAM/Examples/) and says so in body text, not a
-# heading (corsa-center/metrics#141).
+# Directories of worked examples, at any depth: a project may keep one per
+# module (solver/Examples/, io/Examples/) and point to them in body text, not
+# a heading.
 _EXAMPLE_DIRECTORY = re.compile(r"(?:^|/)(examples?|demos?|tutorials?)/", re.IGNORECASE)
 _EXAMPLE_DIRECTORIES_SHOWN = 3
 

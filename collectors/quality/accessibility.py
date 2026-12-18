@@ -106,8 +106,7 @@ _TREE_PATTERNS = {
     for label, pattern in CONTAINER_FILE_PATTERNS.items() if label != "docker-compose"
 }
 # A Python package kept below the root, as a C++ project's bindings often are
-# (Tasmanian's InterfacePython/PipInstaller/pyproject.toml,
-# corsa-center/metrics#141). Not one under tests, examples or docs.
+# (bindings/python/pyproject.toml). Not one under tests, examples or docs.
 _TREE_PATTERNS.update({
     ("python_packaging", name): rf"(?:^|/){re.escape(name)}$"
     for name in _CHECKS["python_packaging"]

@@ -128,7 +128,7 @@ class TestCoverageRow:
         return next(line for line in html.split("\n") if "Test Coverage Excellence" in line)
 
     def test_no_public_report_is_not_a_fail(self):
-        # Tasmanian measures coverage offline (corsa-center/metrics#141).
+        # A project may measure coverage offline and publish nothing.
         row = self._row({"coverage_exists": False, "coverage_in_ci": None})
         assert "Unavailable" in row and "✗" not in row
         assert "No public coverage report found" in row

@@ -283,7 +283,7 @@ ADIOS2 53%, zfp 93%.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Advanced Dependency Analysis | ✅ | ≥2 distinct package ecosystems carrying the software | ecosyste.ms by repository URL; Spack via the orchestrator's Spack match; conda-forge looked up by name on anaconda.org, and PyPI by name on ecosyste.ms, each counted only when its metadata links back to the repository; a PyPI package is also counted when a `pyproject.toml` or `setup.py` in the project's own code declares its name (Tasmanian's `InterfacePython/PipInstaller/`), or the catalog names it as `pypi_package`. A lookup that gets no answer leaves the row unavailable rather than failed |
+| Advanced Dependency Analysis | ✅ | ≥2 distinct package ecosystems carrying the software | ecosyste.ms by repository URL; Spack via the orchestrator's Spack match; conda-forge looked up by name on anaconda.org, and PyPI by name on ecosyste.ms, each counted only when its metadata links back to the repository; a PyPI package is also counted when a `pyproject.toml` or `setup.py` in the project's own code declares its name (`bindings/python/pyproject.toml`), or the catalog names it as `pypi_package`. A lookup that gets no answer leaves the row unavailable rather than failed |
 | Cross-project Reference Detection | 🔲 | — | the report specifies AI analysis of issues and PRs |
 | Interoperability Assessment | 🔲 | — | needs domain-specific standards knowledge |
 | Collaboration Network Analysis | ✅ | ≥10 dependent packages **or** ≥50 dependent repositories | registry dependents (ecosyste.ms, Spack, conda-forge), plus source-level dependents from the project's [dependency-audit](https://github.com/corsa-center/dependent-audit) graph in `corsa-center/project-dependent-tracking` (high/medium-confidence `DEPENDS_ON` edges from other organizations; vendored copies and mirrors excluded). The larger repository count stands. Without an audit graph, a registry shortfall is *not collected* — registries can't see code consumed from source — while a registry count that already clears the bar still passes |
@@ -458,7 +458,7 @@ dropped and the remaining weights renormalized, not counted as 0.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | User Experience Assessment | 🔲 | — | the report specifies the UEQ instrument, which needs a survey |
-| Documentation Completeness Analysis | ✅ | README covers ≥3 of 4 core sections (installation / usage / examples / support); or, with ≥1 section, a `docs/` tree **and** a published site | README headings, and link text that starts with a section keyword ("Getting Started…", "Contact Us"); examples also covered by `examples/`, `demos/` or `tutorials/` directories anywhere outside vendored code (`SparseGrids/Examples/`); `docs/`, `doc/`, `documentation/` or `doxygen/` tree, published site |
+| Documentation Completeness Analysis | ✅ | README covers ≥3 of 4 core sections (installation / usage / examples / support); or, with ≥1 section, a `docs/` tree **and** a published site | README headings, and link text that starts with a section keyword ("Getting Started…", "Contact Us"); examples also covered by `examples/`, `demos/` or `tutorials/` directories anywhere outside vendored code (`solver/Examples/`); `docs/`, `doc/`, `documentation/` or `doxygen/` tree, published site |
 | Accessibility Feature Detection | 🔲 | — | — |
 | Installation Success Tracking | ✅ | ≥1 package manager with a documented install command | from 4.2.7's registry data |
 | Usage Analytics Integration | 🔲 | — | — |
@@ -494,7 +494,7 @@ plus the bus factor reused from `active_maintenance.py`.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | Advanced Complexity Analysis | ✅ | <5% of source files over 100 KB, **and** directory depth ≤10 | source-file size distribution; depth over non-test source files, so test-data fixtures don't set it |
-| Code Quality Assessment | ✅ | test-file-to-source-file ratio ≥0.20 | tests by directory or file name with test(s) as a word, splitting on `_`, `-`, `.` and camelCase (`tests/`, `testing/`, `unit_test/`, `FortranTests/`; `test_io.py`, `io_test.c`, `testAddons.cpp`, `Map_UnitTests.cpp`); a name merely ending in "test" (`gridtest_main.cpp`) counts only beside a file already counted |
+| Code Quality Assessment | ✅ | test-file-to-source-file ratio ≥0.20 | tests by directory or file name with test(s) as a word, splitting on `_`, `-`, `.` and camelCase (`tests/`, `testing/`, `unit_test/`, `FortranTests/`; `test_io.py`, `io_test.c`, `testParser.cpp`, `Map_UnitTests.cpp`); a name merely ending in "test" (`coretest_main.cpp`) counts only beside a file already counted |
 | Documentation Quality Evaluation | ✅ | a doc generator (Doxygen / Sphinx / MkDocs) is configured, **or** doc-file-to-source-file ratio ≥5% | |
 | Knowledge Distribution Analysis | ✅ | bus factor ≥3 (same threshold as 4.2.3 and 4.2.10) | top-contributor share shown as context, not scored separately |
 | Refactoring and Evolution Tracking | ✅ | ≥2% of a 300-commit sample are refactor-intent commits | |

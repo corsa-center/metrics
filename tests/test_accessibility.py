@@ -139,15 +139,14 @@ class TestContainersAnywhereInTree:
 
 
 class TestPythonPackagingBelowTheRoot:
-    """Tasmanian's pip package lives in InterfacePython/PipInstaller/
-    (corsa-center/metrics#141)."""
+    """A C++ project's pip package kept in a bindings directory."""
 
     def test_nested_pyproject_is_found(self, collector):
-        r = collector._scan(_tree(["CMakeLists.txt", "InterfacePython/PipInstaller/pyproject.toml",
-                                   "InterfacePython/PipInstaller/setup.py"]), "T", "owner/repo")
+        r = collector._scan(_tree(["CMakeLists.txt", "bindings/python/pyproject.toml",
+                                   "bindings/python/setup.py"]), "T", "owner/repo")
         details = r["categories"]["python_packaging"]["details"]
-        assert details["pyproject.toml"]["file"] == "InterfacePython/PipInstaller/pyproject.toml"
-        assert details["setup.py"]["file"] == "InterfacePython/PipInstaller/setup.py"
+        assert details["pyproject.toml"]["file"] == "bindings/python/pyproject.toml"
+        assert details["setup.py"]["file"] == "bindings/python/setup.py"
         assert r["categories"]["python_packaging"]["found"] == ["pyproject.toml", "setup.py"]
 
     def test_root_file_is_preferred(self, collector):

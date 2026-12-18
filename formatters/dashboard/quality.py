@@ -87,9 +87,8 @@ def format_reliability(ctx: Context) -> Optional[str]:
             )
         else:
             # No public report isn't the same as no coverage: a project on
-            # free CI runners may measure it offline (Tasmanian,
-            # corsa-center/metrics#141), and nothing here can tell the two
-            # apart, so this isn't scored as a fail either.
+            # free CI runners may measure it offline, and nothing here can
+            # tell the two apart, so this isn't scored as a fail either.
             section_431_lines.append(
                 '<p><strong>Test Coverage Excellence:</strong> Unavailable</p>'
                 '<p class="sub-detail">No public coverage report found (no Codecov project, '

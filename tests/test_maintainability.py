@@ -61,7 +61,7 @@ class TestTreeClassification:
 
     def test_doc_generator_detection(self, collector):
         assert collector._analyze_tree([_f("Doxyfile")])["doc_generators"] == ["Doxygen"]
-        # Tasmanian builds its manual with doxygen_add_docs, no Doxyfile.
+        # A manual built with doxygen_add_docs, no Doxyfile.
         assert collector._analyze_tree([_f("Doxygen/CMakeLists.txt")])["doc_generators"] == ["Doxygen"]
         assert collector._analyze_tree([_f("docs/conf.py")])["doc_generators"] == ["Sphinx"]
         assert collector._analyze_tree([_f("mkdocs.yml")])["doc_generators"] == ["MkDocs"]
@@ -171,14 +171,13 @@ class TestTestNamingConventions:
         "packages/tpetra/core/src/Tpetra_Map_UnitTests.cpp",
         "hello_world/hello_world_unit_tests.cpp",
         "src/thing_tests.py",
-        # Tasmanian (corsa-center/metrics#141): camelCase names and test
-        # directories named for what they test.
-        "Addons/testAddons.cpp",
-        "InterfacePython/testAcceleration.py",
-        "DREAM/Optimization/tasdreamOptimizationTests.cpp",
-        "SparseGrids/gridtestExternalTests.cpp",
-        "InterfaceSwig/FortranTests/mpitester.f90",
-        "InterfaceMATLAB/tsgCoreTests.m",
+        # camelCase names and test directories named for what they test.
+        "parser/testParser.cpp",
+        "python/testAcceleration.py",
+        "solver/optimization/solverOptimizationTests.cpp",
+        "core/coreExternalTests.cpp",
+        "bindings/FortranTests/mpitester.f90",
+        "matlab/pkgCoreTests.m",
         "TESTING/a.c",
     ])
     def test_counted_as_test(self, collector, path):
@@ -187,24 +186,24 @@ class TestTestNamingConventions:
 
     @pytest.mark.parametrize("path", ["src/latest.py", "src/contest.c", "src/testament.c",
                                       "src/attestation.c", "src/Contested.cpp",
-                                      "src/gridtest_main.cpp"])
+                                      "src/coretest_main.cpp"])
     def test_not_counted_as_test(self, collector, path):
         assert collector._analyze_tree([_f(path)])["test_files"] == 0
 
     def test_test_driver_named_beside_tests_counts(self, collector):
-        # gridtest_main.cpp sits beside gridtestUnitTests.cpp; on its own
-        # "gridtest" is just a word ending in "test".
+        # coretest_main.cpp sits beside coretestUnitTests.cpp; on its own
+        # "coretest" is just a word ending in "test".
         c = collector._analyze_tree([
-            _f("SparseGrids/gridtestUnitTests.cpp"), _f("SparseGrids/gridtest_main.cpp"),
-            _f("SparseGrids/gridtestCLICommon.hpp"), _f("SparseGrids/latest.cpp"),
-            _f("SparseGrids/tsgGridGlobal.cpp")])
+            _f("core/coretestUnitTests.cpp"), _f("core/coretest_main.cpp"),
+            _f("core/coretestHelpers.hpp"), _f("core/latest.cpp"),
+            _f("core/grid.cpp")])
         assert c["test_files"] == 3 and c["source_files"] == 2
 
     def test_test_directory_named_for_its_language(self, collector):
-        c = collector._analyze_tree([_f("InterfaceSwig/FortranTests/test_common.f90"),
-                                     _f("InterfaceSwig/FortranTests/fortranswigtester.f90")])
+        c = collector._analyze_tree([_f("bindings/FortranTests/test_common.f90"),
+                                     _f("bindings/FortranTests/fortranbindingtester.f90")])
         assert c["test_files"] == 2
-        assert c["test_dirs"] == {"InterfaceSwig/FortranTests": 2}
+        assert c["test_dirs"] == {"bindings/FortranTests": 2}
 
 
 class TestDepthIgnoresTestData:

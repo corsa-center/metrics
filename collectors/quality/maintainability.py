@@ -48,15 +48,15 @@ _CONTEXTUAL_DOC_EXTENSIONS = {".txt"}
 
 # A test file is one whose directory, or whose own name, has "test" as a word:
 # names split on _, -, . and camelCase boundaries, so unit_test/, Tests/,
-# FortranTests/, test_io.py, io_test.py, TestViewAPI.hpp, testAddons.cpp and
+# FortranTests/, test_io.py, io_test.py, TestViewAPI.hpp, testParser.cpp and
 # Tpetra_Map_UnitTests.cpp all count, while latest.py and testament.c don't.
 # HDF5's testpar/ is its parallel test suite.
 _TEST_DIR_WORDS = {"test", "tests", "tester", "testing", "testpar", "unittest", "unittests"}
 _TEST_FILE_WORDS = {"test", "tests", "tester", "unittest", "unittests"}
 _WORD_BREAK = re.compile(r"[_\-.\s]+|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
-# A word ending in "test" (Tasmanian's gridtest_main.cpp, gridtestCLICommon.hpp)
-# counts only beside a file already counted as a test, where it is the test
-# driver's own name rather than an ordinary word (corsa-center/metrics#141).
+# A word ending in "test" (coretest_main.cpp, coretestHelpers.hpp) counts only
+# beside a file already counted as a test, where it is the test driver's own
+# name rather than an ordinary word.
 _TEST_SUFFIX_WORD = re.compile(r"^[a-z]+test(?:s|er)?$")
 _NOT_TEST_WORDS = {"latest", "contest", "protest", "attest", "detest", "greatest", "fastest",
                    "shortest", "smartest", "hottest", "softest"}
@@ -91,7 +91,7 @@ _DOC_PATH = re.compile(r"(^|/)(docs?|documentation|doxygen)(/|$)", re.IGNORECASE
 # prose lying around and publishing real API documentation.
 _DOC_GENERATORS = {
     # Or a Doxygen/ directory with its own CMake build (doxygen_add_docs),
-    # which is how Tasmanian builds its manual without a Doxyfile.
+    # which builds the manual without a Doxyfile.
     "Doxygen": re.compile(r"(^|/)(Doxyfile(\.[^/]+)?|doxygen/CMakeLists\.txt)$", re.IGNORECASE),
     "Sphinx": re.compile(r"(^|/)(docs?|documentation)/(source/)?conf\.py$", re.IGNORECASE),
     "MkDocs": re.compile(r"(^|/)mkdocs\.ya?ml$", re.IGNORECASE),
@@ -436,7 +436,7 @@ class MaintainabilityCollector:
                                            "test, tests, testing or unit_test(s) in its name "
                                            "(Tests/, FortranTests/), or with test(s) as a word "
                                            "in their own name (test_io.py, io_test.c, "
-                                           "testAddons.cpp, MapUnitTests.cpp)"}]
+                                           "testParser.cpp, MapUnitTests.cpp)"}]
 
         docs: Dict[str, List] = {
             "found": [{"text": f"{name} configuration", "path": path, "url": self._url(ref, path)}

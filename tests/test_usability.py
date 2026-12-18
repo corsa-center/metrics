@@ -287,16 +287,16 @@ class TestDocumentationEvidence:
                                              {"path": "documentation/"}, {"path": "doxygen/"}]}]
 
     def test_example_directories_cover_examples(self, collector):
-        # Tasmanian keeps an Examples/ per module and mentions them in body
-        # text only (corsa-center/metrics#141).
+        # A project with an Examples/ per module, mentioned in body text
+        # only.
         ev = self._collect(collector, self.README,
-                           ["SparseGrids/Examples/a.cpp", "DREAM/Examples/b.cpp",
-                            "InterfacePython/x.py", "tpls/lib/examples/c.c",
+                           ["solver/Examples/a.cpp", "io/Examples/b.cpp",
+                            "python/x.py", "tpls/lib/examples/c.c",
                             "Doxygen/Installation.md"],
                            {"homepage": "", "has_pages": False})
         assert {"text": "Examples (2 example directories; the README has no examples heading)"} in ev["found"]
-        assert {"path": "DREAM/Examples/",
-                "url": "https://github.com/o/r/tree/HEAD/DREAM/Examples"} in ev["found"]
+        assert {"path": "io/Examples/",
+                "url": "https://github.com/o/r/tree/HEAD/io/Examples"} in ev["found"]
         assert not any("Examples section" in m["text"] for m in ev["missing"])
         assert {"path": "Doxygen/", "url": "https://github.com/o/r/tree/HEAD/Doxygen"} in ev["found"]
 
