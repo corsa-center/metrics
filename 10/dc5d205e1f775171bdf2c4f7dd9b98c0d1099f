@@ -1,0 +1,44 @@
+tests/forge/test_base.py
+  s_87e9916afcd562::t_dee0ea77b0b015 13-14,19,102,104-105,122-160,248-292
+  s_87e9916afcd562::t_3f8f8b9d772041 293
+tests/test_rate_limit.py
+  s_87e9916afcd562::t_dee0ea77b0b015 7-11,126-183
+  s_87e9916afcd562::t_ccfa568519bc6e 184-187
+collectors/impact/dimension.py
+  s_87e9916afcd562::t_d57690a86c6ab2 44-45,48,51-54
+catalog/catalog.py
+  s_87e9916afcd562::t_a86c7abe9e5e3f 14-15
+docs/METRICS_CATALOG.md
+  s_87e9916afcd562::t_a9b7405b2c28db 591-596
+forge/base.py
+  s_87e9916afcd562::t_ef9bf1384613ce 15-16,195-212,222-223,230-232,239-246,249
+  s_87e9916afcd562::t_9a3aab7509d854 115-117,151-154
+tests/test_orchestrator_dashboard_transform.py
+  s_87e9916afcd562::t_dee0ea77b0b015 395-411
+collectors/rate_limit.py
+  s_87e9916afcd562::t_d4b73a93288dea 22,69-110,120-123,139-145,149
+orchestrator.py
+  s_87e9916afcd562::t_a653c745ff3e31 559-562,565
+  s_87e9916afcd562::t_9036bd2523baec 421-430,438-450,531-536,540-542,545-548,551,556-557
+tests/test_dimension_collectors.py
+  s_87e9916afcd562::t_47f5243bb065d7 114-115,124-126
+  s_87e9916afcd562::t_dee0ea77b0b015 129-145,147-158,162-183
+  s_87e9916afcd562::t_5664d2f88c137e 159-161
+  s_87e9916afcd562::t_0cd7e5cec2f437 127-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "10dc5d205e1f775171bdf2c4f7dd9b98c0d1099f",
+  "prompts": {},
+  "sessions": {
+    "s_87e9916afcd562": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0cc6482-dda5-4f23-bac9-32683ebd0be3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
