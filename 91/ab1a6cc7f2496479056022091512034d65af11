@@ -1,0 +1,91 @@
+collectors/ecosystem/licensing.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 14
+tests/test_dev_tooling.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 6
+formatters/dashboard/ecosystem.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 208,210
+tests/test_dependencies.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 230
+tests/fakes.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 13
+tests/test_reliability.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 11
+tests/test_thresholds.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 18
+tests/test_dashboard_escaping.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 35
+collectors/ecosystem/engagement.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 22
+tests/test_collaboration.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 283-285
+integrations/zenodo.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 9
+collectors/ecosystem/welcomeness.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 208-209
+docs/PACKAGE_CONFIG.md
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 135,139-142,145-148
+tests/test_orchestrator_repo_validation.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 10
+tests/test_prepare_software_list.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 11
+tests/test_report_descriptions.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 15
+README.md
+  s_d94cbc3d07a552::t_80e3aecabe53d5 1,12,74,76,96,183
+ruff.toml
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 1-11
+tests/test_accessibility.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 143-144
+collectors/ecosystem/outreach.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 23
+.github/workflows/lint.yml
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 1-35
+tools/dashboard_data.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 2,24
+integrations/base.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 4
+collectors/ecosystem/funding.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 330,333
+orchestrator.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 630
+docs/CONFIGURATION.md
+  s_d94cbc3d07a552::t_80e3aecabe53d5 110-113
+collectors/quality/usability.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 20
+collectors/ecosystem/chaoss_governance.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 23
+tools/spack_dependencies.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 1,34
+collectors/ecosystem/openssf_scorecard.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 12
+.pre-commit-config.yaml
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 1-9
+catalog/catalog.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 122
+collectors/impact/citation.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 112-116,523-524,555-556
+docs/CONTRIBUTING.md
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 8,10,12-77
+docs/METRICS_CATALOG.md
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 13-14,35,39-41,85-87,99-101,103,105-140,164,166,168,178,190-194,214,227-229,234,262-264,278,286,358-359,365,410-411,413,416-417,429-431,442-444,447-451,461,469,502-503,509,540-550,558-560,576,599-602,610-624,633-635,660,671,679,682-684,687-693,714-715,718-720,722-726
+tests/test_usability.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 200-201,247-248
+tests/test_outreach.py
+  s_d94cbc3d07a552::t_5c1cfc31ac1a9b 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "91ab1a6cc7f2496479056022091512034d65af11",
+  "prompts": {},
+  "sessions": {
+    "s_d94cbc3d07a552": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4713d4c6-d82f-4afb-bfb5-0f5ff43e1dab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
