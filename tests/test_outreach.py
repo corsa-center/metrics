@@ -142,7 +142,7 @@ class TestNewcomerLabelQuery:
                                           "difficulty: easy", "easy-to-review-ish", "reg:helper-scripts"]]
         collector.forge.label_list = labels
         got = asyncio.run(collector._newcomer_labels(None, "o/r"))
-        assert got == (["is:good-first-issue", "is:help-wanted", "difficulty: easy"], "repository")
+        assert got == (["is:good-first-issue", "difficulty: easy"], "repository")
 
     def test_no_matching_labels_falls_back_to_common_names(self, collector):
         from collectors.ecosystem.outreach import _NEWCOMER_LABELS
@@ -454,3 +454,18 @@ class TestEvidence:
         assert ('<b>Found:</b> Contributing guide in '
                 '<a href="https://github.com/o/r/blob/HEAD/CONTRIBUTING.md">CONTRIBUTING.md</a>') in page[onb:]
         assert "<b>Not found:</b> Getting-started guide" in page[onb:]
+
+
+class TestNewcomerLabelsOnly:
+    def test_help_wanted_is_not_a_newcomer_label(self):
+        from collectors.ecosystem.outreach import _NEWCOMER_LABELS, _NEWCOMER_LABEL_PATTERN
+        assert "help wanted" not in _NEWCOMER_LABELS
+        for name in ["help wanted", "is:help-wanted", "up for grabs"]:
+            assert not _NEWCOMER_LABEL_PATTERN.search(name)
+
+    def test_automation_accounts_are_not_contributors(self, collector):
+        growth = collector._analyze_contributor_growth(
+            [{"identity": "alice", "commit_count": 9}, {"identity": "claude", "commit_count": 9},
+             {"identity": "lc-bot", "commit_count": 9}, {"identity": "ci", "commit_count": 9, "is_bot": True}],
+            {})
+        assert growth["total_contributors"] == 1

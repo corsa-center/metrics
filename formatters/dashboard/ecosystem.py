@@ -3,6 +3,7 @@
 from typing import Optional
 
 from collectors.common import get_threshold
+from collectors.ecosystem.active_maintenance import maintenance_warnings
 from formatters.dashboard.common import Context, score_line, sub_row
 
 
@@ -271,23 +272,41 @@ def format_active_maintenance(ctx: Context) -> Optional[str]:
         releases    = maintenance.get("release_activity", {})
         contribs    = maintenance.get("contributor_activity", {})
 
-        # 1. Commit Activity Pattern Analysis
-        status = "Archived" if indicators.get("archived") else (
-            ", ".join(indicators["maintenance_signals"]) if indicators.get("maintenance_signals") else "Active"
-        )
-        commit_ok = commits.get("total_commits_52w", 0) > 0
+        # 1. Commit Activity Pattern Analysis — the status word follows the
+        #    same evidence as the mark: active means commits within the last
+        #    half year, not merely one somewhere in the last twelve months.
+        n_commits = commits.get("total_commits_52w", 0)
+        days_since_commit = commits.get("days_since_last_commit")
+        recent = (commits.get("recent_trend") != "inactive"
+                  and (days_since_commit is None or days_since_commit <= 182))
+        if indicators.get("archived"):
+            status, commit_ok = "Archived", False
+        elif not n_commits:
+            status, commit_ok = "Inactive", False
+        elif not recent:
+            status, commit_ok = "Sporadic", False
+        else:
+            status, commit_ok = "Active", True
         maint_pts += 1 if commit_ok else 0
+        quiet = ", none in the last 6 months" if status == "Sporadic" else ""
         maint_lines.append(f'<p><strong>Commit Activity Pattern Analysis:</strong> {status} '
-                            f'— {commits.get("total_commits_52w", 0):,} commits (52 weeks) '
+                            f'— {n_commits:,} commit{"" if n_commits == 1 else "s"} (52 weeks){quiet} '
                             f'{"✓" if commit_ok else "✗"}</p>')
-        if commits.get("days_since_last_commit") is not None:
-            maint_lines.append(f'<p class="sub-detail">Last Commit: {commits["days_since_last_commit"]} days ago</p>')
+        if commits.get("branch"):
+            maint_lines.append(
+                f'<p class="sub-detail">Measured on branch {commits["branch"]}, the most active; '
+                f'the default branch {commits.get("default_branch") or ""} had '
+                f'{commits.get("default_branch_commits_52w", 0):,} commits</p>')
+        if days_since_commit is not None:
+            maint_lines.append(f'<p class="sub-detail">Last Commit: {days_since_commit} days ago</p>')
 
-        # 2. Maintenance Mode Indicator Detection
-        not_archived = not indicators.get("archived") and not indicators.get("maintenance_signals")
-        maint_pts += 1 if not_archived else 0
+        # 2. Maintenance Mode Indicator Detection — same evidence and verdict
+        #    as 4.2.10's Maintenance Mode Detection.
+        warnings = maintenance_warnings(indicators)
+        maint_pts += 0 if warnings else 1
         maint_lines.append(f'<p><strong>Maintenance Mode Indicator Detection:</strong> '
-                            f'No maintenance flags {"✓" if not_archived else "✗"}</p>')
+                            f'{", ".join(warnings).capitalize() if warnings else "No maintenance flags"} '
+                            f'{"✗" if warnings else "✓"}</p>')
 
         # 3. Activity Trend Monitoring
         trend = commits.get("recent_trend", "unknown")
@@ -309,7 +328,7 @@ def format_active_maintenance(ctx: Context) -> Optional[str]:
         if contribs.get("total_contributors"):
             maint_lines.append(
                 f'<p class="sub-detail">Contributors: {contribs["total_contributors"]}'
-                f' (bus factor: {contribs.get("bus_factor", 0)})</p>'
+                f' (bus factor: {contribs.get("bus_factor", 0)}; bots and AI assistants excluded)</p>'
             )
 
         # 5. Multi-Channel Communication Activity
@@ -341,6 +360,12 @@ def format_active_maintenance(ctx: Context) -> Optional[str]:
             if ab.get("repositories"):
                 maint_lines.append(
                     f'<p class="sub-detail">Across {", ".join(ab["repositories"])}</p>')
+        elif ab.get("reason") == "unavailable":
+            # The forge didn't return the statistics: a gap, not a property
+            # of the project.
+            maint_lines.append(
+                '<p><strong>Contributor Abandonment Forecasting:</strong> Unavailable this run</p>'
+            )
         else:
             # Needs a full year of activity before the year being judged;
             # unmeasurable is excluded, not scored as a failure.
@@ -376,7 +401,10 @@ def format_engagement(ctx: Context) -> Optional[str]:
                 # isn't counted by the Score-line recount either.
                 return f'<p><strong>{label}:</strong> {val}</p>'
             mark = "✓" if s.get("passing") else "✗"
-            return f'<p><strong>{label}:</strong> {val} {mark}</p>'
+            row = f'<p><strong>{label}:</strong> {val} {mark}</p>'
+            if s.get("basis"):
+                row += f'\n<p class="sub-detail">{s["basis"]}</p>'
+            return row
 
         for key in [
             "response_time_tracking",
@@ -461,15 +489,7 @@ def format_project_longevity(ctx: Context) -> Optional[str]:
 
         # 3. Maintenance Mode Detection — archive status, maintenance keywords in
         #    the description, and a year without a push all count as warnings.
-        days_since_push = indicators.get("days_since_last_push")
-        warnings = []
-        if indicators.get("archived"):
-            warnings.append("repository archived")
-        if indicators.get("maintenance_signals"):
-            warnings.extend(indicators["maintenance_signals"])
-        if (days_since_push is not None
-                and days_since_push > get_threshold("ecosystem/project_longevity", "Maintenance Mode Detection", "max_days_since_push")):
-            warnings.append(f"no push in {days_since_push} days")
+        warnings = maintenance_warnings(indicators)
         no_warnings = not warnings
         long_pts += 1 if no_warnings else 0
         section_4210_lines.append(
@@ -490,8 +510,10 @@ def format_project_longevity(ctx: Context) -> Optional[str]:
         # 5. Project Lifecycle Assessment — stage from project age crossed with
         #    current release activity. Emerging projects haven't yet demonstrated
         #    the longevity this section measures, so they don't score the point.
-        #    Age is the longer of the repository's and the code history's, since
-        #    migrated projects are far older than their GitHub repo.
+        #    A young project with no release in a year and no commit in the
+        #    last half year is dormant, not growing. Age is the longer of the repository's and
+        #    the code history's, since migrated projects are far older than
+        #    their GitHub repo.
         age = indicators.get("project_age_years")
         if age is None:
             age = indicators.get("repo_age_years")
@@ -499,6 +521,9 @@ def format_project_longevity(ctx: Context) -> Optional[str]:
             stage = "Unknown"
         elif indicators.get("archived"):
             stage = "Retired"
+        elif age < 5 and rel_last_year < 1 and (
+                commits_52w == 0 or commits.get("recent_trend") == "inactive"):
+            stage = "Dormant"
         elif age < 2:
             stage = "Emerging"
         elif age < 5:

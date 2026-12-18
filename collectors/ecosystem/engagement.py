@@ -21,7 +21,10 @@ import statistics
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional
 
-from collectors.common import RetryingTransport, get_threshold
+from collectors.common import (
+    MAINTAINER_GROUP_BASIS, RetryingTransport, get_threshold, is_outside_author, maintainer_identities,
+)
+from forge.base import is_automation_account
 from forge.interface import Forge
 
 logger = logging.getLogger(__name__)
@@ -37,7 +40,7 @@ _MIN_DISCUSSION_SAMPLE = 5
 
 
 def _is_bot(login: str) -> bool:
-    return login.endswith("[bot]") or login.endswith("-bot")
+    return is_automation_account(login)
 
 
 def _parse_dt(s: Optional[str]) -> Optional[datetime]:
@@ -69,8 +72,9 @@ def _hours(a: Optional[datetime], b: Optional[datetime]) -> Optional[float]:
 # arithmetic than about the project. The absolute question — does everyone
 # get an answer, or only some people — is what the report is actually asking.
 
-# Share of issues and PRs opened by people outside the maintainer group is
-# read from each item's forge-normalized `is_outsider` flag.
+# Share of issues and PRs opened by people outside the maintainer group: the
+# forge's `is_outsider` flag, corrected by the project's main committers (see
+# collectors.common.is_outside_author).
 
 
 class EngagementCollector:
@@ -91,11 +95,15 @@ class EngagementCollector:
         logger.info(f"Collecting engagement metrics for {ref}")
 
         async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
-            issues_raw, prs_raw, repo_info = await asyncio.gather(
+            issues_raw, prs_raw, repo_info, contributors = await asyncio.gather(
                 self._fetch_issues(client, ref),
                 self._fetch_prs(client, ref),
                 self._fetch_repo_info(client, ref),
+                self.forge.contributors(client, ref, per_page=100),
             )
+            maintainers = maintainer_identities(contributors if isinstance(contributors, list) else [])
+            for item in [*issues_raw, *prs_raw]:
+                item["is_outsider"] = is_outside_author(item, maintainers)
 
             # Fetch first comments for each issue concurrently (bot-filtered).
             first_responses, flow = await asyncio.gather(
@@ -218,17 +226,22 @@ class EngagementCollector:
     async def _first_response_hours(
         self, client: httpx.AsyncClient, ref: str, issue: Dict
     ) -> Optional[float]:
-        """Return hours from issue creation to first non-bot comment, or None."""
+        """Hours from issue creation to the first comment by someone other
+        than a bot or the issue's own author, or None. A reporter adding
+        detail to their own issue isn't a response (nova-galaxy read as
+        answered in 0 hours)."""
         if issue.get("comments", 0) == 0:
             return None
         number = issue["number"]
         created = _parse_dt(issue.get("created_at"))
         if not created:
             return None
+        reporter = ((issue.get("user") or {}).get("login") or "").lower()
         try:
-            comments = await self.forge.issue_comments(client, ref, number, per_page=10)
+            comments = await self.forge.issue_comments(client, ref, number, per_page=30)
             for comment in comments or []:
-                if comment.get("is_bot") or _is_bot(comment.get("author") or ""):
+                author = comment.get("author") or ""
+                if comment.get("is_bot") or _is_bot(author) or (reporter and author.lower() == reporter):
                     continue
                 first_comment_dt = _parse_dt(comment.get("created_at"))
                 return _hours(created, first_comment_dt)
@@ -499,6 +512,7 @@ class EngagementCollector:
             "label": "Community Participation Assessment",
             "value": f"{share * 100:.0f}% of {total_n} issues and PRs opened from "
                      f"outside the maintainer group" if share is not None else None,
+            "basis": f"Maintainer group: {MAINTAINER_GROUP_BASIS}" if share is not None else None,
             "passing": passing,
             "pts": 1 if passing else 0,
         }

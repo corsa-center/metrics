@@ -225,12 +225,12 @@ for every other project with a modified licence.)
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Commit Activity Pattern Analysis | ✅ | >0 commits in the last 52 weeks | `/stats/participation`, 52-week series |
-| Maintenance Mode Indicator Detection | ✅ | not archived, and no maintenance-mode keywords in the description | `archived` flag + description keywords |
+| Commit Activity Pattern Analysis | ✅ | Active: >0 commits in the last 52 weeks, at least one in the last 6 months, and not archived (otherwise Sporadic, Inactive or Archived) | `/stats/participation`, 52-week series, on the most active branch: another branch with more than twice the default branch's commits in the year (gitflow's develop) is measured instead, from its commit history |
+| Maintenance Mode Indicator Detection | ✅ | no warnings: not archived, no maintenance-mode keywords, pushed (any branch) within the last 365 days — the same test as 4.2.10's Maintenance Mode Detection | `archived` flag, description keywords, `pushed_at` |
 | Activity Trend Monitoring | ✅ | last 13 weeks' commit volume is stable or increasing vs. the previous 13 | `/stats/participation` |
-| Release Pattern Assessment | ✅ | ≥1 release in the last year | `/releases`, plus version tags without a Release object (dated by the annotated tag or its commit; release candidates, alphas, betas and `<name>-YYYY-MM-DD` compatibility snapshots excluded) |
-| Multi-Channel Communication Activity | ✅ | ≥2 of: Discussions, wiki, GitHub Issues, mailing list, chat, forum, help-desk link in the README | Discussions flag; wiki only if it has pages (GitHub's `has_wiki` flag is on by default); issue tracker only if ≥5 issues opened in the last year came from outside the maintainer group (up to 500 scanned); links detected in the README |
-| Contributor Abandonment Forecasting | ✅ | departure rate ≤50% (unmeasurable if there's no prior-year contributor history to compare against) | contributors active in the prior 52 weeks who committed nothing in the last 52, from `/stats/contributors` |
+| Release Pattern Assessment | ✅ | ≥1 release in the last year | `/releases` (paged until a year back), plus version tags without a Release object (every tag from the last year). Each is dated by when the version came out: a Release object by the earlier of its publish date and its tagged commit's date (so a history back-filled as Release objects isn't counted as this year's), a tag by the annotated tag or its commit. Drafts, pre-releases, release candidates, alphas, betas, dated snapshots (`<name>-YYYY-MM-DD`, `vstable_YYYY_MM_DD`, a `.YYYYMMDD` build stamp, nightly) and post-release aliases (`1.0.1.post0`) are excluded from the count and the latest release |
+| Multi-Channel Communication Activity | ✅ | ≥2 of: Discussions, wiki, GitHub Issues, mailing list, chat, forum, help-desk link in the README | Discussions flag; wiki only if it has pages (GitHub's `has_wiki` flag is on by default); issue tracker only if ≥5 issues or pull requests opened in the last year came from outside the maintainer group (same outsider test as 4.2.4's Community Participation; up to 500 of each scanned); links detected in the README, where a link counts only if its URL names the project (owner, repository or package name) or is a chat invite — a link to someone else's forum (mpi-forum.org, an openreview.net/forum citation) isn't the project's channel |
+| Contributor Abandonment Forecasting | ✅ | departure rate ≤50% (unmeasurable if there's no prior-year contributor history to compare against; "Unavailable this run" when GitHub doesn't return the statistics) | contributors active in the prior 52 weeks who committed nothing in the last 52, from `/stats/contributors`; bots excluded |
 
 ### 4.2.4 Engagement
 **Path:** `ecosystem/engagement`
@@ -238,13 +238,13 @@ for every other project with a modified licence.)
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Response Time Tracking | ✅ | median time to first response < 168 hours (1 week) | `/issues`, time to first response |
+| Response Time Tracking | ✅ | median time to first response < 168 hours (1 week) | `/issues`, time to the first comment by someone other than a bot or the issue's author |
 | Issue Resolution Analysis | ✅ | median time to close < 720 hours (30 days), over up to 100 of the newest issues opened between a year ago and 30 days ago; still-open issues count as unresolved | search API, fixed cohort — not the recently-updated sample, which only sees recent closures of any age |
 | Pull Request Flow Assessment | ✅ | merge rate > 50% | `/pulls`, median cycle time |
 | Support Request Closure Analysis | ✅ | issues opened per issue closed between a year ago and 30 days ago < 2.0 | search API totals for that window (the report's "closed versus opened ... over time") |
 | Engagement Quality Metrics | ✅ | median comments per issue ≥2 | discussion issues only: maintainer-filed issues with no comments are left out |
 | Communication Pattern Analysis | ✅ | ≥70% of issues answered within a week | discussion issues only, as above |
-| Community Participation Assessment | ✅ | ≥15% of issues and PRs opened by non-maintainers (`author_association`) | discussion issues only, as above |
+| Community Participation Assessment | ✅ | ≥15% of issues and PRs opened from outside the maintainer group | discussion issues only, as above. The maintainer group is the owners, members and collaborators (`author_association`) plus the committers behind 80% of the commits, each with at least 2% of them (`/contributors`), since GitHub reports a private organization member as a mere CONTRIBUTOR to an unprivileged token; bots are never outsiders |
 
 **The issue sample was silently 4 items.** GitHub's `/issues` endpoint returns
 pull requests too and offers no way to exclude them, so one page of 30 yielded
@@ -270,7 +270,7 @@ ADIOS2 53%, zfp 93%.
 | Contributor Retention Analysis | ✅ | ≥50% of new contributors made ≥2 commits | share of newcomers with ≥2 commits; no mark with fewer than 3 newcomers, or when newcomers aren't measurable |
 | Contributor Lifecycle Mapping | ✅ | ≥3 repeat contributors (5+ commits) | one-time (1) / casual (2–4) / repeat (5+) buckets from `/contributors`; not measurable when that list is cut off |
 | Contribution Type Diversity | 🔲 | — | non-code contributions aren't recorded in the repo |
-| Good First Issue Effectiveness | ✅ | ≥1 **open** issue with a newcomer label | the repository's own labels matching good-first / help-wanted / newcomer / beginner / first-timer / starter / up-for-grabs / easy (e.g. `is:good-first-issue`, `difficulty: easy`); the common names if none match; search API counts |
+| Good First Issue Effectiveness | ✅ | ≥1 **open** issue with a newcomer label | the repository's own labels matching good-first / newcomer / beginner / first-timer / starter / easy (e.g. `is:good-first-issue`, `difficulty: easy`); the common names if none match; search API counts. "help wanted" isn't a newcomer label and isn't counted |
 | External Event Participation | 🔲 | — | needs conference programmes |
 | Training Material Integration | 🔲 | — | needs course syllabi |
 | Onboarding Infrastructure Assessment | ✅ | ≥3 of 4: Contributing guide, issue template, PR template, getting-started guide | Contributing guide and getting-started guide also found in the project's own docs tree, a top-level tutorial directory, or a README section (a Contributing section must describe a process) |
@@ -390,7 +390,7 @@ already fetched for 4.2.3. Costs **zero additional API calls**.
 | Contributor Viability Assessment | ✅ | bus factor ≥3 (same threshold as 4.3.6's Knowledge Distribution Analysis, so the same number can't read healthy in one section and at-risk in another; 4.2.3 shows it unscored) | |
 | Maintenance Mode Detection | ✅ | no warnings: not archived, no maintenance-mode keywords, pushed within the last 365 days | archived flag, description keywords, days since last push |
 | Community Health Trends | ✅ | 52-week commit trend is stable or increasing | |
-| Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
+| Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Dormant (under 5 yrs, no release in the year and no commit in 6 months), Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
 
 **Project age reports both dates**, because for a migrated project they differ
 by decades and neither alone is honest:

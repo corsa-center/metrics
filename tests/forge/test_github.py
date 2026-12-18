@@ -621,3 +621,101 @@ class TestGraphQL:
         client.post = AsyncMock(return_value=timeout)
         assert asyncio.run(forge.activity_counts(client, "o/r")) is COLLECTION_GAP
         assert client.post.call_count == gh._GRAPHQL_ATTEMPTS
+
+
+class TestContributorsWithAnonymous:
+    def test_unlinked_authors_are_kept(self, forge):
+        forge._github_get = AsyncMock(return_value=[
+            {"login": "alice", "type": "User", "contributions": 10},
+            {"login": "ci-runner[bot]", "type": "Bot", "contributions": 4},
+            {"type": "Anonymous", "name": "Bob", "email": "bob@example.org", "contributions": 7},
+        ])
+        out = asyncio.run(forge.contributors_with_anonymous(None, "o/r"))
+        assert forge._github_get.await_args.kwargs["params"]["anon"] == 1
+        assert out[0] == {"identity": "alice", "commit_count": 10, "is_bot": False}
+        assert out[1]["is_bot"] is True
+        assert out[2] == {"identity": None, "name": "Bob", "email": "bob@example.org",
+                          "commit_count": 7, "anonymous": True}
+
+    def test_refused_anon_list_falls_back_to_linked_contributors(self, forge):
+        forge._github_get = AsyncMock(side_effect=[COLLECTION_GAP, [{"login": "alice", "contributions": 3}]])
+        out = asyncio.run(forge.contributors_with_anonymous(None, "o/r"))
+        assert out == [{"identity": "alice", "commit_count": 3, "is_bot": False}]
+        assert "anon" not in forge._github_get.await_args.kwargs["params"]
+
+
+class TestBranchActivity:
+    def test_newest_branches_and_development_names_are_counted(self, forge):
+        tips = {"repository": {"defaultBranchRef": {"name": "main"}, "refs": {"nodes": [
+            {"name": "old", "target": {"committedDate": "2020-01-01T00:00:00Z"}},
+            {"name": "develop", "target": {"committedDate": "2026-12-01T00:00:00Z"}},
+            {"name": "main", "target": {"committedDate": "2026-07-01T00:00:00Z"}},
+        ]}}}
+        counts = {"repository": {
+            "b0": {"name": "develop", "target": {"committedDate": "2026-12-01T00:00:00Z",
+                                                 "history": {"totalCount": 764}}},
+            "b1": {"name": "main", "target": {"committedDate": "2026-07-01T00:00:00Z",
+                                              "history": {"totalCount": 202}}},
+            "b2": None,
+        }}
+        forge._graphql = AsyncMock(side_effect=[tips, counts])
+        out = asyncio.run(forge.branch_activity(None, "o/r", "2025-12-18T00:00:00Z"))
+        query = forge._graphql.await_args_list[1].args[1]
+        # Newest first, then the default branch, each queried once.
+        assert query.index('"refs/heads/develop"') < query.index('"refs/heads/main"')
+        assert query.count('"refs/heads/main"') == 1
+        assert out == {"default_branch": "main", "branches": [
+            {"name": "develop", "last_commit_date": "2026-12-01T00:00:00Z", "commits_since": 764},
+            {"name": "main", "last_commit_date": "2026-07-01T00:00:00Z", "commits_since": 202}]}
+
+    def test_gap(self, forge):
+        forge._graphql = AsyncMock(return_value=COLLECTION_GAP)
+        assert asyncio.run(forge.branch_activity(None, "o/r", "2025-12-18T00:00:00Z")) is COLLECTION_GAP
+
+    def test_commit_dates_page_through_history(self, forge):
+        def page(dates, more):
+            return {"repository": {"ref": {"target": {"history": {
+                "pageInfo": {"hasNextPage": more, "endCursor": "c"},
+                "nodes": [{"committedDate": d} for d in dates]}}}}}
+        forge._graphql = AsyncMock(side_effect=[page(["2026-12-02", "2026-12-01"], True), page(["2026-11-01"], False)])
+        out = asyncio.run(forge.branch_commit_dates(None, "o/r", "develop", "2025-12-18T00:00:00Z"))
+        assert out == ["2026-12-02", "2026-12-01", "2026-11-01"]
+
+
+class TestStatsRetry:
+    def test_keeps_waiting_while_github_computes(self, forge, monkeypatch):
+        import forge.github as gh
+        monkeypatch.setattr(gh, "_STATS_RETRY_DELAY", 0)
+        client = MagicMock()
+        client.get = AsyncMock(side_effect=[_resp(202), _resp(202), _resp(200, {"all": [1] * 52})])
+        assert asyncio.run(forge.commit_participation(client, "o/r")) == {"all": [1] * 52}
+
+    def test_gives_up_after_the_last_attempt(self, forge, monkeypatch):
+        import forge.github as gh
+        monkeypatch.setattr(gh, "_STATS_RETRY_DELAY", 0)
+        client = MagicMock()
+        client.get = AsyncMock(return_value=_resp(202))
+        assert asyncio.run(forge.contributor_weekly_stats(client, "o/r")) == []
+        assert client.get.await_count == gh._STATS_ATTEMPTS
+
+
+class TestVersionTagsPaging:
+    def _page(self, dates, more):
+        return _resp(200, {"data": {"repository": {"refs": {
+            "pageInfo": {"hasNextPage": more, "endCursor": "c"},
+            "nodes": [{"name": f"v1.{i}.{n}", "target": {"__typename": "Commit", "committedDate": d}}
+                      for n, (i, d) in enumerate(dates)]}}}})
+
+    def test_pages_while_tags_are_within_a_year(self):
+        from datetime import datetime, timedelta, timezone
+        recent = (datetime.now(timezone.utc) - timedelta(days=10)).isoformat()
+        old = (datetime.now(timezone.utc) - timedelta(days=500)).isoformat()
+        forge = GitHubForge("token")
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=[
+            self._page([(0, recent)] * 100, True), self._page([(1, recent), (1, old)], True),
+            self._page([(2, old)], False)])
+        tags = asyncio.run(forge.version_tags(client, "o/r"))
+        # The second page reached past a year, so a third isn't read.
+        assert client.post.await_count == 2
+        assert len(tags) == 102

@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional, Union
 import httpx
 import yaml
 
-from forge.base import COLLECTION_GAP, RetryingTransport  # noqa: F401 (re-exported)
+from forge.base import COLLECTION_GAP, RetryingTransport, is_automation_account  # noqa: F401 (re-exported)
 from forge.interface import Forge
 
 logger = logging.getLogger(__name__)
@@ -155,6 +155,87 @@ PUBLIC_CHANNEL_WORDS = {
 PUBLIC_CHANNEL_PATTERNS = {
     label: re.compile("|".join(words.values()), re.I) for label, words in PUBLIC_CHANNEL_WORDS.items()
 }
+
+# A README link to a channel counts only when the channel is the project's
+# own: caffeine's README links www.mpi-forum.org (the MPI standard body),
+# StFT's cites a paper at openreview.net/forum, chipStar's points at a thread
+# on LLVM's Discourse. Chat invites are kept as they are -- their URLs are
+# opaque codes, and a README links one to invite its readers.
+_URL_AT = re.compile(r"(?:https?://|www\.)[^\s<>()\[\]\"'`]+", re.I)
+_CHAT_INVITE = re.compile(r"slack\.com|discord\.(?:gg|com)|matrix\.to|gitter\.im|zulipchat", re.I)
+
+
+def _project_words(ref: str, name: Optional[str] = None) -> List[str]:
+    """Lower-case alphanumeric forms of a project's owner, repository and
+    package names (and their parts of four letters or more), for telling
+    the project's own URLs from someone else's."""
+    words = set()
+    for raw in [*(ref or "").split("/"), name or ""]:
+        raw = raw.lower()
+        if not raw:
+            continue
+        words.add(re.sub(r"[^a-z0-9]", "", raw))
+        words.update(p for p in re.split(r"[^a-z0-9]+", raw) if len(p) >= 4)
+    return sorted(w for w in words if len(w) >= 3)
+
+
+def readme_channels(text: str, ref: str, name: Optional[str] = None) -> Dict[str, "re.Match"]:
+    """The community channels a README names, each with the first match
+    that counts. A match inside a URL counts only if the URL names the
+    project (its owner, repository or package name) or is a chat invite;
+    a channel named in prose ("ask on our mailing list") counts as is."""
+    found: Dict[str, re.Match] = {}
+    urls = [(m.start(), m.end(), m.group(0)) for m in _URL_AT.finditer(text or "")]
+    words = _project_words(ref, name)
+    for label, pattern in PUBLIC_CHANNEL_PATTERNS.items():
+        for match in pattern.finditer(text or ""):
+            url = next((u for start, end, u in urls if start <= match.start() < end), None)
+            if url is not None:
+                flat = re.sub(r"[^a-z0-9]", "", url.lower())
+                if not (_CHAT_INVITE.search(url) or any(w in flat for w in words)):
+                    continue
+            found[label] = match
+            break
+    return found
+
+
+def maintainer_identities(contributors: Optional[List[Dict[str, Any]]], share: float = 0.8,
+                          min_share: float = 0.02) -> set:
+    """Lower-cased logins of the committers behind `share` of a project's
+    commits, most active first, leaving out anyone with under `min_share`
+    of them (on a small project the 80% line otherwise reaches someone with
+    a handful of patches). GitHub reports a private member of the owning
+    organization to an unprivileged token as a mere CONTRIBUTOR, so
+    author_association alone called a project's own core developers
+    outsiders; the people who wrote most of the code are its maintainers
+    whatever their membership says."""
+    people = sorted(
+        (c for c in contributors or []
+         if c.get("identity") and not c.get("is_bot") and not is_automation_account(c["identity"])),
+        key=lambda c: c.get("commit_count", 0), reverse=True)
+    total = sum(c.get("commit_count", 0) for c in people)
+    core, running = set(), 0
+    for c in people:
+        if not total or running >= share * total or c.get("commit_count", 0) < min_share * total:
+            break
+        core.add(c["identity"].lower())
+        running += c.get("commit_count", 0)
+    return core
+
+
+def is_outside_author(item: Dict[str, Any], maintainers: set) -> bool:
+    """Whether an issue or pull request came from outside the maintainer
+    group: the forge doesn't count its author as part of the project
+    (`is_outsider`), the author isn't one of the main committers, and isn't
+    a bot."""
+    login = ((item.get("user") or {}).get("login") or "")
+    return bool(item.get("is_outsider")) and login.lower() not in maintainers \
+        and not is_automation_account(login)
+
+
+# Says what is_outside_author's maintainer group is, for report rows.
+MAINTAINER_GROUP_BASIS = ("owners, members and collaborators, plus the committers "
+                          "behind 80% of the commits (each with at least 2% of them)")
 
 
 # Fetched trees, shared by every collector in a run: about ten collectors
