@@ -143,6 +143,8 @@ class AccessibilityCollector:
         async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
             tree = await RepoTree.fetch(client, self.forge, ref)
             result = self._scan(tree, repo_name, ref)
+            if tree is not COLLECTION_GAP and tree.truncated:
+                await self._probe_main_dir(client, ref, result)
             if not result["has_portable_build_system"] and tree is not COLLECTION_GAP:
                 other = self._other_build(tree, ref)
                 if other:
@@ -286,6 +288,23 @@ class AccessibilityCollector:
             return (top in (repo, "src", "source")
                     or bool(re.match(re.escape(top) + r"[-_.]", repo)))
         return min(hits, key=lambda p: (p.count("/"), not main_dir(p), p), default=None)
+
+    async def _probe_main_dir(self, client: httpx.AsyncClient, ref: str, result: Dict[str, Any]) -> None:
+        """A truncated tree can stop before the directory a monorepo is
+        named for (llvm-project's listing ends in libc/, before llvm/), so a
+        CMake build found below the root is replaced by that directory's,
+        read directly, when it has one."""
+        cmake = result["categories"]["build_systems"]["details"].get("CMake", {})
+        if "/" not in (cmake.get("file") or ""):
+            return
+        repo = ref.rpartition("/")[2]
+        for name in dict.fromkeys([repo, re.split(r"[-_.]", repo)[0]]):
+            path = f"{name}/CMakeLists.txt"
+            if path.lower() == cmake["file"].lower():
+                return
+            if await self.forge.raw_text(client, ref, path):
+                cmake.update(file=path, url=self.forge.web_url(ref, path))
+                return
 
     @classmethod
     def _other_build(cls, tree, ref: str = "") -> Optional[str]:

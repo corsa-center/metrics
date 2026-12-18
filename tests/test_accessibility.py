@@ -250,6 +250,16 @@ class TestBuildSystemsBelowTheRoot:
         r = collector._scan(_tree(["CMakeLists.txt", "src/CMakeLists.txt"]), "r", "o/r")
         assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "CMakeLists.txt"
 
+    def test_truncated_tree_reads_the_main_directory(self):
+        # llvm-project's tree listing ends before llvm/.
+        forge = FakeForge(ref="llvm/llvm-project", files={"bolt/CMakeLists.txt": "", "llvm/CMakeLists.txt": "x"})
+        tree = RepoTree(forge, "llvm/llvm-project", ["bolt/CMakeLists.txt"], truncated=True)
+        c = AccessibilityCollector(forge)
+        from unittest.mock import AsyncMock, patch
+        with patch.object(RepoTree, "fetch", new=AsyncMock(return_value=tree)):
+            r = asyncio.run(c.collect({"name": "llvm-project", "repo_url": "https://github.com/llvm/llvm-project"}))
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "llvm/CMakeLists.txt"
+
     def test_dashboard_row_names_the_file(self):
         result = _collect_on(FakeForge(files={"llvm/CMakeLists.txt": "", "bolt/CMakeLists.txt": ""}))
         rows = _dashboard_435(result)

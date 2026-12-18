@@ -450,6 +450,18 @@ class TestCommentsAndScriptsNameNoRunner:
         assert _strip_comments('a: "x # y"  # c') == 'a: "x # y"     '
         assert _strip_comments("n=${#arr[@]}") == "n=${#arr[@]}"
 
+    def test_macos_in_a_shell_step_is_not_apple_silicon(self):
+        ci = ("runs-on: ubuntu-latest\nsteps:\n  - run: |\n"
+              '      if test "${{ matrix.os }}" = "macos-latest" ; then brew install m4 ; fi\n'
+              "  - run: cmake -DCMAKE_OSX_ARCHITECTURES=arm64 .\n")
+        # The cmake flag still names an ARM64 build.
+        assert self._sub(ci)["architecture_compatibility"]["evidence"]["found"][0]["quote"].startswith("run: cmake")
+
+    def test_unreached_codeql_branch_is_not_apple_silicon(self):
+        ci = ("runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}\n"
+              "strategy:\n  matrix:\n    include:\n    - language: c-cpp\n")
+        assert self._sub(ci)["architecture_compatibility"]["value"] == "x86-64 only"
+
     def test_unreached_codeql_branch_is_not_a_runner(self):
         # HeCBench's CodeQL template: swift isn't in the matrix, so macOS never runs.
         ci = ("runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}\n"

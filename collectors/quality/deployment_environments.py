@@ -174,10 +174,10 @@ _INTERPRETED_SOURCE = re.compile(r"\.(?:py|jl|r|js|ts)$", re.I)
 
 # Words that make a platform mention a statement it isn't supported or
 # tested ("The programs have not been evaluated on Windows or MacOS").
-_NEGATION = re.compile(r"\b(?:not|never|no|cannot|unsupported|nor|without)\b|n't\b", re.I)
+_NEGATION = re.compile(r"\b(?:not|never|no|cannot|unsupported|nor)\b|n't\b", re.I)
 # Where the sentence holding a mention starts: a full stop, a blank line, or
 # a new list item, table row or heading.
-_SENTENCE_BREAK = re.compile(r"[.!?:;](?=\s)|\n[ \t]*\n|\n[ \t]*(?:[-*+|#]|\d+[.)])")
+_SENTENCE_BREAK = re.compile(r"[.!?;](?=\s)|\n[ \t]*\n|\n[ \t]*(?:[-*+|#]|\d+[.)])")
 _FENCED_CODE = re.compile(r"^[ \t]*(```|~~~)[^\n]*\n.*?^[ \t]*\1[^\n]*$", re.M | re.S)
 
 # Installation guides, read with the README for Platform Documentation:
@@ -428,9 +428,15 @@ class DeploymentEnvironmentCollector:
 
         architectures: set = set()
         accelerators: set = set()
+        runner_texts = dict(runner_read)
         for path, text in ci_read + facility_read:
+            runner = runner_texts.get(path) or _runner_text(text)
             for arch, pattern in _ARCH_PATTERNS.items():
-                m = pattern.search(text)
+                # A macOS runner label is Apple Silicon only where it can
+                # choose a runner (not PnetCDF's `if test $os = macos-latest`).
+                m = next((m for m in pattern.finditer(text)
+                          if not m.group(0).lower().startswith("macos-")
+                          or runner[m.start():m.end()] == m.group(0)), None)
                 if m:
                     architectures.add(arch)
                     note(arch, arch, path, text, m)
