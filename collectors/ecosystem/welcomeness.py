@@ -18,7 +18,7 @@ from typing import Any, Dict, List, Optional
 import httpx
 
 from collectors.common import (
-    COLLECTION_GAP, PUBLIC_CHANNEL_PATTERNS, PUBLIC_CHANNEL_WORDS, RepoTree, RetryingTransport, get_threshold,
+    COLLECTION_GAP, PUBLIC_CHANNEL_WORDS, RepoTree, RetryingTransport, get_threshold, readme_channels,
 )
 from collectors.common import excerpt, readme_source
 from forge.interface import Forge
@@ -154,8 +154,9 @@ class WelcomenessCollector:
         elif isinstance(text, str):
             looked["readme"] = "read"
             looked["readme_matches"] = {}
+            own = readme_channels(text, ref)
             for label in _README_CHANNELS:
-                match = PUBLIC_CHANNEL_PATTERNS[label].search(text)
+                match = own.get(label)
                 if match:
                     channels.append(label)
                     looked["readme_matches"][label] = excerpt(text, match, None)
