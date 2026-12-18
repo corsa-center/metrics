@@ -1,0 +1,93 @@
+collectors/common.py
+  s_59f537bf72ca26::t_0c3d552cf6a378 118,160-162
+collectors/ecosystem/active_maintenance.py
+  s_59f537bf72ca26::t_dfdb7cf3c7249e 73,221-222,372-375,417-418
+collectors/ecosystem/engagement.py
+  s_59f537bf72ca26::t_22a0af48d21b4d 246-247
+collectors/ecosystem/fair_licensing.py
+  s_59f537bf72ca26::t_5ce50a592a66c4 73,80,162,352,393
+collectors/ecosystem/funding.py
+  s_59f537bf72ca26::t_990964ea7feff5 111,149
+collectors/ecosystem/outreach.py
+  s_59f537bf72ca26::t_b8deb8d9496f4b 38
+collectors/impact/citation.py
+  s_59f537bf72ca26::t_059dd0af84c0fb 242-243,357,475,523,586
+collectors/quality/accessibility.py
+  s_59f537bf72ca26::t_d41e85bbadaa7c 88,158,290-291,304
+collectors/quality/deployment_environments.py
+  s_59f537bf72ca26::t_0ecf5dc46450de 142-143,163-164,241-242,449
+collectors/quality/development_practices/ci_cd.py
+  s_59f537bf72ca26::t_36d5467fb4110e 83-84,219
+collectors/quality/reliability.py
+  s_59f537bf72ca26::t_31d738ad0a617a 67-68,162-163,168,577-578
+collectors/quality/reproducibility.py
+  s_59f537bf72ca26::t_34083070773b8d 610-611,628-629
+collectors/quality/supply_chain.py
+  s_59f537bf72ca26::t_cc553dbc75f2dd 548,618
+collectors/quality/test_coverage.py
+  s_59f537bf72ca26::t_12cad7b5f8c8b5 41
+docs/METRICS_CATALOG.md
+  s_59f537bf72ca26::t_49aea7562fdc67 106,123-124,127-128,403,524
+docs/METRIC_BLIND_SPOTS.md
+  s_59f537bf72ca26::t_1b0e8375c02d13 210,247,609
+docs/PACKAGE_CONFIG.md
+  s_59f537bf72ca26::t_87426ffaad8b9d 64-65
+forge/base.py
+  s_59f537bf72ca26::t_941369114fee1c 270-272
+forge/gitlab.py
+  s_59f537bf72ca26::t_5919f7751b801d 67-68
+formatters/dashboard/quality.py
+  s_59f537bf72ca26::t_5e091fda735646 291-292
+integrations/semantic_scholar.py
+  s_59f537bf72ca26::t_d65d948b7cb49e 17-18,46-48,50-51,246
+tests/forge/test_base.py
+  s_59f537bf72ca26::t_18df4cb10dd721 307-309,317
+tests/forge/test_gitlab.py
+  s_59f537bf72ca26::t_bfe323f8f06201 265,616
+tests/test_accessibility.py
+  s_59f537bf72ca26::t_d6e3f4fdc62ac2 216,239-242,253-255,259-260,263,265,299-300,304,307,330
+tests/test_cicd.py
+  s_59f537bf72ca26::t_e53d3745bb9b4a 216,260
+tests/test_citation.py
+  s_59f537bf72ca26::t_359df0dfe83b08 86,165,167-168,263,268-269,272,276,282,290-291,301,304,312-313,322-323,336-337,340,342,344,349,351,353,357,360-361,368-371,373,482,485
+tests/test_deployment_environments.py
+  s_59f537bf72ca26::t_1ecfcffe2fad18 420-421,466,482,506,512,522,524,526,544,549,551-552,557
+tests/test_engagement.py
+  s_59f537bf72ca26::t_cad5bb7058b11f 476
+tests/test_fair_licensing.py
+  s_59f537bf72ca26::t_72043ebd8d9a34 141,158,164,168,178,180,204-205,221-222,226,230,236
+tests/test_funding.py
+  s_59f537bf72ca26::t_2b840e49e55b68 570,671,687,692,699,704
+tests/test_licensing.py
+  s_59f537bf72ca26::t_1462c0c8175f27 347
+tests/test_maintainability.py
+  s_59f537bf72ca26::t_b3d96713205d53 401
+tests/test_maintenance_channels.py
+  s_59f537bf72ca26::t_2799ba7493774c 240,243-245,247,321,341-343,350-351,372
+tests/test_reliability.py
+  s_59f537bf72ca26::t_7b1876c1d76ddf 433-434,454-455,473,531
+tests/test_reproducibility.py
+  s_59f537bf72ca26::t_41a450df5894eb 224,679,685,743,745-746,748,752,755,775-776,778,781-782,785,797,800,802,806
+tests/test_semantic_scholar.py
+  s_59f537bf72ca26::t_20b1edea4f3016 84-85,88-92,98-103,109,112,117,128,130,171-172,178,182-183,188-189
+tests/test_supply_chain.py
+  s_59f537bf72ca26::t_83c2606b31c041 810,872,874,884,892,894,897
+tests/test_test_coverage.py
+  s_59f537bf72ca26::t_597d7506bf3d36 108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "543b6bca7934856d3e3f9f62b7e30b6e58a06436",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
