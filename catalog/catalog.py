@@ -119,7 +119,7 @@ class Catalog:
         Returns: dictionary containing catalog metadata
         """
         if not self.catalog_url:
-            raise RuntimeError(f"No catalog URL specified")
+            raise RuntimeError("No catalog URL specified")
         catalog_files = await self._fetch_catalog_files(self.catalog_url)
         if catalog_files is None:
             # Fail loudly: an empty catalog would let the run report success

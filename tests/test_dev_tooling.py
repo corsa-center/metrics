@@ -3,7 +3,7 @@
 import asyncio
 import pytest
 from formatters.dashboard import DashboardFormatter
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 from collectors.common import COLLECTION_GAP, RepoTree
 from collectors.quality.development_practices.dev_tooling import (

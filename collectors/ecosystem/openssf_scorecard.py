@@ -9,7 +9,7 @@ API docs: https://api.securityscorecards.dev
 
 import httpx
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 from forge.base import RetryingTransport
 from forge.interface import Forge

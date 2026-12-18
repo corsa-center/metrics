@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from collectors.common import ThresholdRegistry, get_threshold
+from collectors.common import ThresholdRegistry
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 THRESHOLDS_YAML = REPO_ROOT / "config" / "thresholds.yaml"

@@ -10,7 +10,7 @@ Anything not configured behaves like an empty repository: files are absent
 method name in `gaps`, or a path in `gap_paths` for the file-level calls.
 """
 
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional
 
 from forge.base import COLLECTION_GAP
 from forge.interface import Forge

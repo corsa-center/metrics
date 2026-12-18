@@ -12,8 +12,6 @@ regression here fails locally instead of on the next scheduled run.
 
 import asyncio
 import json
-import re
-import subprocess
 
 import pytest
 from formatters.dashboard import DashboardFormatter

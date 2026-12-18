@@ -183,7 +183,6 @@ def format_licensing(ctx: Context) -> Optional[str]:
     # 5. FAIR Metadata Assessment
     licensing = eco.get("licensing", {})
     analysis  = licensing.get("license_analysis", {})
-    compliance = licensing.get("compliance_score", {})
     if licensing:
         spdx_id = analysis.get("spdx_id") or ""
         if spdx_id in ("NOASSERTION", ""):
@@ -206,11 +205,9 @@ def format_licensing(ctx: Context) -> Optional[str]:
         lic_pts  = 0
         lic_lines = []
 
-        # 1. Enhanced License Detection — passes if file found AND identified
-        file_found = bool(compliance.get("details", []) and
-                          any("exists" in d for d in compliance.get("details", [])))
+        # 1. Enhanced License Detection — passes if the license is identified
         identified = license_name not in ("Unknown", "")
-        ld_passing = identified  # file found and identified
+        ld_passing = identified
         lic_pts += 1 if ld_passing else 0
         lic_lines += [
             f'<p><strong>Enhanced License Detection:</strong> {"✓" if ld_passing else "✗"}</p>',
@@ -273,7 +270,6 @@ def format_active_maintenance(ctx: Context) -> Optional[str]:
         commits     = maintenance.get("commit_activity", {})
         releases    = maintenance.get("release_activity", {})
         contribs    = maintenance.get("contributor_activity", {})
-        score       = maintenance.get("score", {})
 
         # 1. Commit Activity Pattern Analysis
         status = "Archived" if indicators.get("archived") else (

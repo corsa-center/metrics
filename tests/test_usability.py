@@ -197,7 +197,8 @@ class TestFindDocumentationSiteGapHandling:
 
 class TestReadmeLinkSections:
     def _sections(self, collector, markdown):
-        import asyncio, base64
+        import asyncio
+        import base64
         from unittest.mock import AsyncMock, patch
         data = {"content": base64.b64encode(markdown.encode()).decode()}
         with patch.object(collector.forge, "_github_get", new=AsyncMock(return_value=data)):
@@ -243,7 +244,8 @@ class TestDocumentationEvidence:
               "See [Quick start guide](https://x/qs) and [Contact Us](https://x/c).\n")
 
     def _collect(self, collector, readme, tree_paths, repo_info):
-        import asyncio, base64
+        import asyncio
+        import base64
         from unittest.mock import AsyncMock, patch
         tree = (COLLECTION_GAP if tree_paths is COLLECTION_GAP
                 else RepoTree(FakeForge(), "o/r", tree_paths, truncated=False))

@@ -2,7 +2,6 @@
 
 import asyncio
 
-import pytest
 
 from collectors.rate_limit import _MinuteLimiter, search_get
 

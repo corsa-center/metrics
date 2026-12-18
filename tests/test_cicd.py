@@ -6,7 +6,6 @@ import pytest
 from formatters.dashboard import DashboardFormatter
 
 from tests.fakes import FakeForge
-from unittest.mock import AsyncMock, MagicMock
 
 from collectors.quality.development_practices.ci_cd import CICDMetricsCollector
 

@@ -192,8 +192,6 @@ class TestFailedLookupsAreNotCollected:
 
 class TestFormalCitationsRow:
     def _data(self, formal, registries=None, downloads=None):
-        from orchestrator import MetricsOrchestrator
-        orch = MetricsOrchestrator(config_path="config/orchestrator.yaml")
         metrics = {"dimensions": {
             "impact": {"sub_results": {"score": 10.0, "sub_metrics": {"formal_citations": formal}}},
             "ecosystem": {"sub_results": {"collaboration": {

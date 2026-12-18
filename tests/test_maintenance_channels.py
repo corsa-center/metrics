@@ -159,7 +159,6 @@ class TestRelatedRepositories:
 class TestVersionTagsAsReleases:
     def _run(self, releases, graphql):
         import asyncio
-        from unittest.mock import MagicMock, patch
 
         class Resp:
             def __init__(self, status, data):

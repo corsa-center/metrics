@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""
+r"""
 Dashboard data generator (CORSA metrics framework)
 
 Builds the dashboard's intReposInfo.json, intRepos_Topics.json,
@@ -21,7 +21,7 @@ collection gap for it.
 Stdlib only, so it runs without the collector's requirements.
 
 Usage:
-    python tools/dashboard_data.py --data-dir metrics_data/data \\
+    python tools/dashboard_data.py --data-dir metrics_data/data \
         --output metrics_data/data/20261026
 """
 
