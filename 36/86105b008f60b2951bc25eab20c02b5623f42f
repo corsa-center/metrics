@@ -1,0 +1,21 @@
+tests/test_deployment_environments.py
+  s_59f537bf72ca26::t_2be14cfeb97d4e 505-509
+collectors/quality/deployment_environments.py
+  s_59f537bf72ca26::t_2be14cfeb97d4e 181-183,315-316
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3686105b008f60b2951bc25eab20c02b5623f42f",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
