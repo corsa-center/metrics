@@ -244,7 +244,7 @@ affected repos) · ⚪ latent (same code path, no portfolio hit yet)
 | 4.3.4 | **Documentation Completeness** | ◐ F1 fixed, ⚪ F6 | **#54** — `Docs`/`DOC/` fixed; heading-regex rigidity pending |
 | 4.3.5 | Portable Build System | ✅ fixed | `GNUmakefile.in`, `Makefile.am` (6 autotools repos) both now detected |
 | 4.3.5 | Platform Documentation | ⚪ F6 | README platform-name regex |
-| 4.3.5 | Deployment Environment Testing | ⚪ F10 | workflow scan capped — AMReX scanned 25 of 26 |
+| 4.3.5 | Deployment Environment Testing | ✅ fixed | workflow scan cap raised from 25 to 100 (llvm-project's macOS runners were in its 55th of 72) |
 | 4.3.6 | Complexity / Code Quality / Docs Quality | ⚪ F8 | **immune to F1–F3** — reads the recursive tree |
 | 4.3.8 | SBOM / Build Provenance | ⚪ F2, F6, F10 | filename matching only; last 5 releases |
 | — | Catalog repository identity | ◐ pipeline-side fixed | pipeline now skips a 404'd entry loudly instead of scoring nothing silently; stale entries are fixed in metrics_packages' `package_config/` files |

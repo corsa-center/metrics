@@ -423,3 +423,15 @@ class TestRowEvidenceInReport:
         container = page.split("<b>Container Availability Assessment:</b>")[1].split("</li>")[0]
         assert "<b>Not found:</b> A container recipe" in container
         assert "<b>Container file paths tried first (any capitalization):</b> Dockerfile, " in container
+
+    def test_section_score_counts_only_marked_rows(self, monkeypatch):
+        from collectors.quality import accessibility
+        from tests.test_deployment_environments import _collect_on as collect_env
+        monkeypatch.setattr(accessibility, "_e4s_specs", set())
+        files = {"setup.py": "", "pkg/__init__.py": "", ".github/workflows/ci.yml": "runs-on: ubuntu-latest\n"}
+        env = collect_env(FakeForge(files=files, readme_text="Runs on Linux and macOS."))
+        data = _dashboard_435(_collect_on(FakeForge(files=files)), env)
+        # Architecture doesn't apply to a pure-Python package: build ✓,
+        # container ✗, platforms ✓, environments ✗, out of 4.
+        assert "Not applicable: no compiled code" in data
+        assert "<strong>Score:</strong> 2/4" in data

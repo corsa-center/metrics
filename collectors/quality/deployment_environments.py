@@ -24,6 +24,16 @@ list the concrete runners in the matrix block further down.
 
 Labels are folded to OS *families* — a project testing ubuntu-22.04 and
 ubuntu-24.04 covers one environment, not two.
+
+YAML comments are stripped before any of this, and runner labels are looked
+for outside `run:` / `script:` steps (a shell `if [ $os = macos-latest ]`
+names no runner) and outside `runs-on` expression branches no matrix entry
+reaches.
+
+Architecture coverage also takes GPU targets the root build configuration
+offers (CMake options, enable_language(HIP)) and CPU architectures recent
+release binaries are built for. A project with no compiled code isn't tied
+to a CPU architecture, so that row doesn't apply to it.
 """
 
 import asyncio
@@ -67,7 +77,13 @@ _RUNNER_FAMILIES = {
 # CI whose runner OS the configuration doesn't state: self-hosted GitHub
 # runners (labelled by hardware -- cpu_intel, gpu_amd -- or chosen through a
 # matrix variable) and other CI services.
-_SELF_HOSTED = re.compile(r"runs-on:\s*(?:\[[^\]]*|-\s*)?\bself-hosted\b[^\n\]]*\]?", re.I)
+# A label list holding self-hosted (in runs-on, or a matrix entry runs-on
+# reads), a bare `runs-on: self-hosted`, or a block list under runs-on.
+_SELF_HOSTED = re.compile(
+    r"\[[^\]\n]*\bself-hosted\b[^\]\n]*\]"
+    r"|runs-on:[ \t]*self-hosted\b[^\n]*"
+    r"|runs-on:[ \t]*\n(?:[ \t]*-[^\n]*\n)*?[ \t]*-[ \t]*self-hosted\b[^\n]*(?:\n[ \t]*-[^\n]*)*",
+    re.I)
 _MATRIX_RUNNER = re.compile(r"runs-on:\s*\$\{\{", re.I)
 # GitHub's default self-hosted labels include the OS.
 _SELF_HOSTED_OS = {"Linux": re.compile(r"\blinux\b", re.I),
@@ -106,14 +122,14 @@ _ACCELERATOR_PATTERNS = {
     "NVIDIA GPU (CUDA)": re.compile(
         r"\+cuda\b|\bcuda_arch=|CMAKE_CUDA_ARCHITECTURES\b|-D\w*_CUDA=ON\b"
         r"|GPU_BACKEND=CUDA\b|\bnvidia/cuda:"
-        r"|\b(?:[AHV]100|P100|GH200|H200|B200)\b"
+        r"|\b(?:[AHV]100|P100|GH200|H200|B200)\b|\bnvcc(?:_wrapper)?\b"
         r"|(?:\b|_)(?:Kepler|Maxwell|Pascal|Volta|Turing|Ampere|Ada|Hopper|Blackwell)\d{2}(?![a-z0-9])",
         re.I,
     ),
     "AMD GPU (ROCm/HIP)": re.compile(
         r"\+rocm\b|\bamdgpu_target=|CMAKE_HIP_ARCHITECTURES\b|-D\w*_HIP=ON\b"
         r"|GPU_BACKEND=HIP\b|(?:\b|_)gfx9[0-4][0-9a-f](?![a-z0-9])"
-        r"|\bMI(?:50|60|100|210|250X?|300[AX]?)\b",
+        r"|\bMI(?:50|60|100|210|250X?|300[AX]?)\b|\bhipcc\b|\brocm/[\w.-]+",
         re.I,
     ),
     "Intel GPU (SYCL)": re.compile(
@@ -121,6 +137,48 @@ _ACCELERATOR_PATTERNS = {
         re.I,
     ),
 }
+
+# GPU targets the root build configuration offers: an option, language or
+# package for the GPU programming model (STRUMPACK's STRUMPACK_USE_HIP,
+# MFEM's find_package(HIP), superlu_dist's TPL_ENABLE_HIPLIB), or an
+# Autoconf --with/--enable flag. Read with comments stripped.
+_BUILD_GPU_PATTERNS = {
+    "NVIDIA GPU (CUDA)": re.compile(
+        r"\benable_language\s*\(\s*CUDA\b|\bfind_package\s*\(\s*CUDA(?:Toolkit)?\b"
+        r"|\boption\s*\(\s*(?:\w*_)?CUDA\w*\s|\bAC_ARG_(?:WITH|ENABLE)\s*\(\s*\[?cuda\b",
+        re.I,
+    ),
+    "AMD GPU (ROCm/HIP)": re.compile(
+        r"\benable_language\s*\(\s*HIP\b|\bfind_package\s*\(\s*(?:hip|rocm\w*)\b"
+        r"|\boption\s*\(\s*(?:\w*_)?(?:HIP|ROCM)\w*\s|\bAC_ARG_(?:WITH|ENABLE)\s*\(\s*\[?(?:hip|rocm)\b",
+        re.I,
+    ),
+    "Intel GPU (SYCL)": re.compile(
+        r"\bfind_package\s*\(\s*IntelSYCL\b|\boption\s*\(\s*(?:\w*_)?SYCL\w*\s|-fsycl\b"
+        r"|\bAC_ARG_(?:WITH|ENABLE)\s*\(\s*\[?sycl\b",
+        re.I,
+    ),
+}
+_BUILD_CONFIG_FILES = ["CMakeLists.txt", "configure.ac"]
+# Releases whose binaries are checked for CPU architectures (visit ships
+# darwin-arm64 builds no CI job names).
+_RELEASES_READ = 5
+
+# Source files that are compiled for a CPU, and files of interpreted code.
+# A project with the second and none of the first runs wherever its
+# interpreter does.
+_COMPILED_SOURCE = re.compile(
+    r"\.(?:c|cc|cpp|cxx|c\+\+|h|hh|hpp|hxx|inl|cu|cuh|hip|cl|f|for|f77|f90|f95|f03|f08|fpp"
+    r"|rs|go|zig|swift|m|mm|pyx|pxd|s|asm|ispc)$", re.I)
+_INTERPRETED_SOURCE = re.compile(r"\.(?:py|jl|r|js|ts)$", re.I)
+
+# Words that make a platform mention a statement it isn't supported or
+# tested ("The programs have not been evaluated on Windows or MacOS").
+_NEGATION = re.compile(r"\b(?:not|never|no|cannot|unsupported|nor|without)\b|n't\b", re.I)
+# Where the sentence holding a mention starts: a full stop, a blank line, or
+# a new list item, table row or heading.
+_SENTENCE_BREAK = re.compile(r"[.!?:;](?=\s)|\n[ \t]*\n|\n[ \t]*(?:[-*+|#]|\d+[.)])")
+_FENCED_CODE = re.compile(r"^[ \t]*(```|~~~)[^\n]*\n.*?^[ \t]*\1[^\n]*$", re.M | re.S)
 
 # Installation guides, read with the README for Platform Documentation:
 # SUNDIALS's README names no platforms, while its install guide
@@ -171,8 +229,99 @@ _RUNNER_EXAMPLES = {
 }
 
 # Cap on workflow files read, to bound the request count on repositories that
-# carry dozens of them (HDF5 has ~40).
-_MAX_WORKFLOW_FILES = 25
+# carry dozens of them. Raw reads spend no API quota, and llvm-project's
+# premerge.yaml, the only file with its macOS runners, is its 55th of 72.
+_MAX_WORKFLOW_FILES = 100
+
+
+def _blank(text: str, start: int, end: int) -> str:
+    """text with [start, end) replaced by spaces, newlines kept, so match
+    positions and line numbers stay those of the file."""
+    return text[:start] + re.sub(r"[^\n]", " ", text[start:end]) + text[end:]
+
+
+def _strip_comments(text: str) -> str:
+    """YAML (or CMake, or shell) text with its # comments blanked. A # starts
+    a comment at a line start or after whitespace, outside quotes."""
+    out = []
+    for line in text.split("\n"):
+        quote = None
+        for i, ch in enumerate(line):
+            if quote:
+                if ch == quote:
+                    quote = None
+            elif ch in "'\"" and (i == 0 or line[i - 1] in " \t[{(,:=!"):
+                quote = ch
+            elif ch == "#" and (i == 0 or line[i - 1] in " \t"):
+                line = line[:i] + " " * (len(line) - i)
+                break
+        out.append(line)
+    return "\n".join(out)
+
+
+_STEP_SCRIPT = re.compile(r"([ \t]*)(-[ \t]+)?(run|script|before_script|after_script):(.*)")
+_COND_RUNNER = re.compile(r"matrix\.([\w-]+)\s*==\s*'([^']*)'\s*&&\s*'([^']*)'")
+
+
+def _runner_text(text: str) -> str:
+    """Comment-stripped CI text with what can't choose a runner blanked:
+    `run:` and GitLab `script:` bodies, and a `runs-on` expression branch
+    for a matrix value no entry has (the CodeQL template's
+    `matrix.language == 'swift' && 'macos-latest'` in a C++ project)."""
+    lines = text.split("\n")
+    i = 0
+    while i < len(lines):
+        m = _STEP_SCRIPT.fullmatch(lines[i])
+        if not m:
+            i += 1
+            continue
+        key_col = len(m.group(1)) + len(m.group(2) or "")
+        lines[i] = lines[i][:m.start(4)] + " " * len(m.group(4))
+        i += 1
+        # The body: deeper lines, or (GitLab) a list at the key's own column.
+        while i < len(lines) and (
+                not lines[i].strip()
+                or len(lines[i]) - len(lines[i].lstrip()) > key_col
+                or (m.group(3) != "run" and len(lines[i]) - len(lines[i].lstrip()) == key_col
+                    and lines[i].lstrip().startswith("-"))):
+            lines[i] = " " * len(lines[i])
+            i += 1
+    text = "\n".join(lines)
+    for m in list(_COND_RUNNER.finditer(text)):
+        rest = text[:m.start()] + text[m.end():]
+        if not re.search(r"(?<![\w-])" + re.escape(m.group(2)) + r"(?![\w-])", rest):
+            text = _blank(text, m.start(3), m.end(3))
+    return text
+
+
+def _doc_mention(pattern: "re.Pattern", text: str) -> Optional["re.Match"]:
+    """The first mention not after a negation in its sentence ("The
+    programs have not been evaluated on Windows or MacOS")."""
+    for m in pattern.finditer(text):
+        before = text[max(0, m.start() - 300):m.start()]
+        breaks = list(_SENTENCE_BREAK.finditer(before))
+        sentence = before[breaks[-1].end():] if breaks else before
+        if not _NEGATION.search(sentence):
+            return m
+    return None
+
+
+def _without_code_blocks(text: str) -> str:
+    """Fenced code blocks blanked: a command's comment there
+    (`# On Windows: .venv/Scripts/activate`) isn't a platform statement."""
+    for m in reversed(list(_FENCED_CODE.finditer(text))):
+        text = _blank(text, m.start(), m.end())
+    return text
+
+
+def _no_compiled_code(tree) -> bool:
+    """Whether the whole tree was listed and the project's own code is all
+    interpreted (Python, Julia, R, JavaScript)."""
+    if not isinstance(tree, RepoTree) or tree.truncated:
+        return False
+    own = [p for p in tree.paths if not _VENDORED_DIR.search(p)]
+    return (any(_INTERPRETED_SOURCE.search(p) for p in own)
+            and not any(_COMPILED_SOURCE.search(p) for p in own))
 
 
 class DeploymentEnvironmentCollector:
@@ -242,6 +391,13 @@ class DeploymentEnvironmentCollector:
                 *[self._read_workflow(client, ref, p) for p in gitlab_paths],
                 return_exceptions=True,
             ) if gitlab_paths else []
+            build_paths = ([p for p in (tree.match([f]) for f in _BUILD_CONFIG_FILES) if p]
+                           if isinstance(tree, RepoTree) else [])
+            build_texts = await asyncio.gather(
+                *[self._read_workflow(client, ref, p) for p in build_paths],
+                return_exceptions=True,
+            ) if build_paths else []
+            release_assets = await self._release_assets(client, ref)
             ci_paths = [f["path"] for f in files[:_MAX_WORKFLOW_FILES]]
             if own_gitlab_ci:
                 contents = list(contents) + list(gitlab_contents)
@@ -250,8 +406,10 @@ class DeploymentEnvironmentCollector:
 
         def read_ok(paths, texts):
             return [(p, t) for p, t in zip(paths, texts) if isinstance(t, str) and t]
-        ci_read = read_ok(ci_paths, contents)
-        facility_read = read_ok(gitlab_paths, gitlab_contents)
+        ci_read = [(p, _strip_comments(t)) for p, t in read_ok(ci_paths, contents)]
+        facility_read = [(p, _strip_comments(t)) for p, t in read_ok(gitlab_paths, gitlab_contents)]
+        build_read = [(p, _strip_comments(t)) for p, t in read_ok(build_paths, build_texts)]
+        runner_read = [(p, _runner_text(t)) for p, t in ci_read]
         # Where each family, architecture and accelerator was first seen,
         # as report evidence items.
         seen: Dict[str, Dict[str, Any]] = {}
@@ -262,7 +420,7 @@ class DeploymentEnvironmentCollector:
                              "quote": excerpt(file_text, m, None)}
 
         families: Dict[str, set] = {name: set() for name in _RUNNER_FAMILIES}
-        for path, text in ci_read:
+        for path, text in runner_read:
             for family, pattern in _RUNNER_FAMILIES.items():
                 for m in pattern.finditer(text):
                     families[family].add(m.group(0).lower())
@@ -281,6 +439,17 @@ class DeploymentEnvironmentCollector:
                 if m:
                     accelerators.add(accel)
                     note(accel, accel, path, text, m)
+        for path, text in build_read:
+            for accel, pattern in _BUILD_GPU_PATTERNS.items():
+                m = pattern.search(text)
+                if m:
+                    accelerators.add(accel)
+                    note(accel, f"{accel} build option", path, text, m)
+        for name, url in release_assets:
+            for arch, pattern in _ARCH_PATTERNS.items():
+                if arch not in seen and pattern.search(name):
+                    architectures.add(arch)
+                    seen[arch] = {"text": f"{arch} release binary", "path": name, "url": url}
 
         if own_gitlab_ci:
             # GitLab runners are often named only by site-specific tags, so
@@ -289,7 +458,7 @@ class DeploymentEnvironmentCollector:
         else:
             unstated_ci = bool(gitlab_paths)
         unstated_ci = unstated_ci or (isinstance(tree, RepoTree) and bool(tree.find(_OTHER_CI)))
-        for path, text in ci_read:
+        for path, text in runner_read:
             for m in _SELF_HOSTED.finditer(text):
                 named = [f for f, p in _SELF_HOSTED_OS.items() if p.search(m.group(0))]
                 for family in named:
@@ -301,9 +470,10 @@ class DeploymentEnvironmentCollector:
                 unstated_ci = True
         detected = {f: sorted(labels) for f, labels in families.items() if labels}
         documented = []
+        docs = [(source, _without_code_blocks(text)) for source, text in docs]
         for name, pattern in _PLATFORM_DOC_TERMS.items():
             for source, text in docs:
-                m = pattern.search(text)
+                m = _doc_mention(pattern, text)
                 if m:
                     documented.append(name)
                     seen[f"doc:{name}"] = {"text": name, **source, "quote": excerpt(text, m, None)}
@@ -312,7 +482,7 @@ class DeploymentEnvironmentCollector:
 
         overall = self._calculate_score(
             detected, sorted(architectures), documented, sorted(accelerators), unstated_ci,
-            ci_gap=not listing_ok)
+            ci_gap=not listing_ok, no_compiled_code=_no_compiled_code(tree))
         ci_searched = {"text": "CI files read", "paths": [
             {"path": p, "url": self.forge.web_url(ref, p)} for p, _ in ci_read]}
         if len(files) > _MAX_WORKFLOW_FILES:
@@ -349,7 +519,7 @@ class DeploymentEnvironmentCollector:
         CI listing failed, when nothing was searched.
         """
         def looked(entry: Dict) -> bool:
-            return not entry["passing"] and not entry.get("unmeasured")
+            return not entry["passing"] and not entry.get("unmeasured") and not entry.get("not_applicable")
 
         env = sub["deployment_environment_testing"]
         evidence: Dict[str, List] = {"found": [seen[f] for f in _RUNNER_FAMILIES if f in seen]}
@@ -385,6 +555,27 @@ class DeploymentEnvironmentCollector:
             evidence["searched"] = [{"text": "Documents read", "paths": docs_read}]
         docs["evidence"] = evidence
 
+    async def _release_assets(self, client: httpx.AsyncClient, ref: str) -> List[tuple]:
+        """(name, download URL) of the binaries attached to the newest
+        releases; [] if there are none or they couldn't be listed."""
+        try:
+            releases = await self.forge.releases(client, ref, per_page=_RELEASES_READ)
+        except Exception as e:
+            logger.debug(f"Release listing failed: {e!r}")
+            return []
+        if not isinstance(releases, list):
+            return []
+        assets = []
+        for release in releases:
+            # GitHub lists assets; GitLab lists links under assets.
+            items = release.get("assets") or []
+            if isinstance(items, dict):
+                items = items.get("links") or []
+            for a in items:
+                if isinstance(a, dict) and a.get("name"):
+                    assets.append((a["name"], a.get("browser_download_url") or a.get("url")))
+        return assets
+
     async def _read_platform_docs(
         self, client: httpx.AsyncClient, ref: str
     ) -> str:
@@ -417,6 +608,7 @@ class DeploymentEnvironmentCollector:
         accelerators: Optional[List[str]] = None,
         unstated_ci: bool = False,
         ci_gap: bool = False,
+        no_compiled_code: bool = False,
     ) -> Dict[str, Any]:
         """Summarise coverage by OS family.
 
@@ -471,6 +663,12 @@ class DeploymentEnvironmentCollector:
                 "passing": docs_ok,
             },
         }
+        if no_compiled_code and not arch_ok:
+            # Nothing is built for a CPU, so CI on x86-64 alone says nothing
+            # about where it runs.
+            sub["architecture_compatibility"].update(
+                value="Not applicable: no compiled code, so not tied to a CPU architecture",
+                not_applicable=True)
         if not passing and unstated_ci:
             # Runners the configuration doesn't name an OS for may cover more.
             sub["deployment_environment_testing"].update(
@@ -481,10 +679,11 @@ class DeploymentEnvironmentCollector:
             # The CI listing failed, so a row read from CI that came up short
             # may only be missing what wasn't listed: not a measured fail.
             for key in ("deployment_environment_testing", "architecture_compatibility"):
-                if not sub[key]["passing"] and not sub[key].get("unmeasured"):
+                if not sub[key]["passing"] and not sub[key].get("unmeasured") \
+                        and not sub[key].get("not_applicable"):
                     sub[key]["not_collected"] = True
         scored = [v for v in sub.values()
-                  if not v.get("unmeasured") and not v.get("not_collected")]
+                  if not v.get("unmeasured") and not v.get("not_collected") and not v.get("not_applicable")]
         score = sum(1 for v in scored if v["passing"])
         return {
             "score": score,

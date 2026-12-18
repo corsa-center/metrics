@@ -355,9 +355,9 @@ class TestEvidence:
             {"path": ".gitlab-ci.yml", "url": _blob(".gitlab-ci.yml")}]}
 
     def test_capped_ci_read_says_how_many_were_listed(self):
-        files = {f".github/workflows/w{i}.yml": "runs-on: ubuntu-latest\n" for i in range(30)}
+        files = {f".github/workflows/w{i}.yml": "runs-on: ubuntu-latest\n" for i in range(110)}
         env = self._sub(files=files)["deployment_environment_testing"]["evidence"]
-        assert env["searched"][0]["text"] == "CI files read, the first 25 of 30 listed"
+        assert env["searched"][0]["text"] == "CI files read, the first 100 of 110 listed"
 
     def test_failed_ci_listing_claims_no_search(self):
         sub = self._sub(files={self._CI: "runs-on: ubuntu-latest\n"}, gaps={"ci_config_files"})
@@ -414,3 +414,144 @@ class TestOrganizationNamesAreNotPlatforms:
         text = "A Linux Foundation project.\n\nTested on Linux and macOS."
         m = _PLATFORM_DOC_TERMS["Linux"].search(text)
         assert m and text[m.start():].startswith("Linux and")
+
+
+class TestCommentsAndScriptsNameNoRunner:
+    """libROM and PnetCDF were credited macOS (and libROM ARM64) from
+    commented-out YAML; PnetCDF's shell steps also test the matrix OS."""
+
+    def _sub(self, ci, **forge):
+        return _collect_on(FakeForge(files={".github/workflows/ci.yml": ci, **forge.pop("files", {})},
+                                     **forge))["overall_score"]["sub_scores"]
+
+    def test_commented_out_job_is_not_a_runner(self):
+        ci = ("jobs:\n  linux:\n    runs-on: ubuntu-latest\n"
+              "  # mac:\n  #   runs-on: macos-latest\n")
+        assert self._sub(ci)["deployment_environment_testing"]["value"] == "1 environment: Linux"
+
+    def test_trailing_comment_is_not_a_runner(self):
+        ci = "strategy:\n  matrix:\n    os: [ ubuntu-latest ]   # [ubuntu-latest, macos-latest]\n"
+        assert self._sub(ci)["deployment_environment_testing"]["value"] == "1 environment: Linux"
+
+    def test_commented_out_platform_is_not_an_architecture(self):
+        ci = ("runs-on: ubuntu-latest\nsteps:\n  - uses: docker/build-push-action@v6\n    with:\n"
+              "      # platforms: linux/amd64,linux/arm64\n      platforms: linux/amd64\n")
+        assert self._sub(ci)["architecture_compatibility"]["value"] == "x86-64 only"
+
+    def test_shell_step_naming_a_runner_is_not_one(self):
+        ci = ("jobs:\n  build:\n    runs-on: ${{ matrix.os }}\n    strategy:\n      matrix:\n"
+              "        os: [ ubuntu-latest ]\n    steps:\n      - run: |\n"
+              '          if test "${{ matrix.os }}" = "macos-latest" ; then\n            brew install m4\n'
+              "          fi\n      - name: next\n        run: echo windows-latest\n")
+        assert self._sub(ci)["deployment_environment_testing"]["value"] == "1 environment: Linux"
+
+    def test_hash_inside_quotes_or_words_is_kept(self):
+        from collectors.quality.deployment_environments import _strip_comments
+        assert _strip_comments('a: "x # y"  # c') == 'a: "x # y"     '
+        assert _strip_comments("n=${#arr[@]}") == "n=${#arr[@]}"
+
+    def test_unreached_codeql_branch_is_not_a_runner(self):
+        # HeCBench's CodeQL template: swift isn't in the matrix, so macOS never runs.
+        ci = ("runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}\n"
+              "strategy:\n  matrix:\n    include:\n    - language: c-cpp\n    - language: python\n")
+        assert self._sub(ci)["deployment_environment_testing"]["value"] == "1 environment: Linux"
+
+    def test_reached_branch_still_counts(self):
+        ci = ("runs-on: ${{ (matrix.language == 'swift' && 'macos-latest') || 'ubuntu-latest' }}\n"
+              "strategy:\n  matrix:\n    language: [swift, python]\n")
+        assert self._sub(ci)["deployment_environment_testing"]["value"] == "2 environments: Linux, macOS"
+
+    @pytest.mark.parametrize("ci", [
+        "runs-on: [self-hosted, macOS, ARM64, apple-runners]\n",
+        "runs-on:\n  - self-hosted\n  - macOS\n",
+        "runs-on: ${{ matrix.runner }}\nstrategy:\n  matrix:\n    runner: [[self-hosted, macOS]]\n",
+    ])
+    def test_self_hosted_macos_labels(self, ci):
+        # llvm-project's premerge-check-macos job.
+        assert "macOS" in self._sub("jobs:\n a:\n  runs-on: ubuntu-latest\n b:\n  " + ci.replace(
+            "\n", "\n  "))["deployment_environment_testing"]["value"]
+
+
+class TestNegatedAndCodeBlockPlatforms:
+    def _docs(self, readme):
+        return _collect_on(FakeForge(readme_text=readme))["documented_platforms"]
+
+    def test_negated_mention_is_not_support(self):
+        # HeCBench's README.
+        readme = ("Tested on Linux.\n\nThe programs have not been evaluated on Windows or MacOS.\n")
+        assert self._docs(readme) == ["Linux"]
+
+    def test_negation_in_an_earlier_sentence_does_not_carry(self):
+        assert self._docs("No GPU is needed. Builds on macOS and Linux.") == ["Linux", "macOS"]
+
+    def test_code_block_remark_is_not_a_platform(self):
+        # tagtorch's venv instructions.
+        readme = ("## Install\n\n```bash\npython -m venv .venv\n"
+                  "source .venv/bin/activate  # On Windows: .venv\\Scripts\\activate\n```\n")
+        assert self._docs(readme) == []
+
+
+class TestArchitectureBeyondCI:
+    def _sub(self, **forge):
+        return _collect_on(FakeForge(**forge))["overall_score"]["sub_scores"]["architecture_compatibility"]
+
+    @pytest.mark.parametrize("cmake,accel", [
+        ('option(STRUMPACK_USE_HIP     "Use HIP for AMD or NVIDIA GPU acceleration" OFF)\n', "AMD GPU (ROCm/HIP)"),
+        ('option(TPL_ENABLE_HIPLIB   "Enable the HIP libraries" OFF)\n', "AMD GPU (ROCm/HIP)"),
+        ("if (MFEM_USE_HIP)\n  find_package(HIP REQUIRED)\nendif()\n", "AMD GPU (ROCm/HIP)"),
+        ("enable_language(CUDA)\n", "NVIDIA GPU (CUDA)"),
+        ('option(STRUMPACK_USE_SYCL "Use SYCL" OFF)\n', "Intel GPU (SYCL)"),
+    ])
+    def test_gpu_option_in_the_root_build(self, cmake, accel):
+        row = self._sub(files={"CMakeLists.txt": cmake, ".github/workflows/ci.yml": "runs-on: ubuntu-latest\n",
+                               "src/a.cpp": ""})
+        assert row["passing"] and accel in row["value"]
+        assert row["evidence"]["found"][0]["path"] == "CMakeLists.txt"
+
+    @pytest.mark.parametrize("cmake", [
+        "# option(FOO_USE_HIP \"x\" OFF)\n", 'option(TPL_ENABLE_KBLAS "Build with KBLAS (requires CUDA)" OFF)\n',
+        'option(BUILD_CHIPS "x" OFF)\n',
+    ])
+    def test_no_gpu_option(self, cmake):
+        row = self._sub(files={"CMakeLists.txt": cmake, ".github/workflows/ci.yml": "runs-on: ubuntu-latest\n",
+                               "src/a.cpp": ""})
+        assert row["value"] == "x86-64 only"
+
+    def test_hipcc_build_in_ci(self):
+        # Albany's gcc-hip job: hipcc as the compiler in a ROCm container.
+        ci = "runs-on: ubuntu-latest\nsteps:\n  - run: cmake -D CMAKE_CXX_COMPILER=hipcc .\n"
+        assert "AMD GPU (ROCm/HIP)" in self._sub(files={".github/workflows/ci.yml": ci})["value"]
+
+    def test_release_binary_architecture(self):
+        # visit ships visit3_5_0.darwin24-arm64.dmg.
+        release = {"tag_name": "v3.5.0", "assets": [
+            {"name": "visit3_5_0.linux-x86_64-ubuntu22.tar.gz", "browser_download_url": "https://x/1"},
+            {"name": "visit3_5_0.darwin24-arm64.dmg", "browser_download_url": "https://x/2"}]}
+        row = self._sub(files={".github/workflows/ci.yml": "runs-on: ubuntu-latest\n", "src/a.cpp": ""},
+                        release_list=[release])
+        assert row["passing"] and row["value"] == "x86-64 plus ARM64"
+        assert row["evidence"]["found"] == [
+            {"text": "ARM64 release binary", "path": "visit3_5_0.darwin24-arm64.dmg", "url": "https://x/2"}]
+
+    def test_release_listing_gap_is_no_evidence(self):
+        row = self._sub(files={".github/workflows/ci.yml": "runs-on: ubuntu-latest\n", "src/a.cpp": ""},
+                        gaps={"releases"})
+        assert row["value"] == "x86-64 only"
+
+    def test_pure_python_is_not_applicable(self):
+        result = _collect_on(FakeForge(files={".github/workflows/ci.yml": "runs-on: ubuntu-latest\n",
+                                              "pkg/__init__.py": "", "pyproject.toml": ""}))
+        row = result["overall_score"]["sub_scores"]["architecture_compatibility"]
+        assert row["not_applicable"] is True and "no compiled code" in row["value"]
+        assert "missing" not in row["evidence"]
+        assert result["overall_score"]["max_score"] == 2
+
+    def test_python_with_an_extension_is_still_measured(self):
+        row = self._sub(files={".github/workflows/ci.yml": "runs-on: ubuntu-latest\n",
+                               "pkg/__init__.py": "", "pkg/_ext.cpp": ""})
+        assert not row.get("not_applicable") and row["passing"] is False
+
+    def test_truncated_tree_is_not_taken_as_pure_python(self):
+        row = self._sub(files={".github/workflows/ci.yml": "runs-on: ubuntu-latest\n", "a.py": ""},
+                        tree_truncated=True)
+        assert not row.get("not_applicable")

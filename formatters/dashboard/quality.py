@@ -301,13 +301,18 @@ def format_accessibility(ctx: Context) -> Optional[str]:
     if accessibility:
         cats = accessibility.get("categories", {})
         acc_pts = 0
+        # Rows with a mark: one that's unavailable, unmeasured or not
+        # applicable is neither a pass nor a fail, as in the collectors' own
+        # scores.
+        acc_max = 0
 
         def _acc_row(label, passing, detail=None, not_collected=False):
-            nonlocal acc_pts
+            nonlocal acc_pts, acc_max
             # Same "gap isn't a confirmed miss" rule as _repr_row above.
             if not passing and not_collected:
                 return f'<p><strong>{label}:</strong> Unavailable this run</p>'
             acc_pts += 1 if passing else 0
+            acc_max += 1
             mark = "✓" if passing else "✗"
             row = f'<p><strong>{label}:</strong> {mark}</p>'
             if detail:
@@ -352,9 +357,12 @@ def format_accessibility(ctx: Context) -> Optional[str]:
         ]
         for key in ["deployment_environment_testing", "architecture_compatibility",
                     "platform_documentation"]:
-            if dep_sub.get(key, {}).get("passing"):
-                acc_pts += 1
-        acc_lines.append(f'<p><strong>Score:</strong> {acc_pts}/5</p>')
+            row = dep_sub.get(key, {})
+            if row and not any(row.get(k) for k in ("not_applicable", "insufficient_sample",
+                                                    "unmeasured", "not_implemented", "not_collected")):
+                acc_max += 1
+                acc_pts += 1 if row.get("passing") else 0
+        acc_lines.append(f'<p><strong>Score:</strong> {acc_pts}/{acc_max}</p>')
         section_435_data = "\n".join(acc_lines)
     else:
         section_435_data = None
