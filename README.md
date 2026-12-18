@@ -1,4 +1,4 @@
-# CASS Metrics Collection Framework
+# Sustainability Metrics Collection Framework
 
 A system for collecting and analyzing software sustainability metrics for scientific open-source software.
 
@@ -9,7 +9,7 @@ This framework collects metrics from multiple sources and integrates with the [C
 ### Key Features
 
 - **Multi-Source Data Collection**: GitHub, GitLab, Semantic Scholar, OpenAlex, Zenodo, OpenSSF, package registries, Spack and more (see [METRICS_CATALOG.md § API sources](docs/METRICS_CATALOG.md#api-sources))
-- **CASS Framework**: Three dimensions - Impact, Ecosystem, Quality
+- **CASS Sustainability Metrics Report**: Three dimensions - Impact, Ecosystem, Quality
 - **Dashboard Integration**: per-package `metrics.json` and `report.html`, plus the dashboard's catalog files
 - **Extensible Framework**: Modular collector design for incremental implementation
 
@@ -71,9 +71,9 @@ python scripts/generate_corsa_citations.py \
   --output output/citationMetrics.json
 ```
 
-## CASS Dimensions
+## Sustainability Dimensions
 
-The framework follows the CASS (Consortium for Advancement of Scientific Software) sustainability model with three main dimensions:
+The framework follows the [CASS Sustainability Metrics Report](https://doi.org/10.5281/zenodo.17704988), which defines three dimensions:
 
 | Dimension | Status | Description |
 |----------|--------|-------------|
@@ -93,7 +93,7 @@ metrics/
 ├── catalog/catalog.py       # Loads the package catalog from metrics_packages
 ├── forge/                   # GitHub and GitLab clients, chosen per package by repo_type
 │
-├── collectors/              # CASS dimension collectors
+├── collectors/              # Sustainability dimension collectors
 │   ├── dimension.py               # Base class: runs a dimension's sub-collectors and averages them
 │   ├── common.py                  # Shared helpers (thresholds, repository tree)
 │   ├── dependencies.py            # Dependency graph and Spack dependency data
@@ -180,7 +180,7 @@ See [CONFIGURATION.md](docs/CONFIGURATION.md) for the rest of the configuration.
 - [METRICS_ROADMAP.md](docs/METRICS_ROADMAP.md) - What's done and what's next
 - [QUICK_START.md](docs/QUICK_START.md) - Getting started guide
 - [QUICK_REFERENCE.md](docs/QUICK_REFERENCE.md) - Command reference
-- [CASS-Sustainability-Metrics-Report.pdf](docs/CASS-Sustainability-Metrics-Report.pdf) - CASS framework specification
+- [CASS-Sustainability-Metrics-Report.pdf](docs/CASS-Sustainability-Metrics-Report.pdf) - the CASS Sustainability Metrics Report ([Zenodo](https://doi.org/10.5281/zenodo.17704988))
 
 ## License
 
