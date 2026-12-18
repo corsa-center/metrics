@@ -1,0 +1,54 @@
+formatters/dashboard/ecosystem.py
+  s_59f537bf72ca26::t_c2916326db653c 6,275-289,291,293,295-306,308-309,331,363-368,492,515-516,526
+  s_59f537bf72ca26::t_0c8da4a5dd4f97 513-514,524-525
+  s_59f537bf72ca26::t_d23986679276f3 404-407
+tests/test_outreach.py
+  s_59f537bf72ca26::t_7dd777e22358f7 145
+  s_59f537bf72ca26::t_8e16e528a7ee5b 457-471
+collectors/ecosystem/welcomeness.py
+  s_59f537bf72ca26::t_d1163ca698a8f6 21,157,159
+tests/test_project_longevity.py
+  s_59f537bf72ca26::t_06167d3c0d9973 302-367
+collectors/ecosystem/outreach.py
+  s_59f537bf72ca26::t_681c3c77358691 28,36-39,44-45,217,367,550-551
+tests/test_engagement.py
+  s_59f537bf72ca26::t_cead2be7f12f7a 526-533
+  s_59f537bf72ca26::t_0de917953b216a 515-525
+  s_59f537bf72ca26::t_97e8305e9ab958 505-506
+  s_59f537bf72ca26::t_8e16e528a7ee5b 472-504,507-514
+collectors/ecosystem/active_maintenance.py
+  s_59f537bf72ca26::t_1bcd9d1d78fa26 21-24,30-31,33-84,139-141,191-192,212-226,231,241-244,247-257,296-297,299,303-304,317,329,333-334,347,362-403,405-423,425-426,428-431,435-436,445,449-450,571-572,584-585,592-593,611-632,678-680,682,684
+  s_59f537bf72ca26::t_3cdfc4f321245e 427
+  s_59f537bf72ca26::t_99d2533c27d6bb 583,591
+  s_59f537bf72ca26::t_8e889d84c2b2c6 142-157
+tests/test_maintenance_channels.py
+  s_59f537bf72ca26::t_e42d27b13f1e31 225-394
+collectors/ecosystem/engagement.py
+  s_59f537bf72ca26::t_e890d44ceea5dd 515
+  s_59f537bf72ca26::t_e6cac269a8b2dc 24-26,75-77,98,102,104-106,229-232,239,241,243-244
+  s_59f537bf72ca26::t_d23986679276f3 27,43
+docs/METRICS_CATALOG.md
+  s_59f537bf72ca26::t_549134eabf9d14 210-211,213-215,223,255,368
+  s_59f537bf72ca26::t_cead2be7f12f7a 229
+collectors/common.py
+  s_59f537bf72ca26::t_9d9b5054dd8199 86-128,131,136-145,147-164
+  s_59f537bf72ca26::t_cead2be7f12f7a 129-130,132-135,146,165
+  s_59f537bf72ca26::t_5394077a82c2fe 21
+  s_59f537bf72ca26::t_4fe33a82dfc7e8 166
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0abacfe1b76194425e400f9b58540dc093c88da3",
+  "prompts": {},
+  "sessions": {
+    "s_59f537bf72ca26": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "51a9560e-3f59-40f5-9308-5c391c9dfacf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
