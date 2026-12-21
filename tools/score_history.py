@@ -11,22 +11,24 @@ package's report.html; this script writes it for every package as one
 JSON file.
 
 A score can move because the project changed or because a check changed.
-Each day records `version`, the commit of this repository that collected
-it (files written before it was recorded have none), so the two can be
-told apart.
+Only days that record `version`, the commit of this repository that
+collected them, are included, so every point can be traced to the checks
+that produced it; the history therefore starts when metrics.json began
+recording it. A start date (`since`) can restart it later, after a change
+to the checks that moved many scores at once.
 
 Stdlib only, so it runs without the collector's requirements.
 
 Usage:
     python tools/score_history.py --data-dir metrics_data/data \
-        --output scoreHistory.json
+        --output scoreHistory.json [--since 20270115]
 """
 
 import argparse
 import json
 import re
 import sys
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -40,33 +42,33 @@ def is_date_dir(path: Path) -> bool:
     return bool(_DATE_DIR.match(path.name))
 
 
+def since_day(value) -> Optional[str]:
+    """A start date as YYYYMMDD: from a date, or a string as 2027-01-15 or
+    20270115. None for none; ValueError for anything else."""
+    if value is None or value == "":
+        return None
+    if hasattr(value, "strftime"):
+        return value.strftime("%Y%m%d")
+    text = str(value).strip().replace("-", "")
+    datetime.strptime(text, "%Y%m%d")
+    return text
+
+
 def snapshot(day: str, metrics: Dict) -> Dict:
     """One day's scores from one metrics.json.
 
     sections maps each CASS section number ("4.2.1") to [rows met, rows
-    judged], for the sections that showed a score that day. Sections are
-    keyed by number because files written before 2026-11-10 have it and no
-    metric path: they kept each section under its number in a top-level
-    impact/ecosystem/quality block, and had no overall or dimension scores.
+    judged], for the sections that showed a score that day.
     """
     raw = metrics.get("metrics") or {}
-    if "formatted" in metrics:
-        formatted = [
-            (section.get("number"), section)
-            for by_key in metrics["formatted"].values() for section in (by_key or {}).values()
-            if isinstance(section, dict)
-        ]
-    else:
-        formatted = [
-            (number, section)
-            for dimension in DIMENSIONS for number, section in (metrics.get(dimension) or {}).items()
-            if isinstance(section, dict)
-        ]
     sections: Dict[str, List[int]] = {}
-    for number, section in formatted:
-        m = _SECTION_SCORE.search(section.get("data") or "")
-        if number and m and int(m.group(2)):
-            sections[number] = [int(m.group(1)), int(m.group(2))]
+    for by_key in (metrics.get("formatted") or {}).values():
+        for section in (by_key or {}).values():
+            if not isinstance(section, dict):
+                continue
+            m = _SECTION_SCORE.search(section.get("data") or "")
+            if section.get("number") and m and int(m.group(2)):
+                sections[section["number"]] = [int(m.group(1)), int(m.group(2))]
     return {
         "date": f"{day[:4]}-{day[4:6]}-{day[6:]}",
         "overall": raw.get("overall_score"),
@@ -76,20 +78,28 @@ def snapshot(day: str, metrics: Dict) -> Dict:
     }
 
 
-def _read(metrics_file: Path) -> Optional[Dict]:
+def _snapshot_of(day_dir: Path, metrics_file: Path) -> Optional[Dict]:
+    """The day's snapshot, or None for a file that can't be read or that
+    doesn't record the version that collected it."""
     try:
-        return json.loads(metrics_file.read_text())
+        metrics = json.loads(metrics_file.read_text())
     except (OSError, ValueError) as e:
         print(f"Warning: skipping unreadable {metrics_file}: {e}", file=sys.stderr)
         return None
+    if not metrics.get("collector_version"):
+        return None
+    return snapshot(day_dir.name, metrics)
 
 
-def _date_dirs(data_dir: Path, days: Optional[int], until: Optional[str]) -> List[Path]:
-    """data_dir's YYYYMMDD directories, oldest first: up to `until`
-    (YYYYMMDD) when given, and within `days` days of it."""
+def _date_dirs(data_dir: Path, days: Optional[int], until: Optional[str],
+               since: Optional[str]) -> List[Path]:
+    """data_dir's YYYYMMDD directories, oldest first: from `since` and up
+    to `until` (YYYYMMDD) when given, and within `days` days of the last."""
     dirs = sorted(d for d in data_dir.iterdir() if d.is_dir() and is_date_dir(d))
     if until:
         dirs = [d for d in dirs if d.name <= until]
+    if since:
+        dirs = [d for d in dirs if d.name >= since]
     if days is not None and dirs:
         last = datetime.strptime(until or dirs[-1].name, "%Y%m%d").date()
         cutoff = (last - timedelta(days=days)).strftime("%Y%m%d")
@@ -98,33 +108,29 @@ def _date_dirs(data_dir: Path, days: Optional[int], until: Optional[str]) -> Lis
 
 
 def package_history(data_dir: Path, repo: str, days: Optional[int] = 365,
-                    until: Optional[str] = None) -> List[Dict]:
+                    until: Optional[str] = None, since=None) -> List[Dict]:
     """One package's snapshots, oldest first. repo is the name its
     <repo>-metrics directory carries."""
     history = []
-    for day_dir in _date_dirs(data_dir, days, until):
+    for day_dir in _date_dirs(data_dir, days, until, since_day(since)):
         metrics_file = day_dir / f"{repo}-metrics" / "metrics.json"
         if metrics_file.is_file():
-            metrics = _read(metrics_file)
-            if metrics is not None:
-                history.append(snapshot(day_dir.name, metrics))
+            snap = _snapshot_of(day_dir, metrics_file)
+            if snap is not None:
+                history.append(snap)
     return history
 
 
-def load_history(data_dir: Path, days: Optional[int] = None) -> Dict[str, List[Dict]]:
+def load_history(data_dir: Path, days: Optional[int] = None, since=None) -> Dict[str, List[Dict]]:
     """Every package's snapshots, oldest first, keyed by repository name."""
     history: Dict[str, List[Dict]] = {}
-    for day_dir in _date_dirs(data_dir, days, None):
+    for day_dir in _date_dirs(data_dir, days, None, since_day(since)):
         for metrics_file in sorted(day_dir.glob("*-metrics/metrics.json")):
-            metrics = _read(metrics_file)
-            if metrics is not None:
+            snap = _snapshot_of(day_dir, metrics_file)
+            if snap is not None:
                 repo = metrics_file.parent.name[:-len("-metrics")]
-                history.setdefault(repo, []).append(snapshot(day_dir.name, metrics))
+                history.setdefault(repo, []).append(snap)
     return history
-
-
-def to_date(snap: Dict) -> date:
-    return date.fromisoformat(snap["date"])
 
 
 def main() -> int:
@@ -134,10 +140,16 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True, help="JSON file to write")
     parser.add_argument("--days", type=int, default=None,
                         help="only the last N days before the newest directory (default: all)")
+    parser.add_argument("--since", default=None,
+                        help="first day to include, YYYYMMDD or YYYY-MM-DD (default: the first that records its version)")
     args = parser.parse_args()
     if not args.data_dir.is_dir():
         parser.error(f"{args.data_dir} is not a directory")
-    history = load_history(args.data_dir, args.days)
+    try:
+        since = since_day(args.since)
+    except ValueError:
+        parser.error(f"--since {args.since!r} is not a date")
+    history = load_history(args.data_dir, args.days, since)
     args.output.write_text(json.dumps(history, indent=1, sort_keys=True))
     print(f"Wrote {sum(map(len, history.values()))} snapshots of {len(history)} packages to {args.output}")
     return 0

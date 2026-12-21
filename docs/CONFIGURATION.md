@@ -52,6 +52,7 @@ api_credentials:
 | `logging.file` | `orchestrator.log` | Log file, relative to the working directory |
 | `spack.timeout` | 1800 | Seconds allowed for the one `spack python` run per batch (only when Spack is on `PATH`) |
 | `thresholds` | `{}` | Overrides for values in `config/thresholds.yaml` (below) |
+| `score_history.since` | `null` | First day `report.html`'s score history shows, as `2027-01-15` (below) |
 
 These keys are in the shipped config but nothing reads them, so changing them
 has no effect: `filters.*`, `output.*`, `rate_limiting.api_retry_attempts`,
@@ -84,6 +85,26 @@ thresholds:
 
 A key that `thresholds.yaml` doesn't define stops the run at startup, rather
 than being silently ignored.
+
+---
+
+## Score history
+
+Each package's `report.html` charts its scores on the days it has been
+collected, counting only days whose `metrics.json` records the version of
+this repository that collected it (`collector_version`). Days before that
+was recorded aren't shown, since their scores can't be traced to the checks
+that produced them.
+
+A change to the checks can move many packages' scores at once. To start the
+history over from the first run after such a change, set its date:
+
+```yaml
+score_history:
+  since: 2027-01-15
+```
+
+A value that isn't a date stops the run at startup.
 
 ---
 

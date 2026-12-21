@@ -46,7 +46,7 @@ from forge.base import (
 )
 from forge.interface import Forge
 from package_report import render_package_report
-from tools.score_history import is_date_dir, package_history
+from tools.score_history import is_date_dir, package_history, since_day
 
 # Setup logging
 logging.basicConfig(
@@ -88,6 +88,15 @@ class MetricsOrchestrator:
         # thresholds.yaml raises here, at startup, instead of being
         # silently ignored.
         configure_threshold_overrides(self.config.get("thresholds"))
+        # First day report.html's score history may show (see
+        # tools/score_history.py); checked here so a typo stops the run
+        # before collection rather than after it.
+        try:
+            self.history_since = since_day((self.config.get("score_history") or {}).get("since"))
+        except ValueError:
+            raise ValueError(
+                f"score_history.since in {config_path} is not a date: "
+                f"{self.config['score_history']['since']!r}") from None
         self.catalog = Catalog(self.config.get("catalog_url", ""), self.config.get("api_credentials", {}))
         # One collector per dimension (collectors/<dimension>/dimension.py),
         # each reading its own on/off and per-sub-collector toggles.
@@ -689,7 +698,8 @@ class MetricsOrchestrator:
             logger.info(f"Dashboard metrics written to {output_file}")
 
             # Read after metrics.json is written, so it includes today.
-            history = (package_history(output_path.parent, dir_name, until=output_path.name)
+            history = (package_history(output_path.parent, dir_name, until=output_path.name,
+                                       since=self.history_since)
                        if is_date_dir(output_path) else None)
             report_file = metrics_dir / "report.html"
             report_file.write_text(

@@ -757,7 +757,7 @@ def _render_history(report: Dict) -> List[str]:
     scored = [p for p in history if any(_num(p.get(key)) is not None for key, _ in HISTORY_SERIES)]
     if len(scored) < 2:
         out.append('<p class="muted">The trend appears once this package has been '
-                   "collected on two days.</p>")
+                   "collected on two days since the history started.</p>")
         return out
     first, last = scored[0], scored[-1]
     out.append(
@@ -780,8 +780,8 @@ def _render_history(report: Dict) -> List[str]:
                    f'<td class="num">{_fmt_num(b)}</td>{_change_cell(a, b)}</tr>')
     out.append("</tbody></table>")
 
-    # Section scores ("met/judged") reach back further than the dimension
-    # scores, so each is compared from its own first day.
+    # A section can be missing on some days, so each is compared from its
+    # own first day.
     titles = {sec.number: f"{sec.number} {sec.title}" for sec in SECTIONS if sec.number}
     changed = []
     for number, heading in titles.items():
@@ -804,9 +804,6 @@ def _render_history(report: Dict) -> List[str]:
     if a and b and a != b:
         out.append(f'<p>The framework changed over this period: <a href="{REPOSITORY_URL}/compare/'
                    f'{esc(a)}...{esc(b)}">what changed between {esc(a[:7])} and {esc(b[:7])}</a>.</p>')
-    elif not a:
-        out.append('<p class="muted">Days collected before the framework recorded its version '
-                   "don't say which version collected them.</p>")
 
     out.append("<details><summary>Every day's scores</summary><table><thead><tr><th>Date</th>"
                + "".join(f'<th class="num">{esc(name)}</th>' for _, name in HISTORY_SERIES)

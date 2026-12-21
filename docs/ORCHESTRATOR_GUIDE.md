@@ -264,10 +264,13 @@ be linked from the package's dashboard page:
   each day the package was collected in the year before, from the other
   days' `metrics.json` beside it, with the sections whose score changed and
   a link to the framework's changes between the first and latest day's
-  `collector_version`. `tools/score_history.py` builds the same history
-  for every package as one JSON file. Overall and dimension scores start
-  on 2026-11-10, when `metrics.json` began recording them; section scores
-  go back to the first collected day.
+  `collector_version`. Only days whose `metrics.json` records
+  `collector_version` are shown, so the history starts with the first run
+  that recorded it, and every point can be traced to the checks that
+  scored it. `score_history.since` in the orchestrator config restarts it
+  from a later day (see [CONFIGURATION.md](CONFIGURATION.md)).
+  `tools/score_history.py` builds the same history for every package as
+  one JSON file.
 
 Rows and marks are rendered from the same per-section data as
 `metrics.json`, so they always match the dashboard. The found / looked-in

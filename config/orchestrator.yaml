@@ -75,6 +75,14 @@ metric_weights:
   ecosystem: 0.34          # 34% weight - Governance, licensing, maintenance, engagement
   quality: 0.33            # 33% weight - Reliability, dev practices, usability
 
+# Each package's report.html shows its scores on the days collected so
+# far, counting only days whose metrics.json records the version of this
+# repository that collected it. To restart that history -- after a change
+# to the checks that moved many scores at once -- set the first day to
+# show:
+score_history:
+  since: null              # e.g. 2027-01-15; null: every day that records its version
+
 # Rate limiting
 rate_limiting:
   # 4 produced ~97 secondary-rate-limit 403s across a 67-package run; 2 kept
