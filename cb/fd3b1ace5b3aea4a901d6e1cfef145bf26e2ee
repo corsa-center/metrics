@@ -1,0 +1,25 @@
+collectors/impact/citation.py
+  s_1ba6d9d99154bd::t_d4b6600d3e86e3 33-37
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_1c32daabb5606a 143,147
+docs/PACKAGE_CONFIG.md
+  s_1ba6d9d99154bd::t_4ebea65a5df4a0 155
+tests/test_citation.py
+  s_1ba6d9d99154bd::t_e31b8b90021950 277-284
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cbfd3b1ace5b3aea4a901d6e1cfef145bf26e2ee",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
