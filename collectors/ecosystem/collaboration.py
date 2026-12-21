@@ -35,9 +35,17 @@ an unrelated package that happens to share the name is not credited.
 The collector also produces the Installation Success Tracking figure that CASS
 section 4.3.4 needs, since it rests on the same registry data.
 
-Not collected: Cross-project Reference Detection (the report specifies AI
-analysis of issues and PRs), Interoperability Assessment and Standards
-Compliance Tracking (both need domain-specific standards knowledge).
+Cross-project Reference Detection reads the references other repositories
+make to the project's most recently updated issues and pull requests
+(Forge.cross_references): another project linking to an issue is usually
+reporting or tracking its own use of the software. Forks of the project,
+the project's own organization, and repositories that package software
+(Spack, conda-forge feedstocks, distributions) or list links are left out
+of the count. Recent issues show only part of a project's use, so a count
+short of the threshold isn't scored as a miss.
+
+Not collected: Interoperability Assessment and Standards Compliance
+Tracking (both need domain-specific standards knowledge).
 """
 
 import asyncio
@@ -50,7 +58,9 @@ from urllib.parse import quote
 import httpx
 
 from forge.interface import Forge
-from collectors.common import _VENDORED_DIR, COLLECTION_GAP, NON_BUILD_PATH, RepoTree, get_threshold
+from collectors.common import (
+    _VENDORED_DIR, COLLECTION_GAP, NON_BUILD_PATH, RepoTree, RetryingTransport, get_threshold,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -83,6 +93,16 @@ _USER_AGENT = "CASS-Metrics-Collector"
 _PYTHON_PACKAGING = r"(?:^|/)(?:pyproject\.toml|setup\.py)$"
 _MAX_PACKAGING_FILES = 3
 _SETUP_NAME = re.compile(r"""\bname\s*=\s*['"]([A-Za-z0-9][A-Za-z0-9._-]*)['"]""")
+
+# Repositories that package or list other projects' software: a reference
+# from one is packaging work, not use. Matched on the owner, or on the name.
+_PACKAGING_OWNERS = {
+    "spack", "nixos", "conda-forge", "easybuilders", "msys2", "juliapackaging", "eessi",
+    "homebrew", "macports", "archlinux", "gentoo", "void-linux", "termux",
+}
+_PACKAGING_NAME = re.compile(r"-feedstock$|-packages$|^vcpkg$|^awesome(?:-|$)", re.I)
+# Other projects named in a row's detail line; the report lists them all.
+_CROSS_REFERENCE_SHOWN = 8
 
 # ecosyste.ms publishes a low per-second rate limit; one retry with a pause
 # covers the throttling seen when several lookups run back to back.
@@ -168,6 +188,14 @@ class CollaborationCollector:
             pypi = None
             lookups["pypi"]["failed"] = True
 
+        try:
+            async with httpx.AsyncClient(timeout=60.0, transport=RetryingTransport()) as forge_client:
+                cross = await self.forge.cross_references(forge_client, ref)
+        except Exception as e:
+            logger.warning(f"Cross-reference lookup failed: {e!r}")
+            cross = COLLECTION_GAP
+        cross_refs = self._classify_references(ref, cross)
+
         registries = self._merge(by_repo + [r for r in (spack, conda, pypi) if r])
         registries = self._drop_spurious_go_entries(registries, package.get("language"))
         return {
@@ -177,7 +205,8 @@ class CollaborationCollector:
             "registries": registries,
             "ecosystems": sorted({r["ecosystem"] for r in registries}),
             "source_dependents": source,
-            "overall_score": self._calculate_score(registries, source, lookups),
+            "cross_references": cross_refs,
+            "overall_score": self._calculate_score(registries, source, lookups, cross_refs),
             # Distribution evidence, not part of the weighted score above —
             # see CASS §4.1.1 Considerations: download counts measure
             # distribution rather than use and are most informative as
@@ -193,6 +222,70 @@ class CollaborationCollector:
                 "evidence": self._reverse_dependency_evidence(registries),
             }},
         }
+
+    # ------------------------------------------------------- cross-references
+
+    @staticmethod
+    def _classify_references(ref: str, cross: Any) -> Optional[Dict[str, Any]]:
+        """Forge.cross_references's result sorted by who referred: other
+        projects, packaging repositories, the project's own organization,
+        and forks of it. Each is {repository: url of one referring issue,
+        pull request or commit}. None when the lookup was a gap."""
+        if not isinstance(cross, dict):
+            return None
+        owner = ref.split("/", 1)[0].lower()
+        groups: Dict[str, Dict[str, Optional[str]]] = {
+            "projects": {}, "packaging": {}, "same_owner": {}, "forks": {}}
+        for r in cross.get("references") or []:
+            repository = r.get("repository")
+            if not repository or repository.lower() == ref.lower():
+                continue
+            other_owner, _, name = repository.lower().rpartition("/")
+            if r.get("fork"):
+                group = "forks"
+            elif other_owner.split("/")[0] == owner:
+                group = "same_owner"
+            elif other_owner in _PACKAGING_OWNERS or _PACKAGING_NAME.search(name):
+                group = "packaging"
+            else:
+                group = "projects"
+            groups[group].setdefault(repository, r.get("url"))
+        return {"sampled": cross.get("sampled", 0), **groups}
+
+    @staticmethod
+    def _cross_reference_row(cross: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+        label = "Cross-project Reference Detection"
+        if cross is None:
+            return {"label": label, "value": None, "passing": False, "not_collected": True}
+        if not cross["sampled"]:
+            return {"label": label, "value": "No issues or pull requests to sample",
+                    "passing": False, "not_collected": True, "unmeasured": True}
+        projects = cross["projects"]
+        n = len(projects)
+        value = (f"{n:,} other project{'s' if n != 1 else ''} referenced its issues or pull requests"
+                 if n else "No other project referenced its issues or pull requests")
+        detail = [f"In the {cross['sampled']:,} most recently updated issues and pull requests"
+                  + (": " + ", ".join(list(projects)[:_CROSS_REFERENCE_SHOWN])
+                     + (", …" if n > _CROSS_REFERENCE_SHOWN else "") if n else "")]
+        if cross["packaging"]:
+            detail.append(f"also {len(cross['packaging']):,} packaging repositor"
+                          f"{'ies' if len(cross['packaging']) != 1 else 'y'}, not counted")
+        row = {"label": label, "value": value, "detail": "; ".join(detail) + ".",
+               "passing": n >= get_threshold("ecosystem/collaboration", "Cross-project Reference Detection"),
+               "evidence": {
+                   "found": [{"text": "", "path": repository, "url": url}
+                             for repository, url in projects.items()],
+                   "notes": [{"text": f"Not counted: {', '.join(cross[group])} ({why})."}
+                             for group, why in (("packaging", "packaging or link lists"),
+                                                ("same_owner", "the project's own organization"),
+                                                ("forks", "forks of the project"))
+                             if cross[group]]}}
+        if not row["passing"]:
+            # Recent issues show only part of a project's use: a count short
+            # of the threshold isn't a measured miss.
+            row.update(not_collected=True, unmeasured=True)
+            row["value"] += " (a sample of recent issues can miss use)"
+        return row
 
     # ------------------------------------------------------------------ fetch
 
@@ -646,7 +739,7 @@ class CollaborationCollector:
 
     def _calculate_score(
         self, registries: List[Dict[str, Any]], source: Optional[Dict[str, Any]] = None,
-        lookups: Optional[Dict] = None,
+        lookups: Optional[Dict] = None, cross: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         lookups = lookups or {}
         ecosystems = sorted({r["ecosystem"] for r in registries})
@@ -697,8 +790,8 @@ class CollaborationCollector:
                 "not_collected": True, "unmeasured": True,
             })
 
+        sub["cross_project_reference"] = self._cross_reference_row(cross)
         for key, label in [
-            ("cross_project_reference", "Cross-project Reference Detection"),
             ("interoperability", "Interoperability Assessment"),
             ("standards_compliance", "Standards Compliance Tracking"),
         ]:

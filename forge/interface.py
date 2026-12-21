@@ -360,6 +360,16 @@ class Forge(ABC):
         recent activity is mostly pull requests."""
 
     @abstractmethod
+    async def cross_references(self, client: httpx.AsyncClient, ref: str, *, sample: int = 50):
+        """References to this repository's issues and pull/merge requests
+        from other repositories, on the `sample` most recently updated of
+        each, as {"sampled": how many issues and pull requests were read,
+        "references": [{"repository": "owner/name", "url": the referring
+        issue, pull request or commit, "fork": whether the referring
+        repository is a fork of this one (None when the forge doesn't
+        say)}]}, one entry per reference; or COLLECTION_GAP."""
+
+    @abstractmethod
     async def pr_reviews(
         self, client: httpx.AsyncClient, ref: str, number: int, *, per_page: int = 1
     ): ...

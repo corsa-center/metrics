@@ -1185,6 +1185,58 @@ class GitLabForge(Forge):
         members = await self._project_members(client, ref)
         return [self._normalize_issue_like(i, members) for i in data]
 
+    # "mentioned in issue group/project#12" (or merge request !3, commit
+    # @sha); a mention from the same project carries no path.
+    _MENTIONED_IN = re.compile(
+        r"mentioned in (?:issue|merge request|commit) ([\w.-]+(?:/[\w.-]+)+)([#!@])(\w+)")
+
+    # Items whose notes cross_references reads, at most: one request each.
+    _CROSS_REFERENCE_SAMPLE = 25
+
+    async def cross_references(self, client: httpx.AsyncClient, ref: str, *, sample: int = 50):
+        """See Forge.cross_references. GitLab records a mention from
+        another project as a system note ("mentioned in issue
+        group/project#12") on the issue or merge request, and has no
+        cross-project event listing, so each item's notes are read: two
+        listings and one request per item, so at most
+        _CROSS_REFERENCE_SAMPLE of each. Whether the other project is a
+        fork of this one isn't asked (`fork` is None). GitLab serves notes
+        only with a token, so without one this is a gap."""
+        if "PRIVATE-TOKEN" not in self.headers:
+            # GitLab serves notes only to an authenticated request (401).
+            logger.warning("COLLECTION-GAP cross_references: GitLab notes need a token")
+            return COLLECTION_GAP
+        project = self._project_path(ref)
+        sample = min(sample, self._CROSS_REFERENCE_SAMPLE)
+        listings = await asyncio.gather(*(
+            self._gitlab_get(client, f"/projects/{project}/{kind}",
+                             params={"order_by": "updated_at", "sort": "desc", "per_page": sample})
+            for kind in ("issues", "merge_requests")))
+        if any(not isinstance(listing, list) for listing in listings):
+            return COLLECTION_GAP
+        items = [(kind, item["iid"]) for kind, listing in zip(("issues", "merge_requests"), listings)
+                 for item in listing if isinstance(item, dict) and item.get("iid") is not None]
+        # One at a time: fifty at once would meet the rate limit.
+        notes = []
+        for kind, iid in items:
+            item_notes = await self._gitlab_get(client, f"/projects/{project}/{kind}/{iid}/notes",
+                                                params={"per_page": 100, "sort": "asc"})
+            if not isinstance(item_notes, list):
+                return COLLECTION_GAP
+            notes.append(item_notes)
+        kinds = {"#": "issues", "!": "merge_requests", "@": "commit"}
+        references = []
+        for item_notes in notes:
+            for note in item_notes:
+                if not note.get("system"):
+                    continue
+                for path, sigil, target in self._MENTIONED_IN.findall(note.get("body") or ""):
+                    if path.lower() == ref.lower():
+                        continue
+                    references.append({"repository": path, "fork": None,
+                                       "url": f"https://{self.host}/{path}/-/{kinds[sigil]}/{target}"})
+        return {"sampled": len(items), "references": references}
+
     async def pull_requests(
         self, client: httpx.AsyncClient, ref: str, *,
         state: str = "all", per_page: int = 100, page: int = 1,

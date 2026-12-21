@@ -30,7 +30,7 @@ below are its "Coverage at a glance" table.
 | 4.2.4 | Engagement | 7/7 | [#11](https://github.com/corsa-center/metrics/issues/11) closed |
 | 4.2.5 | Outreach | 5/8 | [#12](https://github.com/corsa-center/metrics/issues/12) closed |
 | 4.2.6 | Welcomeness | 1/7 | — |
-| 4.2.7 | Collaboration | 2/5 | [#13](https://github.com/corsa-center/metrics/issues/13) open |
+| 4.2.7 | Collaboration | 3/5 | [#13](https://github.com/corsa-center/metrics/issues/13) open |
 | 4.2.8 | Financial Sustainability | 4/5 | [#14](https://github.com/corsa-center/metrics/issues/14) closed |
 | 4.2.9 | Institutional & Organizational Support | 1/5 | [#15](https://github.com/corsa-center/metrics/issues/15) closed |
 | 4.2.10 | Project Longevity and Community Health | 5/5 | [#16](https://github.com/corsa-center/metrics/issues/16) closed |
@@ -62,7 +62,6 @@ In order. Each wave's rows can ship one PR at a time.
 | 4.2.8 NIH R50 Award Tracking and 4.2.9 NIH R50 Award Integration | [NIH RePORTER API](https://api.reporter.nih.gov/) (public, no key): R50 awards whose title, terms or abstract name the package or its repository. One lookup fills both rows. |
 | 4.3.7 Scalability Assessment, Performance Portability Assessment | The Spack recipe's conditional dependencies (`mpi`, `cuda`, `hip`, `kokkos`, `sycl`), already in the data [`../tools/spack_dependencies.py`](../tools/spack_dependencies.py) writes. No new API calls. |
 | 4.3.7 Performance Benchmarking Integration, Optimization Practice Evaluation, Memory Efficiency Analysis | Repository files: benchmark directories or CI jobs (google-benchmark, asv), profiling hooks (Caliper, TAU, NVTX), Valgrind or sanitizers in CI. These detect the practice, not the performance; the rows must say so. |
-| 4.2.7 Cross-project Reference Detection | Cross-references from other repositories on the repository's sampled issues and PRs (GitHub timeline `CrossReferencedEvent`; GitLab "mentioned in" system notes). |
 | 4.3.8 Dependency Freshness (libyears) | [deps.dev](https://deps.dev/) release dates for the dependency versions [`../collectors/quality/supply_chain.py`](../collectors/quality/supply_chain.py) already sends to OSV. |
 | 4.1.2 Comprehensive Institutional Tracking | OpenAlex: institutions of the works that cite the software, which [`../collectors/impact/citation.py`](../collectors/impact/citation.py) already finds. |
 | 4.1.1 Improved DOI Tracking | Software Heritage archive status and DataCite DOIs, alongside the existing Zenodo lookup. Both APIs are public. |
