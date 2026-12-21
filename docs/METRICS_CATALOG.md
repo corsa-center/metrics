@@ -152,6 +152,14 @@ still refusing after its retries, say), or that doesn't apply (no Zenodo record
 for DOI Resolutions), is left out and the remaining weights are rescaled to add
 up to 1, so a gap isn't scored as zero.
 
+Because a missing input moves the score, the lookups are retried rather than
+given up on. Semantic Scholar requests are spaced at least 1.2 seconds apart
+(3 seconds without an API key), and a throttled or failed one is tried up to
+five times, waiting 2, 4, 8 and 16 seconds, or as long as a `Retry-After`
+header asks, up to a minute. OpenAlex and Zenodo requests that are rate limited
+or fail with a server error are retried once, as the forge requests are; a
+network error is not retried.
+
 The weights can be changed under `metric_weights.impact_metrics.citation.sub_metrics`
 in the orchestrator config; the defaults above are in
 [`citation.py`](../collectors/impact/citation.py). The Citation Score is also the
