@@ -55,6 +55,7 @@ class TestParseSection:
             "value": [("CodeQL enabled", "https://x/codeql.yml")],
             "mark": "✓",
             "details": [[("Practice indicators, not audited", None)]],
+            "reported": False,
         }]
 
     def test_detail_on_the_same_line_as_its_row(self):

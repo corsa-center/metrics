@@ -112,6 +112,34 @@ overrides:
   a labeled "N/A — reason" instead, set it explicitly via `overrides`; you can
   do either independently of the other.
 
+A package can add indicators of its own that no collector measures -- a
+scaling study, a list of research projects that use it, papers it enabled --
+with an `indicators` list. Each is shown as a row of the section it names,
+marked as reported by the project, with a link to its source:
+
+```yaml
+indicators:
+  - section: quality/performance          # a metric path, as for overrides
+    label: Scaling study
+    value: "Weak scaling to 4,096 nodes on Frontier"
+    url: "https://doi.org/10.xxxx/scaling"  # optional, http(s) only
+  - section: impact/field_research
+    label: Downstream research codes
+    value: "Used by three climate and combustion codes"
+    url: "https://example.org/users"
+```
+
+- `section` and `label` and `value` are required; `url` is optional but
+  lets a reader check the claim. A stub section (4.1.2, 4.3.7) renders when
+  it has an indicator, as it does when it has an override.
+- Indicators are never scored: they don't count toward the section score,
+  the dimension score or the overall score, even if their text contains ✓.
+  `report.html` badges them "Project-reported".
+- They add rows; they don't replace one. An indicator whose label is one of
+  its section's own sub-metrics is skipped, since that's what `overrides` is
+  for. So is one naming an unknown section, missing a label or a value, or
+  with a `url` that isn't an http(s) link; each is logged.
+
 A package whose work is split across repositories can list the companions in
 `related_repositories` (`owner/repo` entries). Contributor Abandonment
 Forecasting then merges contributor activity across all of them, so work moving

@@ -83,8 +83,10 @@ up yet.
 | 4.3.8 | Software Supply Chain Integrity | 4/5 |
 
 A stub section renders nothing unless the package's `package_config/` file
-supplies overrides, in which case it renders those values. Its score counts
-only override values that carry ✓ or ✗, and reads "Not collected" otherwise.
+supplies overrides or project-reported `indicators`, in which case it renders
+those values. Its score counts only override values that carry ✓ or ✗, and
+reads "Not collected" otherwise; indicators are never scored (see
+[PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)).
 
 ---
 
