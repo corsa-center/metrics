@@ -19,7 +19,8 @@ report's own; they are also the labels used by the overrides in metrics_packages
 Each package's `report.html` links every section to its entry here ("How this
 is measured"). For a project's own results, that report also shows, for rows
 whose collector records it, what was found and in which file, and where the
-collector looked when it found nothing.
+collector looked when it found nothing. Under each row not met, it says what
+would meet it ([`../config/recommendations.yaml`](../config/recommendations.yaml)).
 
 **Legend:** ✅ collected · 🔲 rendered as "Not yet implemented" · ⬜ whole section
 is a stub.

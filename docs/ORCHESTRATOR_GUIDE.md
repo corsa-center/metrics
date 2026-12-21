@@ -241,6 +241,10 @@ be linked from the package's dashboard page:
   checks)
 - under each row, the threshold from `config/thresholds.yaml` it was judged
   against, with any `thresholds:` overrides applied
+- under each row not met, what a maintainer can do about it, from
+  `config/recommendations.yaml`; a "What to improve" section near the top
+  lists them all, quick fixes (a file or a setting) first, then practices
+  that take longer, then rows that mostly reflect circumstance
 - rows whose text was set by `overrides` in the package's metrics_packages file or the
   project's own metrics file, flagged as configured rather than measured
 - how the dimension scores are computed (the average of each collector's

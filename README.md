@@ -145,7 +145,8 @@ metrics/
 │
 ├── config/
 │   ├── orchestrator.yaml          # Run configuration
-│   └── thresholds.yaml            # Every "meets threshold when" value
+│   ├── thresholds.yaml            # Every "meets threshold when" value
+│   └── recommendations.yaml       # What a maintainer can do about each row not met
 │
 ├── tools/
 │   ├── dashboard_data.py          # Builds the dashboard's files from metrics.json

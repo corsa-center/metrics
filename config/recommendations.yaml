@@ -1,0 +1,491 @@
+# What a maintainer can do about a row that doesn't meet its threshold.
+#
+# package_report.py shows the advice under each ✗ row of a package's
+# report.html, and lists every ✗ row's advice in the report's "What to
+# improve" section, quick fixes first.
+#
+# Keyed like config/thresholds.yaml: metric path, then the row's label as
+# the dashboard renders it (4.2.1's OpenSSF row is rendered under three
+# labels, so it has three entries). Each entry has:
+#   kind: quick    -- a file to add or a setting to change
+#         ongoing  -- a change in how the project works, that shows over months
+#         context  -- mostly reflects the project's circumstances; listed
+#                     last, for information
+#   text: the advice, plain text. Keep it to what the check actually looks
+#         for (docs/METRICS_CATALOG.md), so following it moves the row.
+#   url:  optional, a page that explains how
+#
+# A row with no entry shows no advice. tests/test_recommendations.py checks
+# that every key names a real row, and that every row with a threshold has
+# an entry.
+
+ecosystem/governance:
+  Enhanced Document Detection:
+    kind: quick
+    text: >-
+      Add at least two of CODE_OF_CONDUCT.md, GOVERNANCE.md and CONTRIBUTING.md,
+      at the repository root, in .github/ or in docs/. The Contributor Covenant
+      is a common starting point for a code of conduct.
+    url: https://www.contributor-covenant.org/
+  Governance Keyword Analysis:
+    kind: quick
+    text: >-
+      In GOVERNANCE.md or the contributing guide, write down at least two of:
+      how decisions are made, which roles exist (maintainers, reviewers), how
+      people join or leave those roles, and how disagreements are resolved.
+  OpenSSF Badge Integration:
+    kind: quick
+    text: >-
+      Publish an OpenSSF Scorecard by adding the Scorecard GitHub Action with
+      publish_results enabled, or register the project for the OpenSSF Best
+      Practices badge.
+    url: https://github.com/ossf/scorecard-action
+  OpenSSF Scorecard:
+    kind: ongoing
+    text: >-
+      Raise the Scorecard checks listed above that score below 7/10.
+      Branch-Protection, Token-Permissions, Pinned-Dependencies and SAST are
+      often the quickest to improve.
+    url: https://github.com/ossf/scorecard/blob/main/docs/checks.md
+  OpenSSF Best Practices Badge:
+    kind: ongoing
+    text: >-
+      Complete the remaining criteria for the passing level of the OpenSSF
+      Best Practices badge.
+    url: https://www.bestpractices.dev/
+  CHAOSS Governance Metrics:
+    kind: ongoing
+    text: >-
+      The breakdown above shows which categories are low. Closing answered or
+      stale issues and pull requests, and releasing regularly, usually raise
+      the score the most.
+  Governance Effectiveness Assessment:
+    kind: quick
+    text: >-
+      Add a CODEOWNERS file (at the root, in docs/ or in .github/) naming who
+      reviews each part of the code, and keep GOVERNANCE.md or CONTRIBUTING.md
+      current: one of them must have changed within the last three years.
+    url: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+
+ecosystem/licensing:
+  Enhanced License Detection:
+    kind: quick
+    text: >-
+      Add a LICENSE file at the repository root with the unmodified text of a
+      standard license.
+    url: https://choosealicense.com/
+  Automated FAIR4RS Assessment:
+    kind: quick
+    text: >-
+      Add a CITATION.cff that gives the software's DOI (archiving a release on
+      Zenodo mints one), keep a license file, and publish tagged releases.
+      Three of the four principles are needed: a DOI, a license, a CITATION.cff
+      or codemeta.json, and a license with a release.
+    url: https://citation-file-format.github.io/
+  OSI License Validation:
+    kind: quick
+    text: >-
+      Use an OSI-approved license (BSD-3-Clause, MIT, Apache-2.0, LGPL and
+      others) with its standard text. If the license is OSI-approved and still
+      reads Unknown, open an issue in corsa-center/metrics.
+    url: https://opensource.org/licenses
+  License Exception Handling:
+    kind: quick
+    text: >-
+      Keep the license's standard text unmodified in LICENSE, and put extra
+      copyright notices or terms in a separate NOTICE file, so the license can
+      be identified.
+  FAIR Metadata Assessment:
+    kind: quick
+    text: >-
+      Add a CITATION.cff with title, authors, version, license,
+      repository-code and DOI (four are needed). GitHub then shows a "Cite
+      this repository" button.
+    url: https://citation-file-format.github.io/
+
+ecosystem/active_maintenance:
+  Commit Activity Pattern Analysis:
+    kind: ongoing
+    text: >-
+      There were no commits in the last year. If the project is still
+      maintained, routine updates (dependency bumps, CI fixes) show it; if it
+      is finished, say so in the README.
+  Maintenance Mode Indicator Detection:
+    kind: quick
+    text: >-
+      The repository is archived, or its description says it is in
+      maintenance mode. If it is still maintained, unarchive it or update the
+      description.
+  Activity Trend Monitoring:
+    kind: context
+    text: >-
+      Commits over the last 13 weeks fell compared with the 13 before. This
+      often follows a project's release cycle and needs no action unless it
+      reflects maintainers leaving.
+  Release Pattern Assessment:
+    kind: ongoing
+    text: >-
+      Publish at least one release a year, as a GitHub release or a version
+      tag. A release with small changes still tells users the project is
+      maintained.
+  Multi-Channel Communication Activity:
+    kind: quick
+    text: >-
+      Give users at least two places to ask questions: enable GitHub
+      Discussions, or link a mailing list, forum, chat or help desk from the
+      README. The issue tracker counts once at least five issues a year come
+      from outside the maintainers.
+  Contributor Abandonment Forecasting:
+    kind: context
+    text: >-
+      More than half of last year's contributors made no commits this year.
+      If their work moved to a companion repository, list it under
+      related_repositories in the package's metrics_packages config so it is
+      counted.
+    url: https://github.com/corsa-center/metrics/blob/main/docs/PACKAGE_CONFIG.md
+
+ecosystem/engagement:
+  Response Time Tracking:
+    kind: ongoing
+    text: >-
+      Reply to new issues within a week, even if only to acknowledge or label
+      them. A rotating triage duty helps.
+  Issue Resolution Analysis:
+    kind: ongoing
+    text: >-
+      The median issue stays open more than 30 days. Close issues once they are
+      answered, duplicated or out of scope, rather than leaving them open.
+  Pull Request Flow Assessment:
+    kind: ongoing
+    text: >-
+      Fewer than half of pull requests are merged. Review incoming pull
+      requests promptly, and say in CONTRIBUTING.md what a mergeable pull
+      request needs (tests, style, sign-off), so fewer stall.
+  Support Request Closure Analysis:
+    kind: ongoing
+    text: >-
+      Issues are being opened at least twice as fast as they are closed.
+      Regular triage that closes answered, duplicate and out-of-scope issues
+      keeps the backlog from growing.
+  Engagement Quality Metrics:
+    kind: ongoing
+    text: >-
+      The median issue gets fewer than two comments. Answer issues with a
+      question, a diagnosis or a pointer, and follow up before closing them.
+  Communication Pattern Analysis:
+    kind: ongoing
+    text: >-
+      Fewer than 70% of issues get a reply within a week. Schedule regular
+      issue triage, and use issue templates to route usage questions to a
+      forum or Discussions.
+  Community Participation Assessment:
+    kind: ongoing
+    text: >-
+      Fewer than 15% of issues and pull requests come from outside the
+      maintainers. Link the issue tracker from the documentation, label good
+      first issues, and welcome first-time contributors.
+
+ecosystem/outreach:
+  New Contributor Tracking:
+    kind: ongoing
+    text: >-
+      No new contributors in the last year. Label good first issues, explain
+      how to contribute in CONTRIBUTING.md, and invite contributions at
+      tutorials and user meetings.
+  Contributor Retention Analysis:
+    kind: ongoing
+    text: >-
+      Fewer than half of new contributors came back. Reviewing a first pull
+      request promptly, thanking its author and pointing to a next issue help
+      newcomers stay.
+  Contributor Lifecycle Mapping:
+    kind: ongoing
+    text: >-
+      Fewer than three contributors have made five or more commits. Offer
+      regular contributors follow-up work and review rights.
+  Good First Issue Effectiveness:
+    kind: quick
+    text: >-
+      Keep at least one open issue labelled "good first issue" or "help
+      wanted".
+    url: https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/encouraging-helpful-contributions-to-your-project-with-labels
+  Onboarding Infrastructure Assessment:
+    kind: quick
+    text: >-
+      Have at least three of: CONTRIBUTING.md, an issue template
+      (.github/ISSUE_TEMPLATE/), a pull request template
+      (.github/pull_request_template.md), and a getting-started guide.
+    url: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests
+
+ecosystem/welcomeness:
+  Decision-Making Visibility:
+    kind: quick
+    text: >-
+      Make decisions visible in at least two places: enable GitHub
+      Discussions, publish a ROADMAP.md, keep meeting notes or decision
+      records in the repository, or add a GOVERNANCE.md.
+
+ecosystem/collaboration:
+  Advanced Dependency Analysis:
+    kind: ongoing
+    text: >-
+      The software is in fewer than two package ecosystems. Package it for
+      another one its users rely on (Spack, conda-forge, PyPI), with metadata
+      linking back to the repository. If it is already packaged but not
+      detected, set spack_package or pypi_package in the package's
+      metrics_packages config.
+    url: https://github.com/corsa-center/metrics/blob/main/docs/PACKAGE_CONFIG.md
+  Collaboration Network Analysis:
+    kind: context
+    text: >-
+      Fewer than 10 packages and 50 repositories depend on this software.
+      Packaging it in Spack or conda-forge makes it easier for other projects
+      to depend on.
+
+ecosystem/financial_sustainability:
+  Enhanced Funding Documentation Analysis:
+    kind: quick
+    text: >-
+      Acknowledge funding in the README, under an Acknowledgments or Funding
+      heading that names each funder and award number, or add a
+      .github/FUNDING.yml.
+  Institutional Affiliation Tracking:
+    kind: context
+    text: >-
+      Fewer than three organizations were found among the top contributors.
+      The count reads the company field of contributors' GitHub profiles, so
+      contributors who leave it blank aren't counted.
+  Corporate Sponsorship Detection:
+    kind: quick
+    text: >-
+      Declare a funding platform in .github/FUNDING.yml, or move the
+      repository into an organization account.
+  Funding Portfolio Analysis:
+    kind: quick
+    text: >-
+      Fewer than two funding sources were found. List every funder and award
+      number in the README's acknowledgments: sources that aren't written down
+      aren't counted.
+
+ecosystem/institutional_support:
+  Institutional Support Tracking:
+    kind: context
+    text: >-
+      Fewer than three organizations were found among the top contributors.
+      The count reads the company field of contributors' GitHub profiles, so
+      contributors who leave it blank aren't counted.
+
+ecosystem/project_longevity:
+  Comprehensive Activity Analysis:
+    kind: ongoing
+    text: >-
+      Fewer than two of: commits in the last year, a release in the last
+      year, and activity in at least 26 of the last 52 weeks. A yearly
+      release is usually the easiest to add.
+  Contributor Viability Assessment:
+    kind: ongoing
+    text: >-
+      The bus factor is below 3: fewer than three people account for most of
+      the commits. Spread knowledge by sharing reviews, documenting the
+      design, and giving commit rights to regular contributors.
+  Maintenance Mode Detection:
+    kind: quick
+    text: >-
+      The repository is archived, describes itself as in maintenance mode, or
+      had no push in a year. If it is still maintained, unarchive it, update
+      the description, and push routine updates.
+  Community Health Trends:
+    kind: context
+    text: >-
+      Commit activity over the last 52 weeks is declining. This needs no
+      action unless it reflects maintainers leaving.
+  Project Lifecycle Assessment:
+    kind: context
+    text: >-
+      A project under two years old can't meet this yet. An older project
+      meets it with a release or commit in the last year.
+
+quality/reliability:
+  Advanced Static Analysis:
+    kind: quick
+    text: >-
+      Run a defect-finding tool in CI: clang-tidy, cppcheck, Coverity Scan
+      (free for open source), SonarCloud, or for Python mypy or Bandit. Style
+      checkers alone don't count.
+  Enhanced Security Analysis:
+    kind: quick
+    text: >-
+      Enable CodeQL code scanning: its default setup, in the repository's
+      security settings, needs no workflow file. On GitLab, include the SAST
+      template in .gitlab-ci.yml.
+    url: https://docs.github.com/en/code-security/code-scanning/enabling-code-scanning/configuring-default-setup-for-code-scanning
+  CERT Guidelines Compliance:
+    kind: quick
+    text: >-
+      Add hardening to the build: warnings as errors in CI,
+      -D_FORTIFY_SOURCE=2, -fstack-protector-strong, or a CI job built with
+      sanitizers (-fsanitize=address,undefined).
+  Test Coverage Excellence:
+    kind: ongoing
+    text: >-
+      Line coverage is below 80%. Codecov's report shows which files are least
+      covered; add tests there first.
+  Reliability Trend Analysis:
+    kind: context
+    text: >-
+      Defect reports rose significantly over the last year. More users can
+      cause this; check whether a recent release introduced regressions.
+
+quality/development_practices:
+  CI/CD Effectiveness Assessment:
+    kind: ongoing
+    text: >-
+      None of the six CI/CD checks is met. Keep CI fast and passing: fix or
+      retire failing workflows, split jobs that run over an hour, and release
+      at least once a year.
+  Testing Framework Excellence:
+    kind: quick
+    text: >-
+      Have at least two of: a tests directory, a build-system test target
+      (CTest's enable_testing, make check), pytest, and a unit-test framework.
+  Code Review Quality Analysis:
+    kind: quick
+    text: >-
+      Fewer than 70% of merged pull requests were reviewed. Require an
+      approving review before merging to the default branch, with a branch
+      protection rule or ruleset.
+    url: https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets
+  Development Tool Integration:
+    kind: quick
+    text: >-
+      Add at least two of: pre-commit hooks (.pre-commit-config.yaml), a
+      formatter config (.clang-format, or ruff or black in pyproject.toml), a
+      linter config (.clang-tidy, ruff), and Dependabot or Renovate
+      (.github/dependabot.yml).
+  Community Contribution Facilitation:
+    kind: ongoing
+    text: >-
+      Reach the passing level (100%) of the OpenSSF Best Practices badge.
+    url: https://www.bestpractices.dev/
+
+quality/reproducibility:
+  FAIR4RS Compliance Assessment:
+    kind: quick
+    text: >-
+      Add a CITATION.cff, codemeta.json or .zenodo.json.
+    url: https://citation-file-format.github.io/
+  Containerization Excellence:
+    kind: quick
+    text: >-
+      Add a Dockerfile or an Apptainer/Singularity definition that builds the
+      software, so users can reproduce a working environment.
+  Version Control Best Practices:
+    kind: quick
+    text: >-
+      Tag releases with a recognized version scheme: semantic (1.4.2),
+      calendar (24.10) or major.minor.
+  Environment Management:
+    kind: quick
+    text: >-
+      Commit a dependency specification: a Spack environment (spack.yaml) or
+      recipe, a conda environment.yml, a .devcontainer, a lock file, or
+      version constraints in pyproject.toml.
+  Reproducibility Documentation:
+    kind: quick
+    text: >-
+      Add an install or build guide (INSTALL.md, or a docs page), release
+      notes (CHANGELOG.md), or an environment specification.
+
+quality/usability:
+  Documentation Completeness Analysis:
+    kind: quick
+    text: >-
+      Give the README headings for at least three of Installation, Usage,
+      Examples and Support. A README with fewer also passes when the
+      repository has a docs/ tree and a published documentation site.
+  Installation Success Tracking:
+    kind: ongoing
+    text: >-
+      No package manager installs this software. Package it for Spack,
+      conda-forge or PyPI, with metadata linking back to the repository.
+
+quality/accessibility:
+  Portable Build System Detection:
+    kind: quick
+    text: >-
+      Add a portable build: CMake, Autotools or Meson, or a Spack or conda
+      recipe.
+  Container Availability Assessment:
+    kind: quick
+    text: >-
+      Provide a Dockerfile or an Apptainer/Singularity definition, or get the
+      Spack recipe into the E4S environment, whose container images then
+      include the software.
+  Architecture Compatibility Analysis:
+    kind: quick
+    text: >-
+      Test in CI on at least one non-x86 CPU or GPU target. GitHub's Arm
+      runners (ubuntu-24.04-arm, macos-14) are free for public repositories;
+      GPU builds can run on a facility's GitLab CI with the configuration kept
+      in the repository.
+  Platform Documentation Evaluation:
+    kind: quick
+    text: >-
+      Name the supported platforms (Linux, macOS, Windows, HPC systems) in the
+      README or install guide. Two are needed.
+  Deployment Environment Testing:
+    kind: quick
+    text: >-
+      Run CI on at least two operating systems, for example by adding
+      macos-latest or windows-latest to a GitHub Actions matrix.
+
+quality/maintainability:
+  Advanced Complexity Analysis:
+    kind: ongoing
+    text: >-
+      More than 5% of source files are over 100 KB, or directories nest more
+      than 10 deep. Split the largest files along their natural seams.
+  Code Quality Assessment:
+    kind: ongoing
+    text: >-
+      There is less than one test file for every five source files. Add
+      tests; file and directory names with "test" as a word (test_io.c,
+      io_test.c, tests/) are recognized.
+  Documentation Quality Evaluation:
+    kind: quick
+    text: >-
+      Configure a documentation generator: a Doxyfile, Sphinx's conf.py or
+      mkdocs.yml.
+  Knowledge Distribution Analysis:
+    kind: ongoing
+    text: >-
+      The bus factor is below 3: fewer than three people account for most of
+      the commits. Spread knowledge by sharing reviews, documenting the
+      design, and giving commit rights to regular contributors.
+  Refactoring and Evolution Tracking:
+    kind: ongoing
+    text: >-
+      Under 2% of recent commits show structural work. It is recognized from
+      commit subjects ("refactor", "clean up", "simplify", "remove unused"),
+      so describe such work that way when you do it.
+
+quality/supply_chain:
+  SBOM Detection:
+    kind: quick
+    text: >-
+      Attach an SPDX or CycloneDX SBOM to each release, generated in the
+      release workflow (for example with syft), with "sbom", "spdx" or
+      "cyclonedx" in its file name.
+    url: https://github.com/anchore/sbom-action
+  Build Provenance:
+    kind: quick
+    text: >-
+      Attach a SLSA provenance attestation (.intoto.jsonl) to each release,
+      for example with the SLSA GitHub generator.
+    url: https://github.com/slsa-framework/slsa-github-generator
+  Dependency Vulnerability Posture:
+    kind: quick
+    text: >-
+      Update the pinned dependencies with known vulnerabilities. Dependabot
+      security updates keep them current.
+    url: https://docs.github.com/en/code-security/dependabot/dependabot-security-updates/about-dependabot-security-updates
