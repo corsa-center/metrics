@@ -149,6 +149,7 @@ metrics/
 │
 ├── tools/
 │   ├── dashboard_data.py          # Builds the dashboard's files from metrics.json
+│   ├── score_history.py           # Each package's scores over time, from the daily metrics.json
 │   ├── spack_dependencies.py      # Run under `spack python` by collectors/dependencies.py
 │   ├── spack_batch.py             # Spack data for a whole catalog, run separately
 │   └── portfolio_probe.py         # Checks the heuristics against every tracked repository
