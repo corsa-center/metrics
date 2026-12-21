@@ -1,0 +1,27 @@
+integrations/zenodo.py
+  s_1ba6d9d99154bd::t_c3e6a52852b0a8 11-12,53,112,156
+integrations/semantic_scholar.py
+  s_1ba6d9d99154bd::t_c3e6a52852b0a8 10,39-52,70-112,136,166,184-186,222,265
+tests/test_semantic_scholar.py
+  s_1ba6d9d99154bd::t_a6e6ddfc805870 1-2,5,14-22,92-139
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_2999fd269f7328 137-145
+integrations/openalex.py
+  s_1ba6d9d99154bd::t_c3e6a52852b0a8 11-12,56,124,153,197
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f8a3786c4dc5d243034160a97ad49fef3b7ea1e0",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
