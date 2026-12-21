@@ -1,0 +1,32 @@
+tests/test_recommendations.py
+  s_1ba6d9d99154bd::t_98201ee1467dfd 1-114
+docs/ORCHESTRATOR_GUIDE.md
+  s_1ba6d9d99154bd::t_927d037120897d 244-247
+config/recommendations.yaml
+  s_1ba6d9d99154bd::t_571926bf741c90 1-491
+package_report.py
+  s_1ba6d9d99154bd::t_49eead19e63a89 12-13,31-32,79-86,216-261,397,422-425,454,499-501,522-527,590-591,617,630-665,678-679,690-691
+docs/CONFIGURATION.md
+  s_1ba6d9d99154bd::t_927d037120897d 90-99
+  s_1ba6d9d99154bd::t_ae83f0890a77aa 100-101
+README.md
+  s_1ba6d9d99154bd::t_927d037120897d 148-149
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_927d037120897d 22-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "8b54f26498b8a2841fa812b116ddad26c84f5606",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "unknown"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
