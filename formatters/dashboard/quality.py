@@ -438,3 +438,81 @@ def format_supply_chain(ctx: Context) -> Optional[str]:
         )
     section_438_data = "\n".join(section_438_lines) if section_438_lines else None
     return section_438_data
+
+
+# --- 4.3.7 Performance and Efficiency (PDF §4.3.7 — 10 sub-metrics) ---
+PERFORMANCE_SUBMETRICS = (
+    "Performance Benchmarking Integration", "Environmental Impact Assessment",
+    "Resource Utilization Analysis", "Scalability Assessment", "Optimization Practice Evaluation",
+    "Memory Efficiency Analysis", "I/O Performance Profiling", "Algorithmic Complexity Assessment",
+    "Power Measurement Integration", "Performance Portability Assessment",
+)
+
+# Spack packages that run a program across nodes. A recipe that depends on
+# one can scale out.
+SCALE_OUT_RUNTIMES = {"mpi": "MPI", "gasnet": "GASNet", "upcxx": "UPC++", "charmpp": "Charm++"}
+
+# Packages that are such a runtime themselves. Recipes name the virtual
+# package `mpi`, never an implementation, so an MPI library has no `mpi`
+# dependency of its own.
+SCALE_OUT_PROVIDERS = {
+    "mpich": "an MPI implementation", "openmpi": "an MPI implementation",
+    "mvapich": "an MPI implementation", "mvapich2": "an MPI implementation",
+    "cray-mpich": "an MPI implementation", "intel-oneapi-mpi": "an MPI implementation",
+    "gasnet": "a communication layer for running across nodes (GASNet)",
+    "upcxx": "a PGAS library for running across nodes (UPC++)",
+    "charmpp": "a parallel runtime for running across nodes (Charm++)",
+}
+
+_CAPABILITY_NOTE = ("From the Spack recipe. This shows the package can run across nodes, "
+                    "not how well it scales.")
+
+
+def _dependency_condition(dep: dict) -> str:
+    """When a Spack dependency applies, in words: "required", or the
+    variants and versions it is conditional on. A dependency the recipe
+    declares under several conditions is recorded with one of them."""
+    parts = []
+    if dep.get("variants"):
+        parts.append("when built with " + " ".join(dep["variants"]))
+    if dep.get("versions") not in (None, [], ["all"]):
+        parts.append("some versions only")
+    return ", ".join(parts) or "required"
+
+
+def scalability_row(spack: Optional[dict]) -> str:
+    """The Scalability Assessment row: whether the Spack recipe (None when
+    Spack has none for the repository) builds the package to run across
+    nodes. Unmarked, since a dependency shows capability rather than
+    measured scaling."""
+    label = "Scalability Assessment"
+    if not spack:
+        return f'<p><strong>{label}:</strong> Not measured: Spack has no recipe for this repository</p>'
+    deps = spack.get("dependencies") or {}
+    found = [f"{shown} ({_dependency_condition(deps[name])})"
+             for name, shown in SCALE_OUT_RUNTIMES.items() if isinstance(deps.get(name), dict)]
+    provider = SCALE_OUT_PROVIDERS.get(spack.get("name"))
+    if provider:
+        value = f"Is {provider}"
+    elif found:
+        value = "Uses " + "; ".join(found)
+    else:
+        value = "No MPI or other runtime for running across nodes in the Spack recipe"
+        return (f'<p><strong>{label}:</strong> {value}</p>\n'
+                '<p class="sub-detail">From the Spack recipe. This doesn\'t rule out scaling by '
+                'other means (threads, GPUs, a runtime the recipe doesn\'t name).</p>')
+    return f'<p><strong>{label}:</strong> {value}</p>\n<p class="sub-detail">{_CAPABILITY_NOTE}</p>'
+
+
+def format_performance(ctx: Context) -> Optional[str]:
+    """4.3.7: the Scalability Assessment row from the Spack recipe, and
+    "Not yet implemented" for the rest. None when the Spack lookup was a
+    gap. Nothing here is scored yet."""
+    if "spack" not in ctx.dependency_info:
+        return None
+    scalability = scalability_row(ctx.dependency_info["spack"])
+    lines = [scalability if label == "Scalability Assessment"
+             else f'<p><strong>{label}:</strong> Not yet implemented</p>'
+             for label in PERFORMANCE_SUBMETRICS]
+    lines.append('<p><strong>Score:</strong> Not collected</p>')
+    return "\n".join(lines)

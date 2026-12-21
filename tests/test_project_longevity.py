@@ -220,6 +220,15 @@ class TestOverrides:
         # The N/A row is neither a hit nor a miss, and sub-details stay excluded.
         assert "<strong>Score:</strong> 4/4" in overridden
 
+    def test_override_drops_the_replaced_rows_detail(self):
+        html = ("<p><strong>A:</strong> 1 ✓</p>\n<p class=\"sub-detail\">about 1</p>\n"
+                "<p><strong>B:</strong> 2 ✓</p>\n<p class=\"sub-detail\">about 2</p>\n"
+                "<p><strong>Score:</strong> 2/2</p>")
+        overridden = apply_section_overrides(html, {"A": "N/A"})
+        assert "about 1" not in overridden
+        assert "about 2" in overridden
+        assert "<strong>Score:</strong> 1/1" in overridden
+
 
 class TestProjectAgeDates:
     def test_both_dates_are_reported(self):

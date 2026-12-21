@@ -79,7 +79,7 @@ up yet.
 | 4.3.4 | Usability | 2/5 |
 | 4.3.5 | Accessibility | 5/5 |
 | 4.3.6 | Maintainability and Understandability | 5/5 |
-| 4.3.7 | Performance and Efficiency | ⬜ 0/10 |
+| 4.3.7 | Performance and Efficiency | 0/10 (1 row shown, unscored) |
 | 4.3.8 | Software Supply Chain Integrity | 4/5 |
 
 A stub section renders nothing unless the package's `package_config/` file
@@ -568,16 +568,33 @@ threshold is indistinguishable from noise.
 
 ### 4.3.7 Performance and Efficiency
 **Path:** `quality/performance`
-**Collector:** none — ⬜ stub
+**Collector:** none; one row from the Spack data
+[`../collectors/dependencies.py`](../collectors/dependencies.py) already
+gathers ([`../formatters/dashboard/quality.py`](../formatters/dashboard/quality.py))
 
-Performance Benchmarking Integration · Environmental Impact Assessment ·
-Resource Utilization Analysis · Scalability Assessment · Optimization Practice
-Evaluation · Memory Efficiency Analysis · I/O Performance Profiling ·
-Algorithmic Complexity Assessment · Power Measurement Integration ·
-Performance Portability Assessment.
+| Sub-metric | Status | Shows | Source |
+|---|---|---|---|
+| Scalability Assessment | ◐ unscored | whether the package uses MPI or another runtime for running across nodes (GASNet, UPC++, Charm++), and whether the recipe requires it or uses it only when built with a variant (`+mpi`) or for some versions; an MPI implementation or such a runtime itself says so | the package's Spack recipe dependencies |
 
-All ten require running benchmarks on target hardware, profiling
-(Valgrind/Darshan/RAPL/NVML), or domain expertise to interpret.
+The row shows capability, not measured scaling, so it carries no ✓ or ✗ and
+the section's score reads "Not collected". A recipe without such a dependency
+doesn't rule out scaling by other means (threads, GPUs, a runtime the recipe
+doesn't name). A package with no Spack recipe reads "Not measured"; when the
+Spack lookup was a gap, the section is left out for the run. The recipe data
+records one condition per dependency: a recipe that declares `mpi` under
+several conditions shows one of them.
+
+A project with a scaling study can show it in place of the row by overriding
+`Scalability Assessment` in its package config
+([PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)).
+
+The other nine (Performance Benchmarking Integration · Environmental Impact
+Assessment · Resource Utilization Analysis · Optimization Practice Evaluation
+· Memory Efficiency Analysis · I/O Performance Profiling · Algorithmic
+Complexity Assessment · Power Measurement Integration · Performance
+Portability Assessment) read "Not yet implemented". They require running
+benchmarks on target hardware, profiling (Valgrind/Darshan/RAPL/NVML), or
+domain expertise to interpret.
 
 ### 4.3.8 Software Supply Chain Integrity
 **Path:** `quality/supply_chain`
@@ -685,8 +702,8 @@ metric_weights:
 ```
 
 The weights aren't renormalized: a dimension turned off under `collectors:`
-scores 0 and still carries its weight. Stub sections (4.1.2, 4.3.7) play no
-part in any score.
+scores 0 and still carries its weight. 4.1.2 and 4.3.7 play no part in any
+score.
 
 The same holds one level up: a dimension with no scored collector (turned
 off, failed, or every collector gapped) is left out of the overall score, and

@@ -136,11 +136,8 @@ SECTIONS: Tuple[Section, ...] = (
             quality.format_maintainability, "4.3.6",
             ("Advanced Complexity Analysis", "Code Quality Assessment", "Documentation Quality Evaluation",
              "Knowledge Distribution Analysis", "Refactoring and Evolution Tracking")),
-    Section("quality/performance", "Performance and Efficiency", None, "4.3.7",
-            ("Performance Benchmarking Integration", "Environmental Impact Assessment",
-             "Resource Utilization Analysis", "Scalability Assessment", "Optimization Practice Evaluation",
-             "Memory Efficiency Analysis", "I/O Performance Profiling", "Algorithmic Complexity Assessment",
-             "Power Measurement Integration", "Performance Portability Assessment"), stub=True),
+    Section("quality/performance", "Performance and Efficiency", quality.format_performance, "4.3.7",
+            quality.PERFORMANCE_SUBMETRICS, stub=True),
     Section("quality/supply_chain", "Software Supply Chain Integrity",
             quality.format_supply_chain, "4.3.8",
             ("SBOM Detection", "Build Provenance", "Dependency Vulnerability Posture", "Dependency Freshness"),
@@ -163,7 +160,7 @@ class DashboardFormatter(Formatter):
 
     def format(self, metrics: Dict, overrides: Dict[str, Dict[str, str]]) -> Dict:
         dims = escape_data(metrics.get("dimensions", {}))
-        ctx = Context(dims)
+        ctx = Context(dims, escape_data(metrics.get("dependency_info") or {}))
         result: Dict = {
             # Sub-collector keys turned off by package_config/ or the
             # project's own file (not by the operator's global config) --

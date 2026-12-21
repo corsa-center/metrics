@@ -98,8 +98,18 @@ overrides:
   be re-enabled here. Boolean only.
 - **`overrides`** rewrites the displayed text of a specific sub-metric row,
   whether that row was actually collected or reads "Not yet implemented".
-  A stub section (4.1.2, 4.3.7) renders only when the package overrides at
-  least one of its rows. Keys are metric paths (`ecosystem/financial_sustainability` for
+  An overridden row's detail line is dropped with its value. 4.1.2 renders
+  only when the package overrides at least one of its rows; so does 4.3.7 on
+  a run whose Spack lookup was a gap. A project can show its own scaling study
+  this way, in place of 4.3.7's Scalability Assessment row, which reads only
+  the Spack recipe:
+
+  ```yaml
+  overrides:
+    quality/performance:
+      Scalability Assessment: "Weak scaling to 8,192 nodes (link to the study)"
+  ```
+ Keys are metric paths (`ecosystem/financial_sustainability` for
   CASS section 4.2.8; each section's path is under its heading in
   [METRICS_CATALOG.md](METRICS_CATALOG.md)); values map the exact sub-metric
   label (as it appears in the rendered output, or the canonical label listed

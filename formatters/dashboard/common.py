@@ -29,8 +29,12 @@ def escape_data(obj):
 @dataclass
 class Context:
     """What a section builder reads: each dimension's raw result
-    (`dims`) and, for convenience, the sub-collector results of each."""
+    (`dims`), the package's `dependency_info` (DependencyCollector's
+    result: its `spack` key is left out when the Spack lookup was a gap,
+    and None when Spack has no recipe for the repository), and, for
+    convenience, the sub-collector results of each dimension."""
     dims: Dict
+    dependency_info: Dict = field(default_factory=dict)
     eco: Dict = field(init=False)
     qual: Dict = field(init=False)
     impact_sub: Dict = field(init=False)
@@ -126,14 +130,18 @@ def apply_section_overrides(section_html: Optional[str], section_overrides: Dict
 
     overrides = {html.escape(label): html.escape(value) for label, value in section_overrides.items()}
     new_lines = []
+    replaced = False
     for line in section_html.split('\n'):
-        matched = False
+        # A replaced row's detail lines describe the value it no longer shows.
+        if replaced and line.strip().startswith('<p class="sub-detail"'):
+            continue
+        replaced = False
         for label, value in overrides.items():
             if re.match(rf'<p(?! class)[^>]*><strong>{re.escape(label)}:</strong>', line.strip()):
                 new_lines.append(f'<p><strong>{label}:</strong> {value}</p>')
-                matched = True
+                replaced = True
                 break
-        if not matched:
+        if not replaced:
             new_lines.append(line)
 
     return rescore_section('\n'.join(new_lines))
