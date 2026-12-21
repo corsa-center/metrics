@@ -98,9 +98,10 @@ overrides:
   be re-enabled here. Boolean only.
 - **`overrides`** rewrites the displayed text of a specific sub-metric row,
   whether that row was actually collected or reads "Not yet implemented".
-  A stub section (4.1.2, 4.3.7) renders only when the package overrides at
-  least one of its rows. Keys are metric paths (`ecosystem/financial_sustainability` for
-  CASS section 4.2.8; each section's path is under its heading in
+  A stub section (4.3.7) renders only when the package overrides at least one
+  of its rows; so does 4.1.2 when the citation collector didn't run. Keys are
+  metric paths (`ecosystem/financial_sustainability` for CASS section 4.2.8;
+  each section's path is under its heading in
   [METRICS_CATALOG.md](METRICS_CATALOG.md)); values map the exact sub-metric
   label (as it appears in the rendered output, or the canonical label listed
   in `SECTIONS` in `formatters/dashboard/__init__.py` for a fully-stubbed
