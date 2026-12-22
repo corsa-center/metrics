@@ -235,9 +235,9 @@ class TestOrchestrator:
 
     def test_a_start_date_that_is_not_a_date_stops_the_run(self, tmp_path):
         config = Path("config/orchestrator.yaml").read_text()
-        assert "  since: null" in config
+        assert "  since: 0 " in config
         path = tmp_path / "orchestrator.yaml"
-        path.write_text(config.replace("  since: null", '  since: "next week"'))
+        path.write_text(config.replace("  since: 0 ", '  since: "next week"'))
         with pytest.raises(ValueError, match="score_history.since .* is not a date: 'next week'"):
             MetricsOrchestrator(config_path=str(path))
 
