@@ -31,7 +31,7 @@ api_credentials:
 | Variable | Needed? | Why |
 |---|---|---|
 | `GITHUB_TOKEN` | In practice, yes | The catalog is read from the GitHub API, one request per package file, and every GitHub-hosted package uses it. Unauthenticated requests are limited to 60 an hour. A token for public repositories needs no scopes. |
-| `GITLAB_TOKEN`, `GITLAB_KITWARE_TOKEN` | No | Public GitLab projects work without one, at a lower rate limit. Listing a host here also makes a self-hosted instance count as GitLab for a package with no `repo_type`. |
+| `GITLAB_TOKEN`, `GITLAB_KITWARE_TOKEN` | No | Public GitLab projects work without one, at a lower rate limit, except 4.2.7 Cross-project Reference Detection: GitLab serves issue notes only with a token, so without one that row reads "Unavailable this run". Listing a host here also makes a self-hosted instance count as GitLab for a package with no `repo_type`. |
 | `SEMANTIC_SCHOLAR_KEY` | No | A key raises the client's own pacing from 100 to 5,000 requests per window. |
 | `OPENALEX_EMAIL` | No | Puts requests in OpenAlex's polite pool. |
 
@@ -52,6 +52,7 @@ api_credentials:
 | `logging.file` | `orchestrator.log` | Log file, relative to the working directory |
 | `spack.timeout` | 1800 | Seconds allowed for the one `spack python` run per batch (only when Spack is on `PATH`) |
 | `thresholds` | `{}` | Overrides for values in `config/thresholds.yaml` (below) |
+| `score_history.since` | `0` (none) | First day `report.html`'s score history shows, as `2027-01-15` (below) |
 
 These keys are in the shipped config but nothing reads them, so changing them
 has no effect: `filters.*`, `output.*`, `rate_limiting.api_retry_attempts`,
@@ -87,6 +88,26 @@ than being silently ignored.
 
 ---
 
+## Score history
+
+Each package's `report.html` charts its scores on the days it has been
+collected, counting only days whose `metrics.json` records the version of
+this repository that collected it (`collector_version`). Days before that
+was recorded aren't shown, since their scores can't be traced to the checks
+that produced them.
+
+A change to the checks can move many packages' scores at once. To start the
+history over from the first run after such a change, set its date:
+
+```yaml
+score_history:
+  since: 2027-01-15
+```
+
+`0` shows every day that records its version. A value that isn't a date stops the run at startup.
+
+---
+
 ## Recommendations
 
 [`config/recommendations.yaml`](../config/recommendations.yaml) holds the
@@ -95,9 +116,9 @@ as `thresholds.yaml`. Each entry has a `kind` (`quick`, `ongoing` or
 `context`), which orders the report's "What to improve" list, the advice
 `text`, an optional `url` (a "How" link) and an optional `guides` (a
 "Guides" link, usually to a section of
-[corsa-center/oss-documents](https://github.com/corsa-center/oss-documents)). The tests require an entry for every row that
-has a threshold, and reject one that names no row. When a row's check
-changes, change its advice with it.
+[corsa-center/oss-documents](https://github.com/corsa-center/oss-documents)).
+The tests require an entry for every row that has a threshold, and reject one
+that names no row. When a row's check changes, change its advice with it.
 
 ---
 

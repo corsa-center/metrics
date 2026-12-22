@@ -22,6 +22,14 @@ whose collector records it, what was found and in which file, and where the
 collector looked when it found nothing. Under each row not met, it says what
 would meet it ([`../config/recommendations.yaml`](../config/recommendations.yaml)).
 
+Each row also carries a sentence or two on how it is measured, from
+[`../config/explanations.yaml`](../config/explanations.yaml): shown on the
+row in `report.html` and in the dashboard's row tooltip. That text is the
+short form of the tables below; a change to how a row is measured changes
+both. Tests require an explanation for every sub-metric, for each row
+4.1.1 renders and for 4.2.1's two OpenSSF rows, and check that every
+explanation names a row the code renders.
+
 **Legend:** ✅ collected · 🔲 rendered as "Not yet implemented" · ⬜ whole section
 is a stub.
 
@@ -63,14 +71,14 @@ up yet.
 | Section | Title | Filled |
 |---|---|---|
 | 4.1.1 | Software Citation and Adoption | 7/7 |
-| 4.1.2 | Field Research Impact | ⬜ 0/3 |
+| 4.1.2 | Field Research Impact | 0/3 (1 row shown, unscored) |
 | 4.2.1 | CoC, Governance, and Contributor Guidelines | 5/5 |
 | 4.2.2 | Open-Source Licensing and FAIR Compliance | 5/5 |
 | 4.2.3 | Active Maintenance | 6/6 |
 | 4.2.4 | Engagement | 7/7 |
 | 4.2.5 | Outreach | 5/8 |
 | 4.2.6 | Welcomeness | 1/7 |
-| 4.2.7 | Collaboration | 2/5 |
+| 4.2.7 | Collaboration | 3/5 |
 | 4.2.8 | Financial Sustainability | 4/5 |
 | 4.2.9 | Institutional & Organizational Support | 1/5 |
 | 4.2.10 | Project Longevity and Community Health | 5/5 |
@@ -80,12 +88,14 @@ up yet.
 | 4.3.4 | Usability | 2/5 |
 | 4.3.5 | Accessibility | 5/5 |
 | 4.3.6 | Maintainability and Understandability | 5/5 |
-| 4.3.7 | Performance and Efficiency | ⬜ 0/10 |
+| 4.3.7 | Performance and Efficiency | 0/10 (2 rows shown, unscored) |
 | 4.3.8 | Software Supply Chain Integrity | 4/5 |
 
 A stub section renders nothing unless the package's `package_config/` file
-supplies overrides, in which case it renders those values. Its score counts
-only override values that carry ✓ or ✗, and reads "Not collected" otherwise.
+supplies overrides or project-reported `indicators`, in which case it renders
+those values. Its score counts only override values that carry ✓ or ✗, and
+reads "Not collected" otherwise; indicators are never scored (see
+[PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)).
 
 ---
 
@@ -104,7 +114,7 @@ shown only when it is above zero.
 | Rendered metric | Source | In the Citation Score? |
 |---|---|---|
 | Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count for the first DOI | Yes, 40% |
-| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched). Not collected when over 10,000 papers match the name: a name that common is an ordinary word | Yes, 20% |
+| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched), and one of the package's `mention_context` terms when it sets them. Not collected when over 10,000 papers match the name: a name that common is an ordinary word. "Not measurable" for an ambiguous name, see below | Yes, 20% |
 | DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record; no row, and not scored, when it has none | Yes, 10% |
 | GitHub (or GitLab) Stars | Forge API | No, context only |
 | GitHub (or GitLab) Forks | Forge API | No, context only |
@@ -153,6 +163,26 @@ still refusing after its retries, say), or that doesn't apply (no Zenodo record
 for DOI Resolutions), is left out and the remaining weights are rescaled to add
 up to 1, so a gap isn't scored as zero.
 
+**Ambiguous names.** A name that is also a common word, a place or another
+field's term matches mostly unrelated papers: "dakota" matched 5,707 papers,
+mostly about the Dakotas, and "zfp" matched zinc finger proteins. Since 50
+mentions already score the maximum, such a name always scored 100. Without
+`mention_context` in the package config (see
+[PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)), a name is treated as ambiguous when at
+least 20 papers name it and fewer than 30% of them use a word about software
+(software, library, toolkit, solver, GPU, parallel, HPC, …). Its Informal
+Mentions row then reads "Not measurable", is left out of the Citation Score,
+and its evidence lists the most-cited matches. Across the portfolio the share
+was 3–25% for ambiguous names and 35% or more for distinctive ones.
+
+Because a missing input moves the score, the lookups are retried rather than
+given up on. Semantic Scholar requests are spaced at least 1.2 seconds apart
+(3 seconds without an API key), and a throttled or failed one is tried up to
+five times, waiting 2, 4, 8 and 16 seconds, or as long as a `Retry-After`
+header asks, up to a minute. OpenAlex and Zenodo requests that are rate limited
+or fail with a server error are retried once, as the forge requests are; a
+network error is not retried.
+
 The weights can be changed under `metric_weights.impact_metrics.citation.sub_metrics`
 in the orchestrator config; the defaults above are in
 [`citation.py`](../collectors/impact/citation.py). The Citation Score is also the
@@ -160,12 +190,24 @@ Impact dimension's score, since 4.1.1 is Impact's only collected section.
 
 ### 4.1.2 Field Research Impact
 **Path:** `impact/field_research`
-**Collector:** none — ⬜ stub
+**Collector:** none; one row from [`citation.py`](../collectors/impact/citation.py)'s OpenAlex lookup
 
-AI-Enhanced Publication Analysis · Comprehensive Institutional Tracking ·
-Impact Narrative Extraction. Institutional Tracking can come from the OpenAlex
-data citations already use; the other two need LLM analysis of the citing
-literature. See "Remaining work" in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
+| Sub-metric | Status | Shows | Source |
+|---|---|---|---|
+| Comprehensive Institutional Tracking | ◐ unscored | how many institutions and countries the works citing the project come from, and the three institutions with the most citing works | OpenAlex: the works citing any of the project's DOIs or its papers titled "*name*: …" (the same set Formal Citations counts), grouped by their authors' institutions and countries |
+
+A work counts for every institution and country of its authors, as OpenAlex
+records them. Without an OpenAlex API key only the first 200 institutions come
+back, so a larger set reads "200+". The row is a count of reach with no
+threshold, so it carries no ✓ or ✗ and the section's score reads "Not
+collected". With neither a DOI nor a titled paper OpenAlex has a work for, it
+reads "Not measured"; a failed lookup reads "Unavailable this run". The report lists the ten
+institutions with the most citing works, each linked to OpenAlex. Two more
+OpenAlex requests per package with citing works.
+
+AI-Enhanced Publication Analysis and Impact Narrative Extraction read "Not yet
+implemented": they need LLM analysis of the citing literature. See "Remaining
+work" in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
 
 ---
 
@@ -310,10 +352,18 @@ ADIOS2 53%, zfp 93%.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | Advanced Dependency Analysis | ✅ | ≥2 distinct package ecosystems carrying the software | ecosyste.ms by repository URL; Spack via the orchestrator's Spack match; conda-forge looked up by name on anaconda.org, and PyPI by name on ecosyste.ms, each counted only when its metadata links back to the repository; a PyPI package is also counted when a `pyproject.toml` or `setup.py` in the project's own code declares its name (`bindings/python/pyproject.toml`), or the catalog names it as `pypi_package`. A lookup that gets no answer leaves the row unavailable rather than failed |
-| Cross-project Reference Detection | 🔲 | — | the report specifies AI analysis of issues and PRs |
+| Cross-project Reference Detection | ✅ (credit only) | ≥2 other projects referenced the 50 most recently updated issues and 50 most recently updated pull requests (GitLab: 25 of each) | GitHub `CrossReferencedEvent`s (one GraphQL query); GitLab "mentioned in issue" and "mentioned in merge request" system notes, one request per issue or merge request and one per referring project to tell a fork, which GitLab serves only with a token. Commit mentions aren't counted on either forge. Not counted, but listed in the report: forks of the project, the project's own organization (top-level owner), and packaging or link-list repositories (Spack, conda-forge feedstocks, NixOS, EasyBuild, MSYS2, Yggdrasil, EESSI, Homebrew and other distributions, `*-packages`, `awesome-*`). A count short of the threshold is shown unmarked and left out of the score: recent issues show only part of a project's use |
 | Interoperability Assessment | 🔲 | — | needs domain-specific standards knowledge |
 | Collaboration Network Analysis | ✅ | ≥10 dependent packages **or** ≥50 dependent repositories | registry dependents (ecosyste.ms, Spack, conda-forge), plus source-level dependents from the project's [dependency-audit](https://github.com/corsa-center/dependent-audit) graph in `corsa-center/project-dependent-tracking` (high/medium-confidence `DEPENDS_ON` edges from other organizations; vendored copies and mirrors excluded). The larger repository count stands. Without an audit graph, a registry shortfall is *not collected* — registries can't see code consumed from source — while a registry count that already clears the bar still passes |
 | Standards Compliance Tracking | 🔲 | — | needs domain-specific standards knowledge |
+
+Cross-project Reference Detection reads who links to the project's issues and
+pull requests: another project doing so is usually reporting or tracking its
+own use of the software (zfp's come from numcodecs, zarr, Blosc and
+hdf5plugin; superlu_dist's from FEniCS, Palace and MOOSE). On the 2026-12-21
+catalog, 22 of the 74 GitHub repositories reached two such projects. HDF5,
+among the most used, had none in its sample: its references came from forks,
+which is why a shortfall isn't scored as a miss.
 
 Data comes from the free, unauthenticated **ecosyste.ms** APIs, looked up by
 **repository URL** rather than by guessing a package name — HDF5's PyPI
@@ -340,6 +390,16 @@ tries it first as well. That match is used here and for the E4S image
 check in 4.3.5, with Spack's own dependent count; a repository Spack has no
 recipe for isn't looked up at all. The name lookup above is the fallback for
 runs without Spack.
+
+Spack's own dependent count includes the packages that depend on a virtual
+package the recipe provides. Spack recipes depend on `mpi`, not on a
+particular MPI library, so an MPI implementation is credited with every
+package that needs `mpi` (about 640 of them); without this it would be
+credited only with the few recipes that name it outright. The
+compiler-language virtuals (`c`, `cxx`, `fortran`) are not credited, since
+needing a compiler isn't using the compiler that provides one. packages.spack.io
+doesn't say which virtuals a recipe provides, so the name-lookup fallback
+counts direct dependents only.
 
 Duplicate entries for one package are collapsed keeping the highest count:
 conda-forge and anaconda.org both index `hdf5`, and summing would double-count.
@@ -397,7 +457,7 @@ already fetched for 4.2.3. Costs **zero additional API calls**.
 | Comprehensive Activity Analysis | ✅ | ≥2 of 3 dimensions active: >0 commits in 52w, ≥1 release/yr, active in ≥26 of the last 52 weeks | commits, releases and sustained activity |
 | Contributor Viability Assessment | ✅ | bus factor ≥3 (same threshold as 4.3.6's Knowledge Distribution Analysis, so the same number can't read healthy in one section and at-risk in another; 4.2.3 shows it unscored) | |
 | Maintenance Mode Detection | ✅ | no warnings: not archived, no maintenance-mode keywords, pushed within the last 365 days | archived flag, description keywords, days since last push |
-| Community Health Trends | ✅ | 52-week commit trend is stable or increasing | |
+| Community Health Trends | ✅ | last 13 weeks' commit volume is stable or increasing vs. the previous 13 (the same trend as 4.2.3's Activity Trend Monitoring; inactive when both are zero) | |
 | Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Dormant (under 5 yrs, no release in the year and no commit in 6 months), Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
 
 On GitLab the weekly commit counts are built by paging the last two years of
@@ -569,16 +629,36 @@ threshold is indistinguishable from noise.
 
 ### 4.3.7 Performance and Efficiency
 **Path:** `quality/performance`
-**Collector:** none — ⬜ stub
+**Collector:** none; two rows from the Spack data
+[`../collectors/dependencies.py`](../collectors/dependencies.py) already
+gathers ([`../formatters/dashboard/quality.py`](../formatters/dashboard/quality.py))
 
-Performance Benchmarking Integration · Environmental Impact Assessment ·
-Resource Utilization Analysis · Scalability Assessment · Optimization Practice
-Evaluation · Memory Efficiency Analysis · I/O Performance Profiling ·
-Algorithmic Complexity Assessment · Power Measurement Integration ·
-Performance Portability Assessment.
+| Sub-metric | Status | Shows | Source |
+|---|---|---|---|
+| Scalability Assessment | ◐ unscored | whether the package uses MPI or another runtime for running across nodes (GASNet, UPC++, Charm++), and whether the recipe requires it or uses it only when built with a variant (`+mpi`) or for some versions; an MPI implementation or such a runtime itself says so | the package's Spack recipe dependencies |
+| Performance Portability Assessment | ◐ unscored | the GPU backends (NVIDIA CUDA, AMD ROCm/HIP, Intel SYCL/oneAPI) and programming models (Kokkos, RAJA, OpenMP) the package can be built with | the package's Spack recipe: dependency names (`cuda`; `hip`, `hsa-rocr-dev`, `llvm-amdgpu` and the `roc*`/`hip*` libraries; `oneapi-level-zero`; `kokkos`, `raja`, `llvm-openmp`) and the variants in their conditions (`+cuda`, `+rocm`, `+hip`, `+sycl`, `+kokkos`, `+raja`, `+openmp`; never a `~` variant) |
 
-All ten require running benchmarks on target hardware, profiling
-(Valgrind/Darshan/RAPL/NVML), or domain expertise to interpret.
+Both rows show capability, not measured scaling or performance, so they carry
+no ✓ or ✗ and the section's score reads "Not collected". A recipe without an
+MPI-like dependency doesn't rule out scaling by other means (threads, GPUs, a
+runtime the recipe doesn't name). A recipe without a GPU backend may still run
+on CPUs other than x86-64; the CPU architectures CI tests are under 4.3.5
+Architecture Compatibility Analysis. A package with no Spack recipe reads "Not
+measured"; when the Spack lookup was a gap, the section is left out for the
+run. The recipe data records one condition per dependency: a recipe that
+declares `mpi` under several conditions shows one of them. A backend Spack
+builds without a dependency or variant (LLVM's AMD GPU target, say) isn't seen.
+
+A project with a scaling or performance study can show it in place of either
+row by overriding it in its package config ([PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)).
+
+The other eight (Performance Benchmarking Integration · Environmental Impact
+Assessment · Resource Utilization Analysis · Optimization Practice Evaluation
+· Memory Efficiency Analysis · I/O Performance Profiling · Algorithmic
+Complexity Assessment · Power Measurement Integration) read "Not yet
+implemented". They require running
+benchmarks on target hardware, profiling (Valgrind/Darshan/RAPL/NVML), or
+domain expertise to interpret.
 
 ### 4.3.8 Software Supply Chain Integrity
 **Path:** `quality/supply_chain`
@@ -686,8 +766,8 @@ metric_weights:
 ```
 
 The weights aren't renormalized: a dimension turned off under `collectors:`
-scores 0 and still carries its weight. Stub sections (4.1.2, 4.3.7) play no
-part in any score.
+scores 0 and still carries its weight. 4.1.2 and 4.3.7 play no part in any
+score.
 
 The same holds one level up: a dimension with no scored collector (turned
 off, failed, or every collector gapped) is left out of the overall score, and

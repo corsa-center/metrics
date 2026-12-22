@@ -17,6 +17,7 @@ import asyncio
 import json
 import logging
 import os
+import subprocess
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,12 +46,28 @@ from forge.base import (
 )
 from forge.interface import Forge
 from package_report import render_package_report
+from tools.score_history import is_date_dir, package_history, since_day
 
 # Setup logging
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(name)s - %(levelname)s - %(message)s"
 )
 logger = logging.getLogger(__name__)
+
+
+def collector_version() -> Optional[str]:
+    """The commit of this repository that is running, or None outside a
+    git checkout. Recorded in each metrics.json, so a score that moved
+    because a check changed can be told from one that moved because the
+    project did."""
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=Path(__file__).parent,
+            capture_output=True, text=True, timeout=10, check=True,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return result.stdout.strip() or None
 
 
 class MetricsOrchestrator:
@@ -71,6 +88,15 @@ class MetricsOrchestrator:
         # thresholds.yaml raises here, at startup, instead of being
         # silently ignored.
         configure_threshold_overrides(self.config.get("thresholds"))
+        # First day report.html's score history may show (see
+        # tools/score_history.py); checked here so a typo stops the run
+        # before collection rather than after it.
+        try:
+            self.history_since = since_day((self.config.get("score_history") or {}).get("since"))
+        except ValueError:
+            raise ValueError(
+                f"score_history.since in {config_path} is not a date: "
+                f"{self.config['score_history']['since']!r}") from None
         self.catalog = Catalog(self.config.get("catalog_url", ""), self.config.get("api_credentials", {}))
         # One collector per dimension (collectors/<dimension>/dimension.py),
         # each reading its own on/off and per-sub-collector toggles.
@@ -613,9 +639,14 @@ class MetricsOrchestrator:
         package_report.py). metrics_data's collect workflow commits these to
         data/YYYYMMDD/, and the dashboard's update workflow copies them into
         explore/github-data/.
+
+        When output_path is such a data/YYYYMMDD directory, report.html
+        also shows the package's scores over the year before, from the
+        other days' metrics.json beside it (tools/score_history.py).
         """
         failed = []
         written: Dict[str, str] = {}
+        version = collector_version()
 
         for package_name, metrics in all_metrics.items():
 
@@ -623,7 +654,8 @@ class MetricsOrchestrator:
             # every later package's output; write the rest, then fail the run.
             try:
                 overrides = catalog[package_name].get("overrides", {})
-                section_data = self.formatter.format(metrics, overrides)
+                section_data = self.formatter.format(
+                    metrics, overrides, catalog[package_name].get("indicators"))
                 dashboard_data = {
                     "package": package_name,
                     "metadata": catalog[package_name],
@@ -637,6 +669,8 @@ class MetricsOrchestrator:
                     # The measurements the scores and sections came from.
                     "metrics": self._raw_metrics(metrics),
                 }
+                if version:
+                    dashboard_data["collector_version"] = version
                 # Serialized here, before the file is opened, so a value
                 # JSON can't hold fails this package alone and leaves no
                 # half-written file. allow_nan=False: browsers' JSON.parse
@@ -664,16 +698,25 @@ class MetricsOrchestrator:
 
             logger.info(f"Dashboard metrics written to {output_file}")
 
-            report_file = metrics_dir / "report.html"
-            report_file.write_text(
-                render_package_report(
+            # Read after metrics.json is written, so it includes today. Like
+            # the rendering above, a failure here fails this package alone.
+            try:
+                history = (package_history(output_path.parent, dir_name, until=output_path.name,
+                                           since=self.history_since)
+                           if is_date_dir(output_path) else None)
+                report_html = render_package_report(
                     package_name,
                     section_data,
                     metrics,
                     self._metric_weights(),
-                    catalog[package_name].get("overrides", {})
+                    catalog[package_name].get("overrides", {}),
+                    history=history,
                 )
-            )
+            except Exception as e:
+                logger.error(f"Could not render report.html for {package_name}: {e!r}", exc_info=True)
+                failed.append(package_name)
+                continue
+            (metrics_dir / "report.html").write_text(report_html)
 
         if failed:
             raise RuntimeError(f"Dashboard output failed for: {', '.join(failed)}")

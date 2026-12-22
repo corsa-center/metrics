@@ -346,10 +346,10 @@ class TestChaossScoreNone:
     def test_one_failing_package_does_not_drop_the_others(self, orchestrator, tmp_path, monkeypatch):
         real = orchestrator.formatter.format
 
-        def transform(metrics, overrides):
+        def transform(metrics, overrides, *rest):
             if "bad" in overrides.keys():
                 raise TypeError("boom")
-            return real(metrics, overrides)
+            return real(metrics, overrides, *rest)
         monkeypatch.setattr(orchestrator.formatter, "format", transform)
         with pytest.raises(RuntimeError, match="bad/pkg"):
             orchestrator.write_metrics(tmp_path, {"bad/pkg": {"overrides":{"bad": True}}, "good/pkg": {}}, {"bad/pkg": _base_metrics(), "good/pkg": _base_metrics()})

@@ -12,7 +12,11 @@ from tests.fakes import FakeForge
 
 @pytest.fixture
 def collector():
-    return CitationMetricCollector({"api_credentials": {}}, FakeForge())
+    c = CitationMetricCollector({"api_credentials": {}}, FakeForge())
+    # 4.1.2's lookup follows every OpenAlex count; tests/test_institutions.py covers it.
+    c.openalex.citing_institutions = AsyncMock(return_value={
+        "institutions": [], "institutions_capped": False, "countries": [], "failed": False})
+    return c
 
 
 # Trimmed from AMReX's CITATION.cff: a Zenodo concept DOI for the software,
@@ -239,7 +243,7 @@ def test_semantic_scholar_without_the_paper_says_so():
 
 class TestMentionsAndDoiResolutions:
     def test_failed_mentions_search_is_not_collected(self, collector):
-        collector.semantic_scholar.get_mentions = AsyncMock(return_value=None)
+        collector.semantic_scholar.find_mentions = AsyncMock(return_value=None)
         assert asyncio.run(collector._get_informal_mentions({"name": "x"})) is None
 
     def test_failed_zenodo_lookup_is_not_collected(self, collector):
@@ -378,14 +382,15 @@ def _citation_evidence_for(trace, name):
     return _citation_evidence({"all": [], "sources": {}}, trace, name)
 
 
-def _collect(collector, zenodo=None):
+def _collect(collector, zenodo=None, mentions=None):
     """collect() with every source stubbed."""
     collector.openalex.title_matches = AsyncMock(return_value=[])
     collector.openalex.citing_works = AsyncMock(return_value={
         "count": 50, "work_ids": ["W1"], "unresolved": [], "failed": False})
     collector.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": 0,
                                                                        "status": "not_found"})
-    collector.semantic_scholar.get_mentions = AsyncMock(return_value=10)
+    collector.semantic_scholar.find_mentions = AsyncMock(
+        return_value=mentions or {"count": 10, "software_share": 0.9, "examples": []})
     collector.zenodo.get_doi_stats = AsyncMock(return_value=zenodo or {"status": "not_found"})
     collector.forge.repo_info_data = {"stars": 5, "forks": 900}
     return asyncio.run(collector.collect({"name": "p", "repo_url": "https://github.com/o/r",
@@ -505,3 +510,76 @@ def test_zenodo_doi_from_the_readme_is_tried_after_the_software_doi(collector):
     pkg = {"doi": "10.1145/3732775.3733572", "dois": ["10.1145/3732775.3733572", "10.5281/zenodo.5"]}
     assert asyncio.run(collector._get_doi_resolutions(pkg, trace)) == 7
     assert trace["zenodo"]["doi"] == "10.5281/zenodo.5"
+
+
+def _found(count, share, examples=()):
+    return {"count": count, "software_share": share, "examples": list(examples)}
+
+
+class TestAmbiguousNames:
+    """A name most of whose matches aren't about software isn't scored
+    unless the package says how to tell its papers apart (#157)."""
+
+    def test_an_ambiguous_name_is_not_scored(self, collector):
+        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(5707, 0.04))
+        trace = {}
+        assert asyncio.run(collector._get_informal_mentions({"name": "dakota"}, trace)) is None
+        assert trace["mentions"]["ambiguous"] is True
+
+    def test_a_distinctive_name_is_counted(self, collector):
+        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(439, 0.79))
+        trace = {}
+        assert asyncio.run(collector._get_informal_mentions({"name": "kokkos"}, trace)) == 439
+        assert trace["mentions"]["ambiguous"] is False
+
+    @pytest.mark.parametrize("share,ambiguous", [(0.25, True), (0.29, True), (0.30, False), (0.35, False)])
+    def test_the_boundary_is_30_percent(self, collector, share, ambiguous):
+        # StFT measured 25% (its name also matches "STFT"); tau2 35%.
+        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(500, share))
+        trace = {}
+        asyncio.run(collector._get_informal_mentions({"name": "x"}, trace))
+        assert trace["mentions"]["ambiguous"] is ambiguous
+
+    def test_a_few_matches_are_too_few_to_judge(self, collector):
+        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(12, 0.0))
+        assert asyncio.run(collector._get_informal_mentions({"name": "ytopt"})) == 12
+
+    def test_context_is_passed_and_always_counted(self, collector):
+        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(38, 0.1))
+        package = {"name": "dakota", "mention_context": ["Sandia", " ", 7, "uncertainty quantification"]}
+        assert asyncio.run(collector._get_informal_mentions(package)) == 38
+        collector.semantic_scholar.find_mentions.assert_awaited_once_with(
+            "dakota", ["Sandia", "uncertainty quantification"])
+
+    def test_a_single_context_string_is_accepted(self, collector):
+        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(5, 1.0))
+        asyncio.run(collector._get_informal_mentions({"name": "legion", "mention_context": "Regent"}))
+        collector.semantic_scholar.find_mentions.assert_awaited_once_with("legion", ["Regent"])
+
+    def test_collect_marks_it_not_measurable_and_leaves_it_out(self, collector):
+        result = _collect(collector, mentions=_found(5707, 0.04))
+        informal = result["sub_metrics"]["informal_mentions"]
+        assert informal["not_measurable"] == "ambiguous_name"
+        assert "not_collected" not in informal and informal["normalized_score"] is None
+
+    def test_ambiguous_evidence_says_why_and_how_to_fix_it(self):
+        from collectors.impact.citation import _mentions_evidence
+        ev = _mentions_evidence({"query": '"dakota"', "count": 5707, "software_share": 0.04,
+                                 "ambiguous": True, "examples": [
+                                     {"title": "North Dakota Climate", "year": 2019, "url": "https://s/1"}]})
+        assert "only 4% mention software" in ev["missing"][0]["text"]
+        assert "mention_context" in ev["notes"][0]["text"]
+        assert ev["searched"][0]["paths"] == [{"path": "North Dakota Climate (2019)", "url": "https://s/1"}]
+
+    def test_evidence_names_the_context(self):
+        from collectors.impact.citation import _mentions_evidence
+        ev = _mentions_evidence({"query": '"dakota"', "count": 38, "context": ["Sandia", "UQ"]})
+        assert ev["found"][0]["text"] == '38 papers whose title or abstract contains "dakota" and one of Sandia, UQ'
+        assert any("searches the name alone" in n["text"] for n in ev["notes"])
+
+    def test_the_row_says_not_measurable(self):
+        metrics = {"dimensions": {"impact": {"sub_results": {"sub_metrics": {
+            "informal_mentions": {"raw_value": None, "normalized_score": None,
+                                  "not_measurable": "ambiguous_name"}}}}}}
+        html = DashboardFormatter().format(metrics, {})["impact"]["citation_and_adoption"]["data"]
+        assert "<strong>Informal Mentions:</strong> Not measurable: the name matches" in html

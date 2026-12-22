@@ -148,6 +148,53 @@ class OpenAlexClient(BaseAPIClient):
             return None
         return [w for w in works if titled(name, w.get("title")) and w.get("openalex_id")][:keep]
 
+    # One page of groups: OpenAlex pages past the first only with an API key.
+    GROUP_PAGE = 200
+
+    async def citing_institutions(self, work_ids: List[str]) -> Dict[str, Any]:
+        """The institutions and countries of the authors of the works citing
+        any of `work_ids` (OpenAlex work ids, as citing_works returns them).
+
+        Returns {"institutions", "institutions_capped", "countries",
+        "failed"}: institutions are [{"id", "name", "works"}] and countries
+        [{"code", "name", "works"}], each with the number of citing works
+        that have an author there, most first. Only the first GROUP_PAGE
+        institutions come back; institutions_capped says there may be more.
+        failed: a request failed, so the lists are not to be read as empty.
+        """
+        result: Dict[str, Any] = {"institutions": [], "institutions_capped": False,
+                                  "countries": [], "failed": False}
+        if not work_ids:
+            return result
+        groups = {}
+        try:
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
+                for field in ("authorships.institutions.id", "authorships.countries"):
+                    await self._check_rate_limit()
+                    response = await client.get(
+                        f"{self.BASE_URL}/works", headers=self.headers,
+                        params={**self.params, "filter": f"cites:{'|'.join(work_ids)}", "group_by": field,
+                                "per-page": self.GROUP_PAGE})
+                    if response.status_code != 200:
+                        self.logger.warning(f"OpenAlex group_by={field} failed: {response.status_code}")
+                        result["failed"] = True
+                        return result
+                    groups[field] = [g for g in response.json().get("group_by") or []
+                                     if g.get("key") and g["key"] != "unknown"]
+        except Exception as e:
+            self.logger.error(f"Error grouping citing works: {e!r}")
+            result["failed"] = True
+            return result
+        institutions = groups["authorships.institutions.id"]
+        result["institutions"] = [
+            {"id": g["key"].rsplit("/", 1)[-1], "name": g.get("key_display_name") or g["key"],
+             "works": g.get("count", 0)} for g in institutions]
+        result["institutions_capped"] = len(institutions) >= self.GROUP_PAGE
+        result["countries"] = [
+            {"code": g["key"].rsplit("/", 1)[-1], "name": g.get("key_display_name") or g["key"],
+             "works": g.get("count", 0)} for g in groups["authorships.countries"]]
+        return result
+
     async def search_works(self, query: str, limit: int = 10) -> Optional[list]:
         """
         Search for works matching a query

@@ -10,7 +10,9 @@ from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from tools.spack_dependencies import match_recipes, recipe_urls, repo_location
+from tools.spack_dependencies import (
+    analyze, match_recipes, recipe_urls, repo_location, virtual_providers,
+)
 
 # What Spack's recipes say, trimmed to the URLs that matter.
 RECIPES = {
@@ -122,3 +124,61 @@ class TestRecipeUrls:
                 raise RuntimeError
 
         assert recipe_urls(Pkg()) == ["https://g"]
+
+
+class _Spec:
+    """A spec that matches every version; hashable, as a `when` key is."""
+
+    def __init__(self, name):
+        self.name, self.versions, self.variants = name, [":"], {}
+        self.platform = self.target = None
+
+
+
+def _pkg(name, *deps):
+    """A recipe class that depends, unconditionally, on `deps`."""
+    when = _Spec(name)
+    return SimpleNamespace(name=name, dependencies={
+        when: {dep: SimpleNamespace(spec=_Spec(dep), depflag="bl") for dep in deps},
+    })
+
+
+def _analyze(packages, virtuals, *classes):
+    return analyze(packages, virtuals, package_classes=classes, flag_to_chars=lambda f: f)
+
+
+class TestVirtualProviders:
+    def test_each_provider_of_a_virtual(self):
+        assert virtual_providers({"mpich": ["mpi"], "openmpi": ["mpi"], "hdf5": []}) == {
+            "mpi": ["mpich", "openmpi"],
+        }
+
+    def test_compiler_languages_are_left_out(self):
+        assert virtual_providers({"llvm": ["c", "cxx", "fortran", "libllvm"]}) == {
+            "libllvm": ["llvm"],
+        }
+
+
+class TestAnalyze:
+    VIRTUALS = {"mpi": ["mpich", "openmpi"]}
+
+    def test_a_dependent_of_a_virtual_counts_for_each_provider(self):
+        _, dependents = _analyze({"mpich", "openmpi"}, self.VIRTUALS, _pkg("petsc", "mpi", "c"))
+        assert dependents["mpich"]["petsc"]["via"] == "mpi"
+        assert dependents["openmpi"]["petsc"]["via"] == "mpi"
+        assert dependents["mpich"]["petsc"]["dep_flags"] == ["build", "link"]
+
+    def test_a_direct_dependency_wins(self):
+        _, dependents = _analyze(
+            {"mpich"}, {"mpi": ["mpich"]},
+            _pkg("tool", "mpich"), _pkg("tool", "mpi"),
+        )
+        assert "via" not in dependents["mpich"]["tool"]
+
+    def test_a_provider_is_not_its_own_dependent(self):
+        _, dependents = _analyze({"mpich"}, {"mpi": ["mpich"]}, _pkg("mpich", "mpi"))
+        assert "mpich" not in dependents.get("mpich", {})
+
+    def test_without_virtuals_only_direct_dependents(self):
+        _, dependents = _analyze({"mpich"}, None, _pkg("petsc", "mpi"), _pkg("osu", "mpich"))
+        assert list(dependents["mpich"]) == ["osu"]

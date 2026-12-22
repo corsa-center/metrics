@@ -8,6 +8,8 @@ import asyncio
 import logging
 from typing import Dict, Any
 import httpx
+
+from forge.base import RetryingTransport
 from integrations.base import BaseAPIClient
 
 
@@ -48,7 +50,7 @@ class ZenodoClient(BaseAPIClient):
         await self._check_rate_limit()
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
                 # Search for records by DOI
                 search_url = f"{self.BASE_URL}/records"
                 # Projects usually publish the concept DOI (every version),
@@ -107,7 +109,7 @@ class ZenodoClient(BaseAPIClient):
         await self._check_rate_limit()
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
                 url = f"{self.BASE_URL}/records/{record_id}"
 
                 response = await client.get(url, headers=self.headers)
@@ -151,7 +153,7 @@ class ZenodoClient(BaseAPIClient):
         await self._check_rate_limit()
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
                 url = f"{self.BASE_URL}/records"
                 params = {
                     "q": query,

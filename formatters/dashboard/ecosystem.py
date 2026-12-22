@@ -510,7 +510,7 @@ def format_project_longevity(ctx: Context) -> Optional[str]:
             f'{"✓" if no_warnings else "✗"}</p>'
         )
 
-        # 4. Community Health Trends — 52-week commit trend from /stats/participation.
+        # 4. Community Health Trends — 4.2.3's 13-week commit trend (recent_trend).
         trend = commits.get("recent_trend", "unknown")
         trend_ok = trend in get_threshold("ecosystem/project_longevity", "Community Health Trends")
         long_pts += 1 if trend_ok else 0

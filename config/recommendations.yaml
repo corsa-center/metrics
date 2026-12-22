@@ -249,6 +249,13 @@ ecosystem/collaboration:
       detected, set spack_package or pypi_package in the package's
       metrics_packages config.
     url: https://github.com/corsa-center/metrics/blob/main/docs/PACKAGE_CONFIG.md
+  Cross-project Reference Detection:
+    kind: context
+    text: >-
+      Fewer than two other projects referred to the recent issues and pull
+      requests. This row only gives credit: a lower count isn't scored. It
+      grows as other projects that use the software link to its issues when
+      they report or track a problem.
   Collaboration Network Analysis:
     kind: context
     text: >-

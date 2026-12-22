@@ -77,9 +77,9 @@ The framework follows the [CASS Sustainability Metrics Report](https://doi.org/1
 
 | Dimension | Status | Description |
 |----------|--------|-------------|
-| **Impact** | Partially implemented | 4.1.1 software citation and adoption; 4.1.2 field research impact is not yet implemented |
+| **Impact** | Partially implemented | 4.1.1 software citation and adoption; 4.1.2 field research impact shows only Comprehensive Institutional Tracking, unscored, from OpenAlex |
 | **Ecosystem** | Partially implemented | All ten sections (4.2.1–4.2.10) collected; some sub-metrics in 4.2.5–4.2.9 are not yet implemented |
-| **Quality** | Partially implemented | 4.3.1–4.3.6 and 4.3.8 collected; 4.3.7 performance and efficiency is not yet implemented |
+| **Quality** | Partially implemented | 4.3.1–4.3.6 and 4.3.8 collected; 4.3.7 performance and efficiency shows only Scalability and Performance Portability Assessment, unscored, from the Spack recipe |
 
 Each dimension contains multiple sub-categories and metrics that contribute to an overall sustainability score. Per-row detail is in [METRICS_CATALOG.md](docs/METRICS_CATALOG.md); what's left is in [METRICS_ROADMAP.md](docs/METRICS_ROADMAP.md).
 
@@ -145,11 +145,13 @@ metrics/
 │
 ├── config/
 │   ├── orchestrator.yaml          # Run configuration
-│   ├── thresholds.yaml            # Every "meets threshold when" value
-│   └── recommendations.yaml       # What a maintainer can do about each row not met
+│   ├── explanations.yaml          # How each row is measured, in plain words
+│   ├── recommendations.yaml       # What a maintainer can do about each row not met
+│   └── thresholds.yaml            # Every "meets threshold when" value
 │
 ├── tools/
 │   ├── dashboard_data.py          # Builds the dashboard's files from metrics.json
+│   ├── score_history.py           # Each package's scores over time, from the daily metrics.json
 │   ├── spack_dependencies.py      # Run under `spack python` by collectors/dependencies.py
 │   ├── spack_batch.py             # Spack data for a whole catalog, run separately
 │   └── portfolio_probe.py         # Checks the heuristics against every tracked repository

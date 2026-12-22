@@ -31,6 +31,16 @@ _README = r"^readme(\.(md|markdown|rst|txt))?$"
 _CITE_HEADING = re.compile(r"\bcit(e|es|ing|ation|ations)\b", re.IGNORECASE)
 _MAX_DECLARED_DOIS = 10
 
+# A name is ambiguous -- a common word, a place, another field's acronym
+# ("caffeine", "dakota", "zfp") -- when, of at least AMBIGUOUS_MIN_MATCHES
+# papers naming it, fewer than AMBIGUOUS_SOFTWARE_SHARE also use a word
+# about software. Its count is then mostly unrelated papers, so Informal
+# Mentions isn't scored unless the package sets `mention_context`. Measured
+# on the whole portfolio (#157, PR #158): ambiguous names 3-25%, distinctive
+# names 35% and up (tau2 35%, mfem 36%, VTK 54%, HDF5 67%, petsc 83%).
+AMBIGUOUS_SOFTWARE_SHARE = 0.30
+AMBIGUOUS_MIN_MATCHES = 20
+
 
 def _citation_evidence(declared: Dict[str, Any], trace: Dict[str, Any],
                        name: Optional[str]) -> Dict[str, List[Dict[str, Any]]]:
@@ -102,18 +112,74 @@ def _citation_evidence(declared: Dict[str, Any], trace: Dict[str, Any],
     return {"found": found, "missing": missing, "notes": notes, "searched": searched}
 
 
+INSTITUTION_EVIDENCE = 10
+
+
+def _institutions_evidence(trace: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """Where the Comprehensive Institutional Tracking row came from: the
+    citing works it grouped, and the institutions with the most of them."""
+    found, missing, notes = [], [], []
+    openalex = trace.get("openalex") or {}
+    grouped = trace.get("institutions") or {}
+    ids = openalex.get("work_ids") or []
+    if grouped and not grouped.get("failed") and openalex.get("count"):
+        found.append({
+            "text": f"Authors' institutions on the {openalex['count']:,} works citing "
+                    + ("this paper" if len(ids) == 1 else f"these {len(ids)} papers"),
+            "path": "OpenAlex", "url": "https://openalex.org/works?filter=cites:" + "|".join(ids)})
+        # The institutions with the most citing works, each linked.
+        found.extend({"text": "", "path": f"{i['name']} ({i['works']:,} citing works)",
+                      "url": f"https://openalex.org/{i['id']}"}
+                     for i in grouped.get("institutions", [])[:INSTITUTION_EVIDENCE])
+        notes.append({"text": "A work counts for every institution and country of its authors, "
+                              "as OpenAlex records them."})
+        if grouped.get("institutions_capped"):
+            notes.append({"text": "OpenAlex returns the first 200 institutions without an API key; "
+                                  "there may be more."})
+    elif not ids:
+        missing.append({"text": "a paper OpenAlex has a work for, to find the citing works by: "
+                                "a declared DOI, or a paper titled \"<name>: ...\" "
+                                "(see Formal Citations)"})
+    return {"found": found, "missing": missing, "notes": notes}
+
+
+def _mention_query(mentions: Dict[str, Any]) -> str:
+    context = mentions.get("context") or []
+    return mentions["query"] + (f" and one of {', '.join(context)}" if context else "")
+
+
 def _mentions_evidence(mentions: Optional[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
-    """The search behind Informal Mentions: papers whose title or abstract
-    names the software, with the query so a reader can check them."""
+    """The search behind Informal Mentions: what was counted, with the query
+    and the most-cited matches so a reader can check them, or why a name
+    too ambiguous to count wasn't."""
     if not mentions:
         return {}
+    search = {"path": "Semantic Scholar",
+              "url": "https://www.semanticscholar.org/search?q=" + quote(mentions["query"])}
+    examples = [{"path": e["title"] + (f" ({e['year']})" if e.get("year") else ""), "url": e.get("url")}
+                for e in mentions.get("examples") or [] if e.get("title")]
+    if mentions.get("ambiguous"):
+        share = mentions.get("software_share") or 0
+        return {
+            "missing": [{"text": "a count of papers about the software: of the "
+                                 f"{mentions['count']:,} papers whose title or abstract contains "
+                                 f"{mentions['query']}, only {share:.0%} mention software, so most "
+                                 "are about something else"}],
+            "notes": [{"text": "Set mention_context in the package's metrics_packages config to "
+                               "words that appear beside the name in papers about the software "
+                               "(a lab, a method, a field); only papers that also contain one are "
+                               "then counted."}],
+            "searched": [{"text": "Most-cited papers naming it", "paths": examples}] if examples else [],
+        }
+    notes = [{"text": "A paper can name the software without using it."}]
+    if mentions.get("context"):
+        notes.append({"text": "The Semantic Scholar link searches the name alone; only the papers "
+                              "that also contain one of the terms were counted."})
     return {
         "found": [{"text": f"{mentions['count']:,} papers whose title or abstract contains "
-                           f"{mentions['query']}",
-                   "path": "Semantic Scholar",
-                   "url": "https://www.semanticscholar.org/search?q=" + quote(mentions["query"])}],
-        "notes": [{"text": "A paper can name the software without using it, and "
-                           "a common word as a name can match unrelated papers."}],
+                           f"{_mention_query(mentions)}", **search}],
+        "notes": notes,
+        "searched": [{"text": "Most-cited of them", "paths": examples}] if examples else [],
     }
 
 
@@ -283,6 +349,12 @@ class CitationMetricCollector:
             "dependent_packages": sub_metric("dependent_packages", None, self._normalize_dependents),
             "doi_resolutions": sub_metric("doi_resolutions", doi_resolutions, self._normalize_dois),
         }
+        # Ambiguous: searched, but the count would be mostly unrelated
+        # papers. Left out of the score like a gap, but every day, so it
+        # doesn't make the score swing.
+        if (citation_trace.get("mentions") or {}).get("ambiguous"):
+            sub_metrics["informal_mentions"].pop("not_collected", None)
+            sub_metrics["informal_mentions"]["not_measurable"] = "ambiguous_name"
         # No DOI, or one with no Zenodo record: nothing to measure, so the
         # input is left out of the score like a gap, but isn't shown as one.
         if (citation_trace.get("zenodo") or {}).get("status") in ("no_doi", "not_found"):
@@ -315,7 +387,16 @@ class CitationMetricCollector:
                     "label": "DOI Resolutions",
                     "evidence": _zenodo_evidence(citation_trace.get("zenodo")),
                 },
+                "institutional_tracking": {
+                    "label": "Comprehensive Institutional Tracking",
+                    "evidence": _institutions_evidence(citation_trace),
+                },
             },
+            # 4.1.2 Comprehensive Institutional Tracking: where the works
+            # citing the project's papers come from (OpenAlex's
+            # citing_institutions; "failed" when a lookup failed), or None
+            # when there was no paper OpenAlex has a work for.
+            "citing_institutions": citation_trace.get("institutions"),
             "metadata": {
                 "timestamp": asyncio.get_event_loop().time(),
                 "package_name": package.get("name"),
@@ -502,13 +583,21 @@ class CitationMetricCollector:
             # OpenAlex first (often more comprehensive): distinct works
             # citing any of them, or the best single DOI if the combined
             # query can't be made.
+            # 4.1.2 Comprehensive Institutional Tracking groups the citing
+            # works by their authors' institutions; a failed lookup leaves
+            # this, and no work OpenAlex knows leaves nothing.
+            trace["institutions"] = {"failed": True}
             try:
                 works = await self.openalex.citing_works(
                     dois, [w["openalex_id"].rsplit("/", 1)[-1] for w in titled])
                 trace["openalex"] = works
+                if works["count"] is None and not works["failed"]:
+                    del trace["institutions"]
                 if works["count"] is not None:
                     citations.append(works["count"])
                     answered = True
+                    trace["institutions"] = await self.openalex.citing_institutions(
+                        works["work_ids"] if works["count"] else [])
                 else:
                     trace["title_matches"] = []
                     for d in dois:
@@ -542,23 +631,36 @@ class CitationMetricCollector:
         self, package: Dict[str, Any], trace: Optional[Dict[str, Any]] = None
     ) -> Optional[int]:
         """Papers in Semantic Scholar whose title or abstract names the
-        software, or None if the search failed."""
+        software (and, if the package sets `mention_context`, one of those
+        terms), or None if the search failed or the name is too ambiguous
+        to count -- `trace["mentions"]["ambiguous"]` tells the two apart."""
         name = package.get("name")
 
         if not name:
             return 0
 
+        context = package.get("mention_context") or []
+        if isinstance(context, str):
+            context = [context]
+        context = [t.strip() for t in context if isinstance(t, str) and t.strip()]
         try:
-            # Semantic Scholar can also track informal citations
-            count = await self.semantic_scholar.get_mentions(
-                name, include_informal=True
-            )
+            found = await self.semantic_scholar.find_mentions(name, context)
         except Exception as e:
             self.logger.warning(f"Error fetching informal mentions: {e}")
-            count = None
-        if trace is not None and count is not None:
-            trace["mentions"] = {"query": f'"{name}"', "count": count}
-        return count
+            found = None
+        if found is None:
+            return None
+        ambiguous = (not context and found["count"] >= AMBIGUOUS_MIN_MATCHES
+                     and (found["software_share"] or 0) < AMBIGUOUS_SOFTWARE_SHARE)
+        if trace is not None:
+            trace["mentions"] = {"query": f'"{name}"', "context": context, **found,
+                                 "ambiguous": ambiguous}
+        if ambiguous:
+            self.logger.info(
+                f"Informal Mentions not scored for '{name}': {found['count']} papers name it, "
+                f"{found['software_share']:.0%} about software")
+            return None
+        return found["count"]
 
     async def _get_repo_stats(
         self, client: httpx.AsyncClient, package: Dict[str, Any]
