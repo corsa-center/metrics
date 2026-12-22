@@ -13,7 +13,7 @@ Sub-categories (4.1.1 - 4.1.2):
 
 import logging
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Dict, List, Tuple
 
 from collectors.dimension import DimensionCollector, for_metrics_json, sub_result_metrics
 
@@ -69,7 +69,23 @@ class ImpactDimensionCollector(DimensionCollector):
         from collectors.impact.citation import credit_dependents
 
         collaboration = ((ecosystem or {}).get("sub_results") or {}).get("collaboration")
-        citation = credit_dependents(citation, collaboration)
+        return self._with_citation(result, credit_dependents(citation, collaboration))
+
+    def carry_forward(self, result: Dict[str, Any],
+                      earlier: List[Tuple[str, Dict[str, Any]]]) -> Dict[str, Any]:
+        """`result` with the citation inputs this run couldn't collect taken
+        from earlier days (see citation.carry_forward). `earlier` is
+        (YYYY-MM-DD, citation sub_metrics) pairs, newest first."""
+        citation = result.get("sub_results")
+        if not earlier or not isinstance(citation, dict) or not citation.get("sub_metrics"):
+            return result
+        from collectors.impact.citation import carry_forward
+
+        return self._with_citation(result, carry_forward(citation, earlier))
+
+    @staticmethod
+    def _with_citation(result: Dict[str, Any], citation: Dict[str, Any]) -> Dict[str, Any]:
+        """`result` with `citation` as its citation result and score."""
         score = citation.get("score")
         if not isinstance(score, (int, float)) or isinstance(score, bool):
             return result

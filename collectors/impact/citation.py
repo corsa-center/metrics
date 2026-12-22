@@ -8,7 +8,7 @@ import asyncio
 import httpx
 import logging
 import re
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from urllib.parse import quote
 import yaml
 
@@ -236,6 +236,57 @@ def credit_dependents(citation: Dict[str, Any], collaboration: Optional[Dict[str
         "normalized_score": CitationMetricCollector._normalize_dependents(count),
         "weight": subs["dependent_packages"].get("weight", 0),
     }}
+    return {**citation, "sub_metrics": subs, "score": _weighted_score(subs)}
+
+
+# The inputs whose lookups fail from one day to the next (rate limits,
+# server errors). Dependent Packages isn't carried: its row, 4.1.1's
+# Reverse-Dependency Analysis, comes from 4.2.7, which would still show
+# the gap.
+CARRIED_INPUTS = ("formal_citations", "informal_mentions", "doi_resolutions")
+
+
+def carry_forward(citation: Dict[str, Any],
+                  earlier: List[Tuple[str, Dict[str, Any]]]) -> Dict[str, Any]:
+    """`citation` with each input that wasn't collected this run taken from
+    the most recent earlier day that collected it, marked `carried_from`
+    with that day, and the score recomputed. Without this, one failed
+    lookup moved the score for a day although nothing about the project had
+    changed (#155).
+
+    earlier: (YYYY-MM-DD, that day's citation sub_metrics) pairs, newest
+    first, for the days to look back over. A value that was itself carried
+    isn't carried again, so none is older than those days. An input that
+    doesn't apply (no Zenodo record, an ambiguous name) isn't a gap and
+    isn't filled."""
+    subs = citation.get("sub_metrics") if isinstance(citation, dict) else None
+    if not isinstance(subs, dict):
+        return citation
+    normalize = {
+        "formal_citations": CitationMetricCollector._normalize_citations,
+        "informal_mentions": CitationMetricCollector._normalize_mentions,
+        "doi_resolutions": CitationMetricCollector._normalize_dois,
+    }
+    carried = {}
+    for name in CARRIED_INPUTS:
+        today = subs.get(name)
+        if not isinstance(today, dict) or not today.get("not_collected") or today.get("no_record"):
+            continue
+        for day, day_subs in earlier:
+            then = (day_subs or {}).get(name) if isinstance(day_subs, dict) else None
+            if not isinstance(then, dict) or any(
+                    then.get(k) for k in ("not_collected", "not_measurable", "no_record", "carried_from")):
+                continue
+            value = then.get("raw_value")
+            if isinstance(value, bool) or not isinstance(value, int):
+                continue
+            # Scaled and weighted as today, in case either has changed since.
+            carried[name] = {"raw_value": value, "normalized_score": normalize[name](value),
+                             "weight": today.get("weight", 0), "carried_from": day}
+            break
+    if not carried:
+        return citation
+    subs = {**subs, **carried}
     return {**citation, "sub_metrics": subs, "score": _weighted_score(subs)}
 
 

@@ -5,6 +5,15 @@ from typing import Optional
 from formatters.dashboard.common import Context, citation_repo_stats
 
 
+def _count(sub_metric: dict) -> str:
+    """An input's count, saying so when this run couldn't collect it and
+    the count is an earlier day's (citation.carry_forward)."""
+    text = f'{sub_metric["raw_value"]:,}'
+    if sub_metric.get("carried_from"):
+        text += f' (last collected {sub_metric["carried_from"]}; unavailable this run)'
+    return text
+
+
 def format_citation_and_adoption(ctx: Context) -> Optional[str]:
     eco = ctx.eco
     impact_sub = ctx.impact_sub
@@ -20,7 +29,7 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
             citation_lines.append('<p><strong>Formal Citations:</strong> Unavailable this run</p>')
         elif formal.get("raw_value") is not None:
             citation_lines.append(
-                f'<p><strong>Formal Citations:</strong> {formal["raw_value"]:,}</p>'
+                f'<p><strong>Formal Citations:</strong> {_count(formal)}</p>'
             )
         informal = sub_metrics.get("informal_mentions", {})
         if informal.get("not_measurable") == "ambiguous_name":
@@ -31,7 +40,7 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
             citation_lines.append('<p><strong>Informal Mentions:</strong> Unavailable this run</p>')
         elif (informal.get("raw_value") or 0) > 0:
             citation_lines.append(
-                f'<p><strong>Informal Mentions:</strong> {informal["raw_value"]:,}</p>'
+                f'<p><strong>Informal Mentions:</strong> {_count(informal)}</p>'
             )
         # The score's Dependent Packages input is the Reverse-Dependency
         # Analysis row's dependent-package count below, so it has no row of
@@ -44,7 +53,7 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
             citation_lines.append('<p><strong>DOI Resolutions:</strong> Unavailable this run</p>')
         elif (dois.get("raw_value") or 0) > 0:
             citation_lines.append(
-                f'<p><strong>DOI Resolutions:</strong> {dois["raw_value"]:,}</p>'
+                f'<p><strong>DOI Resolutions:</strong> {_count(dois)}</p>'
             )
         repo_stats = citation_repo_stats(impact_sub)
         if repo_stats.get("stars", 0) > 0 or repo_stats.get("forks", 0) > 0:
