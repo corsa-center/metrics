@@ -127,6 +127,12 @@ class Forge(ABC):
     #: shares built from it describe that recent window, and callers say so.
     CONTRIBUTOR_COMMIT_WINDOW: Optional[int] = None
 
+    #: Whether contributors() names accounts whose user() profile gives an
+    #: employer (GitHub's `company`). GitLab's contributors are free-text
+    #: commit-author names with no account behind them, so affiliation
+    #: can't be read there.
+    PROFILE_AFFILIATION: bool = False
+
     def platform_paths(self, kind: str) -> List[str]:
         """This platform's own paths for `kind` (see PLATFORM_PATHS)."""
         return list(self.PLATFORM_PATHS.get(kind, []))

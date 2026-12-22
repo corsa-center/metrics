@@ -78,6 +78,8 @@ class GitHubForge(Forge):
 
     display_name = "GitHub"
 
+    PROFILE_AFFILIATION = True
+
     PLATFORM_PATHS = {
         "codeowners": [".github/CODEOWNERS"],
         "issue_templates": [".github/ISSUE_TEMPLATE", ".github/ISSUE_TEMPLATE.md"],
@@ -235,6 +237,9 @@ class GitHubForge(Forge):
         repo_info["topics"] = data.get("topics") or []
         repo_info["owner_avatar_url"] = (data.get("owner") or {}).get("avatar_url")
         repo_info["parent"] = (data.get("parent") or {}).get("full_name")
+        owner_type = (data.get("owner") or {}).get("type")
+        if owner_type in ("Organization", "User"):
+            repo_info["owner_is_organization"] = owner_type == "Organization"
         return repo_info
 
     async def file_metadata(self, client: httpx.AsyncClient, ref: str, path: str):

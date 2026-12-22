@@ -356,9 +356,9 @@ only 9 packages); both are real evidence of ecosystem integration.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | Enhanced Funding Documentation Analysis | ✅ | a funding file exists, **or** ≥1 award reference or funder acknowledgment found | FUNDING.yml / funding.json; award numbers in the README, root NOTICE/ACKNOWLEDGMENTS/FUNDING/COPYRIGHT/LICENSE/COPYING files, and the docs funding, acknowledgments and landing pages, in formats used by US (DOE, NNSA, NSF, NIH, DoD), EU/ERC, UKRI, DFG, ANR, NSERC, JSPS/JST, ARC, NSFC, SNSF and Wellcome awards, or given in context ("grant agreement No …", "project number …"); funders named in a funding sentence, a sentence naming a DOE funding program (SciDAC), or under an Acknowledgments/Funding heading (Markdown or reStructuredText) |
-| Institutional Affiliation Tracking | ✅ | ≥3 distinct organizations found | `company` field of the top 25 contributors' GitHub profiles (bots and AI coding agents such as `claude` and Copilot left out), as it reads today: a contributor who has changed employers counts for the new one, and individual and institutional contributions aren't told apart |
+| Institutional Affiliation Tracking | ✅ | ≥3 distinct organizations found | `company` field of the top 25 contributors' GitHub profiles (bots and AI coding agents such as `claude` and Copilot left out), as it reads today: a contributor who has changed employers counts for the new one, and individual and institutional contributions aren't told apart. Not measured on GitLab, whose contributor list gives commit-author names rather than accounts: the row reads "Not measured" and is left out of the score |
 | NIH R50 Award Tracking | 🔲 | — | NIH RePORTER API is public and unauthenticated — a Tier 2 win, not yet wired |
-| Corporate Sponsorship Detection | ✅ | ≥1 declared funding platform, **or** the repository is organization-owned | |
+| Corporate Sponsorship Detection | ✅ | ≥1 declared funding platform, **or** the repository is organization-owned | platforms are FUNDING.yml's keys, or the channels a funding.json lists under `funding.channels`; organization-owned means a GitHub organization or a GitLab group |
 | Funding Portfolio Analysis | ✅ | ≥2 distinct sources (funding platforms, award references, and acknowledged funders not already represented by an award) | |
 
 > Contributor affiliations are folded onto a canonical key, so "The HDF Group",
@@ -381,7 +381,7 @@ only 9 packages); both are real evidence of ecosystem integration.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | RSE Position Detection | 🔲 | — | needs LinkedIn / institutional directories |
-| Institutional Support Tracking | ✅ | ≥3 distinct organizations found (same threshold and underlying data as 4.2.8's Institutional Affiliation Tracking) | distinct organizations backing the top contributors |
+| Institutional Support Tracking | ✅ | ≥3 distinct organizations found (same threshold and underlying data as 4.2.8's Institutional Affiliation Tracking) | distinct organizations backing the top contributors; not measured on GitLab, as for 4.2.8 |
 | Career Development Indicators | 🔲 | — | not visible from the repository |
 | NIH R50 Award Integration | 🔲 | — | NIH RePORTER, as for 4.2.8 |
 | Institutional Policy Analysis | 🔲 | — | not visible from the repository |

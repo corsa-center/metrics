@@ -20,7 +20,9 @@ logger = logging.getLogger(__name__)
 # The dict below is the canonical key list -- keys are stable across forges,
 # and each forge's repo_info() fills in from these defaults rather than
 # restating them, so a new key only has to be added here. `license` is
-# {spdx_id, name, key} or None. `has_discussions` is GitHub-only --
+# {spdx_id, name, key} or None. `owner_is_organization` is True when the
+# repository belongs to an organization (GitHub) or a group (GitLab), False
+# for a personal account, None when the forge didn't say. `has_discussions` is GitHub-only --
 # GitLabForge always returns False for it, a real answer (GitLab has no
 # Discussions feature), not a gap.
 _DEFAULT_REPO_INFO = {
@@ -45,6 +47,7 @@ _DEFAULT_REPO_INFO = {
     "topics": [],
     "owner_avatar_url": None,
     "parent": None,
+    "owner_is_organization": None,
 }
 
 def get_default_repo_info() -> Dict:

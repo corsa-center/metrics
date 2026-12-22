@@ -1,6 +1,7 @@
 """Unit tests for FundingCollector (CASS Sections 4.2.8 and 4.2.9)."""
 
 import asyncio
+import json
 import pytest
 from unittest.mock import AsyncMock, patch
 
@@ -8,6 +9,8 @@ from collectors.common import COLLECTION_GAP, RepoTree
 from collectors.ecosystem.funding import FundingCollector
 from tests.fakes import FakeForge
 from forge.github import GitHubForge
+from forge.gitlab import GitLabForge
+from formatters.dashboard.common import sub_row
 
 
 @pytest.fixture
@@ -229,20 +232,92 @@ class TestGetOwnerTypeGapHandling:
     def test_gap_is_tracked(self, collector):
         async def go():
             with patch.object(collector.forge, "_github_get", new=AsyncMock(return_value=COLLECTION_GAP)):
-                return await collector._get_owner_type(None, "o")
+                return await collector._get_owner_type(None, "o/r")
 
         owner_type, saw_gap = asyncio.run(go())
         assert owner_type is None
         assert saw_gap is True
 
-    def test_confirmed_user_type_is_not_a_gap(self, collector):
+    @pytest.mark.parametrize("account, expected", [("User", "User"), ("Organization", "Organization")])
+    def test_github_owner_type(self, collector, account, expected):
         async def go():
-            with patch.object(collector.forge, "_github_get", new=AsyncMock(return_value={"type": "User"})):
-                return await collector._get_owner_type(None, "o")
+            with patch.object(collector.forge, "_github_get",
+                              new=AsyncMock(return_value={"owner": {"type": account}})):
+                return await collector._get_owner_type(None, "o/r")
 
-        owner_type, saw_gap = asyncio.run(go())
-        assert owner_type == "User"
-        assert saw_gap is False
+        assert asyncio.run(go()) == (expected, False)
+
+    @pytest.mark.parametrize("kind, expected", [("group", "Organization"), ("user", "User")])
+    def test_gitlab_group_is_an_organization(self, kind, expected):
+        forge = GitLabForge()
+        project = {"namespace": {"kind": kind, "path": "petsc"}}
+
+        async def go():
+            with patch.object(forge, "_gitlab_get", new=AsyncMock(return_value=project)):
+                return await FundingCollector(forge)._get_owner_type(None, "petsc/petsc")
+
+        assert asyncio.run(go()) == (expected, False)
+
+    def test_an_owner_the_forge_does_not_describe_is_unknown(self, collector):
+        async def go():
+            with patch.object(collector.forge, "_github_get", new=AsyncMock(return_value={"owner": {}})):
+                return await collector._get_owner_type(None, "o/r")
+
+        assert asyncio.run(go()) == (None, False)
+
+
+class TestGitLabAffiliation:
+    def test_affiliation_rows_are_not_measured_on_gitlab(self):
+        collector = FundingCollector(GitLabForge())
+        affiliations = asyncio.run(collector._get_affiliations(None, "petsc/petsc"))
+        assert affiliations["unmeasured"] is True
+        sub = collector._calculate_score({"found": [], "platforms": []}, [], affiliations, "Organization")
+        for key in ("institutional_affiliation", "institutional_support"):
+            row = sub["sub_scores"][key]
+            assert row["unmeasured"] and row["not_collected"]
+            assert row["value"].startswith("Not measured: GitLab")
+        # Left out of the score: corporate sponsorship (the group) passes, and
+        # funding documentation and the portfolio fail.
+        assert (sub["score"], sub["max_score"]) == (1, 3)
+
+    def test_unmeasured_row_renders_without_a_mark(self):
+        collector = FundingCollector(GitLabForge())
+        affiliations = asyncio.run(collector._get_affiliations(None, "petsc/petsc"))
+        sub = collector._calculate_score({"found": [], "platforms": []}, [], affiliations, None)
+        row = sub_row(sub["sub_scores"], "institutional_support")
+        assert row.startswith("<p><strong>Institutional Support Tracking:</strong> Not measured: GitLab")
+        assert "✗" not in row and "✓" not in row
+
+
+class TestFundingJson:
+    def _platforms(self, collector, text):
+        async def go():
+            with patch.object(collector.forge, "file_content", new=AsyncMock(return_value=text)):
+                return await collector._read_funding_platforms(None, "o/r", "funding.json")
+        return asyncio.run(go())
+
+    def test_channels_are_the_platforms_not_the_top_level_keys(self, collector):
+        text = json.dumps({
+            "version": "v1.0.0",
+            "entity": {"type": "organisation", "name": "Example"},
+            "projects": [{"guid": "example"}],
+            "funding": {"channels": [
+                {"guid": "opencollective", "type": "payment-provider"},
+                {"guid": "bank-transfer", "type": "bank"},
+            ]},
+        })
+        assert self._platforms(collector, text) == (["opencollective", "bank-transfer"], False)
+
+    @pytest.mark.parametrize("data", [{"version": "v1.0.0"}, {"funding": []}, {"funding": {"channels": "x"}}])
+    def test_no_channels_means_no_platforms(self, collector, data):
+        assert self._platforms(collector, json.dumps(data)) == ([], False)
+
+    def test_funding_yml_keys_are_still_platforms(self, collector):
+        async def go():
+            with patch.object(collector.forge, "file_content",
+                              new=AsyncMock(return_value="github: [me]\nko_fi: \"\"\n")):
+                return await collector._read_funding_platforms(None, "o/r", ".github/FUNDING.yml")
+        assert asyncio.run(go()) == (["github"], False)
 
 
 class TestGetAffiliationsGapHandling:

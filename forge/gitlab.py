@@ -246,6 +246,8 @@ class GitLabForge(Forge):
           callers fall through to content-based detection instead of a
           guessed id.
         - `owner_avatar_url`: the namespace's avatar.
+        - `owner_is_organization`: True when the project's namespace is a
+          group, GitLab's counterpart of a GitHub organization.
         """
         data = await self._gitlab_get(
             client, f"/projects/{self._project_path(ref)}",
@@ -281,6 +283,9 @@ class GitLabForge(Forge):
             avatar = f"https://{self.host}{avatar}"
         repo_info["owner_avatar_url"] = avatar
         repo_info["parent"] = (data.get("forked_from_project") or {}).get("path_with_namespace")
+        kind = (data.get("namespace") or {}).get("kind")
+        if kind in ("group", "user"):
+            repo_info["owner_is_organization"] = kind == "group"
         return repo_info
 
     async def file_metadata(self, client: httpx.AsyncClient, ref: str, path: str):
