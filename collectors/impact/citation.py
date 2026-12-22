@@ -115,7 +115,7 @@ def _institutions_evidence(trace: Dict[str, Any]) -> Dict[str, List[Dict[str, An
     if grouped and not grouped.get("failed") and openalex.get("count"):
         found.append({
             "text": f"Authors' institutions on the {openalex['count']:,} works citing "
-                    + ("this DOI" if len(ids) == 1 else f"these {len(ids)} DOIs"),
+                    + ("this paper" if len(ids) == 1 else f"these {len(ids)} papers"),
             "path": "OpenAlex", "url": "https://openalex.org/works?filter=cites:" + "|".join(ids)})
         # The institutions with the most citing works, each linked.
         found.extend({"text": "", "path": f"{i['name']} ({i['works']:,} citing works)",
@@ -127,7 +127,8 @@ def _institutions_evidence(trace: Dict[str, Any]) -> Dict[str, List[Dict[str, An
             notes.append({"text": "OpenAlex returns the first 200 institutions without an API key; "
                                   "there may be more."})
     elif not ids:
-        missing.append({"text": "a DOI OpenAlex has a work for, to find the citing works by "
+        missing.append({"text": "a paper OpenAlex has a work for, to find the citing works by: "
+                                "a declared DOI, or a paper titled \"<name>: ...\" "
                                 "(see Formal Citations)"})
     return {"found": found, "missing": missing, "notes": notes}
 
@@ -351,9 +352,9 @@ class CitationMetricCollector:
                 },
             },
             # 4.1.2 Comprehensive Institutional Tracking: where the works
-            # citing the project's DOIs come from (OpenAlex's
+            # citing the project's papers come from (OpenAlex's
             # citing_institutions; "failed" when a lookup failed), or None
-            # when there was no DOI OpenAlex has a work for.
+            # when there was no paper OpenAlex has a work for.
             "citing_institutions": citation_trace.get("institutions"),
             "metadata": {
                 "timestamp": asyncio.get_event_loop().time(),

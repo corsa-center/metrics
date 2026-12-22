@@ -106,7 +106,7 @@ def institutions_row(impact_sub: dict) -> str:
     label = "Comprehensive Institutional Tracking"
     grouped = impact_sub.get("citing_institutions")
     if grouped is None:
-        return (f'<p><strong>{label}:</strong> Not measured: needs a DOI OpenAlex has a work for '
+        return (f'<p><strong>{label}:</strong> Not measured: needs a paper OpenAlex has a work for '
                 '(see Formal Citations)</p>')
     if grouped.get("failed"):
         return f'<p><strong>{label}:</strong> Unavailable this run</p>'
@@ -119,7 +119,7 @@ def institutions_row(impact_sub: dict) -> str:
     return (f'<p><strong>{label}:</strong> {shown} institutions in {countries:,} '
             f'countr{"y" if countries == 1 else "ies"}</p>\n'
             f'<p class="sub-detail">Most citing works: {top}. From the authors of the works '
-            'citing the project\'s DOIs, in OpenAlex.</p>')
+            'citing the project\'s papers, in OpenAlex.</p>')
 
 
 def format_field_research(ctx: Context) -> Optional[str]:

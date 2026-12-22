@@ -74,6 +74,7 @@ GROUPED = {"institutions": [{"id": "I1", "name": "Oak Ridge National Laboratory"
 def collector():
     c = CitationMetricCollector({"api_credentials": {}}, FakeForge())
     c.openalex.citing_institutions = AsyncMock(return_value=GROUPED)
+    c.openalex.title_matches = AsyncMock(return_value=[])
     c.openalex.get_work_citations = AsyncMock(return_value={"cited_by_count": 0, "status": "failed"})
     c.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": 5, "status": "found"})
     return c
@@ -116,6 +117,14 @@ class TestCollector:
         asyncio.run(collector._get_formal_citations({"name": "x", "dois": ["10.1/a"]}, trace))
         assert "institutions" not in trace
 
+    def test_a_titled_paper_is_grouped_too(self, collector):
+        collector.openalex.title_matches = AsyncMock(return_value=[
+            {"openalex_id": "https://openalex.org/W9", "doi": None, "title": "x: a tool"}])
+        collector.openalex.citing_works = _works(40, ["W9"])
+        trace = {}
+        asyncio.run(collector._get_formal_citations({"name": "x"}, trace))
+        collector.openalex.citing_institutions.assert_awaited_once_with(["W9"])
+
     def test_no_doi_leaves_nothing(self, collector):
         trace = {}
         asyncio.run(collector._get_formal_citations({"name": "x"}, trace))
@@ -138,7 +147,7 @@ class TestEvidence:
 
     def test_no_doi(self):
         ev = _institutions_evidence({})
-        assert "a DOI OpenAlex has a work for" in ev["missing"][0]["text"]
+        assert "a paper OpenAlex has a work for" in ev["missing"][0]["text"]
 
 
 def _section(citing_institutions="absent", formal=None):
@@ -166,7 +175,7 @@ class TestRow:
         assert _row(_section(many)) == "200+ institutions in 3 countries"
 
     def test_no_doi(self):
-        assert _row(_section(None)).startswith("Not measured: needs a DOI OpenAlex has a work for")
+        assert _row(_section(None)).startswith("Not measured: needs a paper OpenAlex has a work for")
 
     def test_failed(self):
         assert _row(_section({"failed": True})) == "Unavailable this run"
