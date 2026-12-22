@@ -52,7 +52,7 @@ api_credentials:
 | `logging.file` | `orchestrator.log` | Log file, relative to the working directory |
 | `spack.timeout` | 1800 | Seconds allowed for the one `spack python` run per batch (only when Spack is on `PATH`) |
 | `thresholds` | `{}` | Overrides for values in `config/thresholds.yaml` (below) |
-| `score_history.since` | `null` | First day `report.html`'s score history shows, as `2027-01-15` (below) |
+| `score_history.since` | `0` (none) | First day `report.html`'s score history shows, as `2027-01-15` (below) |
 
 These keys are in the shipped config but nothing reads them, so changing them
 has no effect: `filters.*`, `output.*`, `rate_limiting.api_retry_attempts`,
@@ -104,7 +104,7 @@ score_history:
   since: 2027-01-15
 ```
 
-A value that isn't a date stops the run at startup.
+`0` shows every day that records its version. A value that isn't a date stops the run at startup.
 
 ---
 

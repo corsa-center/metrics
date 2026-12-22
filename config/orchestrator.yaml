@@ -81,7 +81,7 @@ metric_weights:
 # to the checks that moved many scores at once -- set the first day to
 # show:
 score_history:
-  since: null              # e.g. 2027-01-15; null: every day that records its version
+  since: 0                 # e.g. 2027-01-15; 0: every day that records its version
 
 # Rate limiting
 rate_limiting:

@@ -100,6 +100,10 @@ class TestHistory:
     def test_since_day(self, value, day):
         assert since_day(value) == day
 
+    @pytest.mark.parametrize("value", [None, 0, "0", "", " "])
+    def test_no_start_date(self, value):
+        assert since_day(value) is None
+
     def test_since_day_takes_a_yaml_date(self):
         import datetime
         assert since_day(datetime.date(2027, 1, 15)) == "20270115"

@@ -44,8 +44,9 @@ def is_date_dir(path: Path) -> bool:
 
 def since_day(value) -> Optional[str]:
     """A start date as YYYYMMDD: from a date, or a string as 2027-01-15 or
-    20270115. None for none; ValueError for anything else."""
-    if value is None or value == "":
+    20270115. None for none (None, 0 or empty); ValueError for anything
+    else."""
+    if value is None or str(value).strip() in ("", "0"):
         return None
     if hasattr(value, "strftime"):
         return value.strftime("%Y%m%d")
