@@ -553,6 +553,22 @@ class TestMaintainabilityWithoutMaintenanceData:
         # Rescored from the marks shown: only the one measured row counts.
         assert "Score:</strong> 1/1" in data
 
+    @pytest.mark.parametrize("bus_factor", [1, 5])
+    def test_bus_factor_is_shown_but_scored_only_in_4_2_10(self, orchestrator, bus_factor):
+        # Issue #166: 4.2.10's Contributor Viability Assessment scores it.
+        activity = {"bus_factor": bus_factor, "top_contributor_pct": 40, "total_contributors": 12}
+        metrics = _base_metrics(
+            ecosystem_sub={"maintenance": {"contributor_activity": activity}},
+            quality_sub={"maintainability": {"overall_score": {"sub_scores": {
+                "complexity_analysis": {"label": "Advanced Complexity Analysis", "value": "10 source files",
+                                        "passing": True},
+            }}}})
+        data = DashboardFormatter().format(metrics, {})["quality"]["maintainability"]["data"]
+        row = next(line for line in data.split("\n") if "Knowledge Distribution Analysis" in line)
+        assert f"Bus factor {bus_factor} (scored under 4.2.10" in row
+        assert "✓" not in row and "✗" not in row
+        assert "Score:</strong> 1/1" in data
+
     def test_neither_source_leaves_the_section_empty(self, orchestrator):
         data = DashboardFormatter().format(_base_metrics(), {})["quality"]["maintainability"]["data"]
         assert "Advanced Complexity Analysis" not in (data or "")

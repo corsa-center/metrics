@@ -171,10 +171,8 @@ quality/accessibility:
   Platform Documentation Evaluation: 2   # supported platforms named in the README, minimum
 
 quality/maintainability:
-  Knowledge Distribution Analysis: 3    # bus factor, minimum -- same value as 4.2.10's
-                                         # Contributor Viability Assessment, kept as its own
-                                         # key for the same reason as 4.2.10's Community
-                                         # Health Trends above
+  # Knowledge Distribution Analysis has no threshold: it shows the bus factor
+  # that 4.2.10's Contributor Viability Assessment scores (issue #166).
   Advanced Complexity Analysis:
     large_file_bytes: 100000     # a source file past this size is hard to reason about in one sitting
     max_large_file_share: 0.05   # share of source files that may be oversized, maximum

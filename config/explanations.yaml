@@ -419,7 +419,8 @@ quality/maintainability:
     files per source file.
   Knowledge Distribution Analysis: >-
     The bus factor: the fewest contributors who together made more than half
-    the commits, bots and AI assistants left out.
+    the commits, bots and AI assistants left out. Shown for information: it
+    is scored once, under 4.2.10's Contributor Viability Assessment.
   Refactoring and Evolution Tracking: >-
     The share of 300 recent commits whose message says they refactor,
     clean up, simplify, rework, modernize or remove dead code.

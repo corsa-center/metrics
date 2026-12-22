@@ -367,15 +367,15 @@ def format_maintainability(ctx: Context) -> Optional[str]:
             ]:
                 section_436_lines.append(f'<p><strong>{label}:</strong> Unavailable this run</p>')
 
-        # 4. Knowledge Distribution Analysis — bus factor (reuses 4.2.3 data)
+        # 4. Knowledge Distribution Analysis — the bus factor, shown unmarked:
+        # 4.2.10's Contributor Viability Assessment scores the same number
+        # (issue #166).
         if contributor_activity:
             bus_factor = contributor_activity.get("bus_factor", 0)
             top_pct = contributor_activity.get("top_contributor_pct", 0)
-            healthy = bus_factor >= get_threshold("quality/maintainability", "Knowledge Distribution Analysis")
-            maint436_pts += 1 if healthy else 0
-            mark = "✓" if healthy else "✗"
             section_436_lines.append(
-                f'<p><strong>Knowledge Distribution Analysis:</strong> Bus factor {bus_factor} {mark}</p>'
+                f'<p><strong>Knowledge Distribution Analysis:</strong> Bus factor {bus_factor} '
+                '(scored under 4.2.10 Contributor Viability Assessment)</p>'
             )
             window = contributor_activity.get("commit_window")
             section_436_lines.append(
@@ -395,7 +395,7 @@ def format_maintainability(ctx: Context) -> Optional[str]:
         else:
             section_436_lines.append(
                 '<p><strong>Refactoring and Evolution Tracking:</strong> Unavailable this run</p>')
-        section_436_lines.append(f'<p><strong>Score:</strong> {maint436_pts}/5</p>')
+        section_436_lines.append(f'<p><strong>Score:</strong> {maint436_pts}/4</p>')
     section_436_data = "\n".join(section_436_lines) if section_436_lines else None
     return section_436_data
 
