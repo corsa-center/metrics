@@ -65,6 +65,11 @@ class TestGitLab:
     def _handler(self, notes_status=200):
         def handler(request):
             path = request.url.path
+            raw = request.url.raw_path.decode()
+            if raw.endswith("/projects/other%2Fproj"):
+                return httpx.Response(200, json={"forked_from_project": None})
+            if raw.endswith("/projects/team%2Ftool"):
+                return httpx.Response(200, json={"forked_from_project": {"path_with_namespace": "G/R"}})
             if path.endswith("/issues"):
                 return httpx.Response(200, json=[{"iid": 7}])
             if path.endswith("/merge_requests"):
@@ -83,11 +88,23 @@ class TestGitLab:
     def test_reads_mentions_from_other_projects(self):
         forge = Forge.for_repo("gitlab", "https://gitlab.com/g/r", CREDS)
         out, _ = _run(forge, "g/r", self._handler())
+        # The commit mention is left out; team/tool is a fork of g/r.
         assert out == {"sampled": 2, "references": [
-            {"repository": "other/proj", "fork": None, "url": "https://gitlab.com/other/proj/-/issues/12"},
-            {"repository": "grp/sub/lib", "fork": None, "url": "https://gitlab.com/grp/sub/lib/-/commit/abc123"},
-            {"repository": "team/tool", "fork": None,
+            {"repository": "other/proj", "fork": False, "url": "https://gitlab.com/other/proj/-/issues/12"},
+            {"repository": "team/tool", "fork": True,
              "url": "https://gitlab.com/team/tool/-/merge_requests/9"}]}
+
+    def test_a_failed_fork_lookup_leaves_fork_unknown(self):
+        forge = Forge.for_repo("gitlab", "https://gitlab.com/g/r", CREDS)
+        base = self._handler()
+
+        def handler(request):
+            if request.url.raw_path.decode().endswith("/projects/other%2Fproj"):
+                return httpx.Response(500)
+            return base(request)
+        out, _ = _run(forge, "g/r", handler)
+        assert out["references"][0] == {"repository": "other/proj", "fork": None,
+                                        "url": "https://gitlab.com/other/proj/-/issues/12"}
 
     def test_a_failed_notes_request_is_a_gap(self):
         forge = Forge.for_repo("gitlab", "https://gitlab.com/g/r", CREDS)
