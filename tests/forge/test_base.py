@@ -300,3 +300,39 @@ class TestRetryingTransport:
         response = asyncio.run(transport.handle_async_request(_request()))
         assert response.status_code == 403
         assert wrapped.handle_async_request.call_count == 2
+
+
+class TestReleaseNames:
+    @pytest.mark.parametrize("name", [
+        "vstable_2026_12_09",        # a daily snapshot
+        "machine-5.0.2.20261205",    # a build-stamped snapshot
+        "1.0.1.post0",               # a post-release alias
+        "v1.3-RC2", "v5.1.0b1", "nightly-2.1",
+    ])
+    def test_not_releases(self, name):
+        from forge.base import is_release_tag
+        assert not is_release_tag(name)
+
+    @pytest.mark.parametrize("name", [
+        "tool-2025.10.0", "gex-2025.8.0", "v6.24.0", "2.0.2", "release-2022.05.15",
+    ])
+    def test_releases(self, name):
+        from forge.base import is_release_tag
+        assert is_release_tag(name)
+
+    def test_release_name_needs_no_version(self):
+        from forge.base import is_release_name
+        assert is_release_name("Spring edition")
+        assert not is_release_name("vstable_2026_12_09")
+
+
+class TestAutomationAccounts:
+    @pytest.mark.parametrize("name", ["claude", "Copilot", "dependabot[bot]", "lc-bot", "github-actions"])
+    def test_automation(self, name):
+        from forge.base import is_automation_account
+        assert is_automation_account(name)
+
+    @pytest.mark.parametrize("name", ["octocat", "claudette", "", None])
+    def test_people(self, name):
+        from forge.base import is_automation_account
+        assert not is_automation_account(name)

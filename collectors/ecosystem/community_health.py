@@ -24,9 +24,9 @@ from forge.interface import Forge
 # sub-project's docs (packages/<lib>/docs/) aren't taken as the project's.
 _DOC_TREE = r"^(?:src/|source/)?docs?/(?:[^/]+/)*"
 _DEEP_DOC_PATTERNS = {
-    "code_of_conduct": _DOC_TREE + r"code[-_]?of[-_]?conduct[^/]*\.(?:md|rst|txt)$",
-    "governance": _DOC_TREE + r"governance[^/]*\.(?:md|rst|txt)$",
-    "contributing_guidelines": _DOC_TREE + r"contribut(?:ing|e|ion|ors?[-_]guide)[^/]*\.(?:md|rst|txt)$",
+    "code_of_conduct": _DOC_TREE + r"code[-_]?of[-_]?conduct[^/]*\.(?:md|markdown|rst|txt)$",
+    "governance": _DOC_TREE + r"governance[^/]*\.(?:md|markdown|rst|txt)$",
+    "contributing_guidelines": _DOC_TREE + r"contribut(?:ing|e|ion|ors?[-_]guide)[^/]*\.(?:md|markdown|rst|txt)$",
 }
 # A README "Contributing" section counts as contributor guidelines only if
 # it describes a process; "We welcome contributions! Ideas: ..." doesn't.
@@ -49,56 +49,28 @@ def readme_contributing_section(text: str) -> Optional[str]:
 
 logger = logging.getLogger(__name__)
 
+_DOC_DIRS = ["", ".github/", "docs/"]
+_DOC_EXTENSIONS = [".md", ".markdown", ".rst", ".txt", ""]
+
+
+def _doc_patterns(names: List[str]) -> List[str]:
+    """Every directory, name and extension combination, root first."""
+    return [f"{d}{n}{e}" for d in _DOC_DIRS for n in names for e in _DOC_EXTENSIONS]
+
 
 class CommunityHealthCollector:
     """Collects community health metrics from GitHub repositories"""
 
-    # Common file patterns for community documents
-    COC_PATTERNS = [
-        "CODE_OF_CONDUCT.md",
-        "CODE_OF_CONDUCT.txt",
-        "CODE_OF_CONDUCT.rst",
-        "CODE-OF-CONDUCT.md",
-        "code_of_conduct.md",
-        "code-of-conduct.md",
-        "coc.md",
-        "CoC.md",
-        "CODE_OF_CONDUCT",
-        "docs/CODE_OF_CONDUCT.md",
-        "docs/CODE_OF_CONDUCT.rst",
-        ".github/CODE_OF_CONDUCT.md",
-    ]
-
-    GOVERNANCE_PATTERNS = [
-        "GOVERNANCE.md",
-        "GOVERNANCE.txt",
-        "GOVERNANCE.rst",
-        "governance.md",
-        "governance.rst",
-        "docs/GOVERNANCE.md",
-        "docs/governance.md",
-        "docs/GOVERNANCE.rst",
-        "docs/governance.rst",
-        ".github/GOVERNANCE.md",
-        "GOVERNANCE",
-        "project-governance.md",
-        "PROJECT_GOVERNANCE.md",
-    ]
-
-    CONTRIBUTING_PATTERNS = [
-        "CONTRIBUTING.md",
-        "CONTRIBUTING.txt",
-        "CONTRIBUTING.rst",
-        "contributing.md",
-        "CONTRIBUTING",
-        "docs/CONTRIBUTING.md",
-        "docs/contributing.md",
-        "docs/CONTRIBUTING.rst",
-        ".github/CONTRIBUTING.md",
-        "CONTRIBUTE.md",
-        "contribute.md",
-        "docs/contribute.md",
-    ]
+    # Community documents by base name, looked for (case-insensitively) with
+    # any of _DOC_EXTENSIONS in each of _DOC_DIRS -- where GitHub's community
+    # profile recognises them. aml's CONTRIBUTING.markdown was "Not found"
+    # when only .md/.rst/.txt were listed.
+    COC_NAMES = ["CODE_OF_CONDUCT", "CODE-OF-CONDUCT", "coc"]
+    GOVERNANCE_NAMES = ["GOVERNANCE", "PROJECT_GOVERNANCE", "project-governance"]
+    CONTRIBUTING_NAMES = ["CONTRIBUTING", "CONTRIBUTE"]
+    COC_PATTERNS = _doc_patterns(COC_NAMES)
+    GOVERNANCE_PATTERNS = _doc_patterns(GOVERNANCE_NAMES)
+    CONTRIBUTING_PATTERNS = _doc_patterns(CONTRIBUTING_NAMES)
 
     # Vocabulary that indicates a documented decision-making process rather
     # than a document that merely exists.
@@ -232,10 +204,10 @@ class CommunityHealthCollector:
         needs to see to know where to put theirs.
         """
         found, missing, searched = [], [], []
-        for label, result, patterns in [
-            ("Code of Conduct", coc, self.COC_PATTERNS),
-            ("Governance", governance, self.GOVERNANCE_PATTERNS),
-            ("Contributing Guidelines", contributing, self.CONTRIBUTING_PATTERNS),
+        for label, result, names in [
+            ("Code of Conduct", coc, self.COC_NAMES),
+            ("Governance", governance, self.GOVERNANCE_NAMES),
+            ("Contributing Guidelines", contributing, self.CONTRIBUTING_NAMES),
         ]:
             if result.get("exists"):
                 if result.get("source") == "README section":
@@ -248,9 +220,11 @@ class CommunityHealthCollector:
             if result.get("not_collected"):
                 continue
             missing.append({"text": label})
+            exts = "|".join(e for e in _DOC_EXTENSIONS if e)
             searched.append({
-                "text": f"{label} file names tried in {ref} (any capitalization)",
-                "paths": [{"path": p} for p in patterns],
+                "text": f"{label} file names tried in {ref} at the root, .github/ and docs/ "
+                        "(any capitalization)",
+                "paths": [{"path": f"{n}[{exts}]"} for n in names],
             })
             elsewhere = [f"the {r} repository" for r in result.get("looked_in_repos", []) if r != ref]
             if result.get("searched_doc_tree"):
@@ -431,6 +405,7 @@ class CommunityHealthCollector:
             "has_codeowners": has_codeowners,
             "days_since_governance_update": last_updated_days,
             "maintained": maintained,
+            "documents_found": len(located),
             "codeowners": codeowners,
             "codeowners_paths_checked": codeowners_paths,
             "freshest_document": freshest,

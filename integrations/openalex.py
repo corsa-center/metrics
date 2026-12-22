@@ -8,7 +8,9 @@ import asyncio
 import logging
 from typing import Dict, Any, List, Optional
 import httpx
+from forge.base import RetryingTransport
 from integrations.base import BaseAPIClient
+from integrations.semantic_scholar import titled
 
 
 class OpenAlexClient(BaseAPIClient):
@@ -33,10 +35,11 @@ class OpenAlexClient(BaseAPIClient):
         super().__init__(api_key=None, rate_limit=10000 if email else 1000)
 
         self.headers = {}
+        # The polite pool is chosen by a `mailto` query parameter (or one in
+        # the User-Agent); a `mailto` header is ignored.
+        self.params: Dict[str, str] = {"mailto": email} if email else {}
         if email:
-            # Add email to headers for polite pool access
-            self.headers["mailto"] = email
-            self.logger.info(f"OpenAlex client using polite pool with email: {email}")
+            self.logger.info("OpenAlex client using the polite pool")
 
     async def get_work_citations(self, doi: str) -> Dict[str, Any]:
         """
@@ -51,12 +54,12 @@ class OpenAlexClient(BaseAPIClient):
         await self._check_rate_limit()
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
                 # OpenAlex uses DOI URLs as IDs
                 doi_url = f"https://doi.org/{doi}"
                 url = f"{self.BASE_URL}/works/{doi_url}"
 
-                response = await client.get(url, headers=self.headers)
+                response = await client.get(url, headers=self.headers, params=self.params)
 
                 if response.status_code == 200:
                     data = response.json()
@@ -87,7 +90,7 @@ class OpenAlexClient(BaseAPIClient):
     async def count_citing_works(self, dois: List[str]) -> Optional[int]:
         return (await self.citing_works(dois))["count"]
 
-    async def citing_works(self, dois: List[str]) -> Dict[str, Any]:
+    async def citing_works(self, dois: List[str], work_ids: Optional[List[str]] = None) -> Dict[str, Any]:
         """Number of distinct works citing any of the given DOIs.
 
         A project usually asks to be cited through several records (a JOSS
@@ -101,7 +104,8 @@ class OpenAlexClient(BaseAPIClient):
         rather than read a failure as zero citations; work_ids are the
         OpenAlex ids queried (for a link to the citing works); unresolved
         are DOIs OpenAlex has no work for; failed, whether any request
-        failed rather than came back not found.
+        failed rather than came back not found. `work_ids` are OpenAlex ids
+        to count citations of as well (works found by title_matches).
         """
         ids, unresolved, failed = [], [], False
         for doi in dois:
@@ -112,6 +116,7 @@ class OpenAlexClient(BaseAPIClient):
                 failed = True
             else:
                 unresolved.append(doi)
+        ids = list(dict.fromkeys(ids + list(work_ids or [])))
         result: Dict[str, Any] = {"count": None, "work_ids": ids, "unresolved": unresolved,
                                   "failed": failed}
         if not ids:
@@ -119,11 +124,11 @@ class OpenAlexClient(BaseAPIClient):
 
         await self._check_rate_limit()
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
                 response = await client.get(
                     f"{self.BASE_URL}/works",
                     headers=self.headers,
-                    params={"filter": f"cites:{'|'.join(ids)}", "per-page": 1},
+                    params={**self.params, "filter": f"cites:{'|'.join(ids)}", "per-page": 1},
                 )
                 if response.status_code == 200:
                     result["count"] = response.json().get("meta", {}).get("count")
@@ -134,7 +139,16 @@ class OpenAlexClient(BaseAPIClient):
         result["failed"] = True
         return result
 
-    async def search_works(self, query: str, limit: int = 10) -> list:
+    async def title_matches(self, name: str, limit: int = 25, keep: int = 5) -> Optional[List[Dict[str, Any]]]:
+        """Works titled "<name>: ..." (see semantic_scholar.titled) among
+        the top `limit` results of a search on the name, at most `keep` of
+        them; None if the search failed."""
+        works = await self.search_works(name, limit=limit)
+        if works is None:
+            return None
+        return [w for w in works if titled(name, w.get("title")) and w.get("openalex_id")][:keep]
+
+    async def search_works(self, query: str, limit: int = 10) -> Optional[list]:
         """
         Search for works matching a query
 
@@ -143,14 +157,14 @@ class OpenAlexClient(BaseAPIClient):
             limit: Maximum number of results
 
         Returns:
-            List of work dictionaries
+            List of work dictionaries, or None if the search failed
         """
         await self._check_rate_limit()
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
                 url = f"{self.BASE_URL}/works"
-                params = {"search": query, "per-page": limit}
+                params = {**self.params, "search": query, "per-page": limit}
 
                 response = await client.get(url, headers=self.headers, params=params)
 
@@ -173,11 +187,11 @@ class OpenAlexClient(BaseAPIClient):
                     return works
                 else:
                     self.logger.warning(f"Search failed: {response.status_code}")
-                    return []
+                    return None
 
         except Exception as e:
             self.logger.error(f"Error searching OpenAlex: {e}")
-            return []
+            return None
 
     async def get_citations_over_time(self, doi: str) -> Dict[str, Any]:
         """
@@ -192,11 +206,11 @@ class OpenAlexClient(BaseAPIClient):
         await self._check_rate_limit()
 
         try:
-            async with httpx.AsyncClient(timeout=30.0) as client:
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
                 doi_url = f"https://doi.org/{doi}"
                 url = f"{self.BASE_URL}/works/{doi_url}"
 
-                response = await client.get(url, headers=self.headers)
+                response = await client.get(url, headers=self.headers, params=self.params)
 
                 if response.status_code == 200:
                     data = response.json()
@@ -229,7 +243,7 @@ class OpenAlexClient(BaseAPIClient):
 
         try:
             # Search for works mentioning the software
-            works = await self.search_works(f'"{software_name}" software', limit=100)
+            works = await self.search_works(f'"{software_name}" software', limit=100) or []
 
             return {
                 "mention_count": len(works),

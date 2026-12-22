@@ -564,3 +564,145 @@ class TestFundingSentenceStaysInItsParagraph:
     def test_wrapped_funding_sentence_still_counts(self):
         text = "This software was developed under funding\nfrom the U.S. Department\nof Energy.\n"
         assert FundingCollector._acknowledged_agencies(text) == ["DOE"]
+
+
+class TestCompanyStrings:
+    """Free-text `company` values seen on the top contributors of catalog
+    packages, and the organizations each should yield."""
+
+    @pytest.mark.parametrize("raw,expected", [
+        ("Kitware, Inc.", ["Kitware"]),
+        ("ParaTools, Inc; St. John's University, MN; HPE; Hyperion",
+         ["ParaTools", "St. John's University", "HPE", "Hyperion"]),
+        ("BerkeleyLab @SourceryInstitute @Archaeologic-Inc", ["BerkeleyLab"]),
+        ("ORNL @ornladios @QMCPACK", ["ORNL"]),
+        ("Computational Physicist @ LLNL", ["LLNL"]),
+        ("Senior R&D Engineer @ Kitware", ["Kitware"]),
+        ("Qualcomm | Apple", ["Qualcomm", "Apple"]),
+        ("previously HZDR", []),
+        ("Ms.", []),
+        ("`", []),
+    ])
+    def test_split(self, collector, raw, expected):
+        assert collector._normalize_companies(raw) == expected
+
+    @pytest.mark.parametrize("names", [
+        ["ORNL", "Oak Ridge National Laboratory", "Oak Ridge National Lab", "UT-Battelle"],
+        ["LLNL", "Lawrence Livermore National Lab", "Lawrence Livermore National Laboratory"],
+        ["LBNL", "Berkeley Lab", "BerkeleyLab", "Lawrence Berkeley National Lab",
+         "Lawrence  Berkeley National Laboratory"],
+        ["SNL", "Sandia National Laboratories", "Sandia National Labs", "sandialabs"],
+        ["Argonne", "ANL", "Argonne National Lab", "Argonne National Laboratory"],
+        ["NVIDIA", "NVidia", "nvidia", "NVIDIA Corp.", "Nvidia Corporation", "NVIDIA Research"],
+        ["AWS", "aws", "Amazon", "Amazon Web Services", "Amazon.com"],
+        ["AMD", "amd", "Advanced Micro Devices Inc."],
+        ["Meta", "Facebook"],
+        ["Intel", "Intel-Corporation", "Intel Corporation"],
+        ["MIT", "Massachusetts Institute of Technology",
+         "Massachusetts Institute of Technology (MIT)"],
+        ["RPI", "Rensselaer Polytechnic Institute"],
+        ["Innovative Computing Lab", "Innovative Computing Laboratory"],
+        ["The HDF Group", "The HDFgroup"],
+        ["Kitware", "Kitware Inc", "Kitware, Inc."],
+        ["Technical University of Munich", "Technische Universität München"],
+    ])
+    def test_aliases_fold_together(self, collector, names):
+        assert len({collector._canonical_org(n) for n in names}) == 1
+
+    def test_corporate_suffix_inside_a_name_is_kept(self, collector):
+        assert collector._canonical_org("Simmetrix Inc") == "simmetrix"
+        assert collector._canonical_org("Chicago Trading Company") == "chicagotradingcompany"
+
+
+class TestAffiliationSample:
+    def _affiliations(self, collector, contributors, users):
+        forge = FakeForge(contributor_list=[{"identity": l, "commit_count": 1} for l in contributors],
+                          users=users)
+        return asyncio.run(FundingCollector(forge)._get_affiliations(None, "o/r"))
+
+    def test_person_counts_once_per_organization(self, collector):
+        result = self._affiliations(collector, ["a", "b"], {
+            "a": {"company": "Lawrence Livermore National Laboratory, @LLNL"},
+            "b": {"company": "Computational Physicist @ LLNL"},
+        })
+        assert result["organizations"] == [
+            {"name": "Lawrence Livermore National Laboratory", "contributors": 2}]
+        assert result["with_affiliation"] == 2
+
+    def test_split_corporate_suffix_is_not_an_organization(self, collector):
+        result = self._affiliations(collector, ["a", "b"], {
+            "a": {"company": "Kitware, Inc."}, "b": {"company": "Dandy, Inc."},
+        })
+        assert sorted(o["name"] for o in result["organizations"]) == ["Dandy", "Kitware"]
+
+    def test_bots_and_ai_agents_are_left_out(self, collector):
+        result = self._affiliations(
+            collector, ["alice", "claude", "Copilot", "lc-bot", "dependabot[bot]", "svc"], {
+                "alice": {"company": "Sandia National Laboratories"},
+                "claude": {"company": "@anthropics"},
+                "Copilot": {"company": "@github"},
+                "lc-bot": {"company": "LLNL"},
+                "dependabot[bot]": {"company": "GitHub"},
+                "svc": {"company": "Acme", "type": "Bot"},
+            })
+        assert [o["name"] for o in result["organizations"]] == ["Sandia National Laboratories"]
+        assert result["sampled"] == 1
+
+    def test_bots_do_not_shrink_the_sample(self, collector):
+        from collectors.ecosystem.funding import _AFFILIATION_SAMPLE
+        people = [f"p{i}" for i in range(_AFFILIATION_SAMPLE)]
+        result = self._affiliations(collector, ["claude", "x-bot"] + people,
+                                    {p: {"company": None} for p in people})
+        assert result["sampled"] == _AFFILIATION_SAMPLE
+
+
+class TestMoreFundingSources:
+    def _found(self, files, readme=None):
+        forge = FakeForge(files=files, readme_text=readme)
+        collector = FundingCollector(forge)
+
+        async def go():
+            tree = await RepoTree.fetch(None, forge, "o/r")
+            return await collector._find_grant_references(None, "o/r", tree)
+        grants, _, read = asyncio.run(go())
+        return grants, [r["path"] for r in read]
+
+    def test_license_file_funding_notice_is_read(self):
+        # A funding notice in license.txt, as some lab projects ship.
+        grants, read = self._found({
+            "license.txt": "NOTICE.  This Software was developed under funding from the U.S. "
+                           "Department of\nEnergy and the U.S. Government consequently retains "
+                           "certain rights.",
+            "src/LICENSE": "nested copy is not read",
+        })
+        assert [(g["value"], g["source"]) for g in grants] == [("DOE", "license.txt")]
+        assert "src/LICENSE" not in read
+
+    def test_plain_permission_grant_in_a_license_is_not_funding(self):
+        grants, _ = self._found({"LICENSE": "Permission is hereby granted, free of charge, "
+                                            "to any person obtaining a copy (MIT License)."})
+        assert grants == []
+
+    def test_deep_funding_page_is_read_before_index_pages(self):
+        # doc/miscellaneous/funding.md under a doc tree full of index.md.
+        files = {f"doc/{d}/index.md": "x" for d in ("changes", "community", "faq", "install")}
+        files["doc/index.md"] = "x"
+        files["doc/miscellaneous/funding.md"] = (
+            "# Funding\n\nWe thank the United States Department of Energy for providing much "
+            "of the funding of the library.\n\n- NSF `Multi-Model Methods`, 1996-1998\n")
+        grants, read = self._found(files)
+        assert "doc/miscellaneous/funding.md" in read
+        assert {g["value"] for g in grants} == {"DOE", "NSF"}
+
+    def test_funding_program_named_without_a_funding_verb(self):
+        grants, _ = self._found({}, readme=(
+            "# Tool\nTool is a continuum simulator under development within two DOE SciDAC\n"
+            "programs. It is a high-performance computing code."))
+        assert [g["value"] for g in grants] == ["DOE"]
+
+    def test_hyphenated_lab_contract_is_read_whole(self):
+        # A README can write a lab's contract DE-AC05-76RL01830 this way.
+        grants, _ = self._found({}, readme=(
+            "operated for the U.S. Department of Energy (DOE) by Battelle Memorial Institute "
+            "under Contract No. DE-AC05-76RL0-1830. Also DE-AC05-76RL01830."))
+        assert [g["value"] for g in grants if g["kind"] != "acknowledgment"] == ["DE-AC05-76RL0-1830"]

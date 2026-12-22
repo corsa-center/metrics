@@ -31,6 +31,15 @@ class TestCaseInsensitiveDetection:
         assert out["exists"] is True
         assert out["file_path"] == "Contributing.md"
 
+    @pytest.mark.parametrize("path", ["CONTRIBUTING.markdown", "docs/contributing.markdown",
+                                      ".github/CONTRIBUTING.rst", "docs/CONTRIBUTING.txt",
+                                      ".github/CODE_OF_CONDUCT"])
+    def test_every_extension_github_recognises(self, collector, path):
+        # aml has CONTRIBUTING.markdown at its root and showed "Not found".
+        index = {path.lower(): _entry(path.rsplit("/", 1)[-1], path)}
+        patterns = collector.COC_PATTERNS if "CONDUCT" in path else collector.CONTRIBUTING_PATTERNS
+        assert collector._match_pattern(index, patterns, "o/r")["file_path"] == path
+
     def test_screaming_case_still_found(self, collector):
         index = {"contributing.md": _entry("CONTRIBUTING.md")}
         assert collector._match_pattern(index, collector.CONTRIBUTING_PATTERNS, "o/r")["exists"]
@@ -355,8 +364,9 @@ class TestRowEvidence:
         ev = self._evidence(collector, contrib=missing)["Enhanced Document Detection"]
         assert ev["missing"] == [{"text": "Contributing Guidelines"}]
         names, elsewhere = ev["searched"]
-        assert names["text"] == "Contributing Guidelines file names tried in o/r (any capitalization)"
-        assert {"path": ".github/CONTRIBUTING.md"} in names["paths"]
+        assert names["text"] == ("Contributing Guidelines file names tried in o/r at the root, "
+                                 ".github/ and docs/ (any capitalization)")
+        assert {"path": "CONTRIBUTING[.md|.markdown|.rst|.txt]"} in names["paths"]
         assert [p["path"] for p in elsewhere["paths"]] == [
             "the o/governance repository", "the o/.github repository",
             "anywhere in the documentation tree (docs/, doc/)",
@@ -399,3 +409,29 @@ class TestRowEvidence:
         assert ev["searched"][0]["paths"] == [{"path": "CODEOWNERS"}, {"path": ".github/CODEOWNERS"}]
         assert ev["found"] == [{"text": "most recent change 12 days ago",
                                 "path": "o/governance/GOVERNANCE.md", "url": "u"}]
+
+
+class TestEffectivenessRowNamesWhyItFails:
+    def _row(self, effectiveness):
+        from formatters.dashboard import DashboardFormatter
+        metrics = {"overall_score": 0, "last_updated": None, "dimensions": {
+            "impact": {"sub_results": {}}, "quality": {"sub_results": {}},
+            "ecosystem": {"sub_results": {"governance": {"effectiveness": effectiveness}}}}}
+        html = str(DashboardFormatter().format(metrics, {}))
+        return html.split("Governance Effectiveness Assessment:</strong>")[1].split("</p>")[0]
+
+    def test_codeowners_without_documents_says_what_is_missing(self):
+        # pumi-pic read "CODEOWNERS defined ✗".
+        row = self._row({"has_codeowners": True, "days_since_governance_update": None,
+                         "maintained": False})
+        assert row.strip() == "CODEOWNERS defined; no governance or contributing document to date ✗"
+
+    def test_maintained_documents_unchanged(self):
+        row = self._row({"has_codeowners": True, "days_since_governance_update": 40,
+                         "maintained": True})
+        assert row.strip() == "CODEOWNERS defined; docs updated 40 days ago ✓"
+
+    def test_documents_whose_age_is_unknown_say_so(self):
+        row = self._row({"has_codeowners": True, "days_since_governance_update": None,
+                         "maintained": False, "documents_found": 1})
+        assert row.strip() == "CODEOWNERS defined; last document change unknown ✗"

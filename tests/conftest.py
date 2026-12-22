@@ -13,6 +13,14 @@ def _unpaced_search_limiter(monkeypatch):
     separate instances in test_rate_limit.py."""
     monkeypatch.setattr(rate_limit.search_limiter, "_interval", 0)
     monkeypatch.setattr(rate_limit.search_limiter, "_times", [])
+    from integrations import semantic_scholar
+    for limiter in (semantic_scholar._keyed_limiter, semantic_scholar._shared_limiter):
+        monkeypatch.setattr(limiter, "_interval", 0)
+        monkeypatch.setattr(limiter, "_times", [])
+
+    async def no_wait(seconds):
+        pass
+    monkeypatch.setattr(semantic_scholar, "_backoff", no_wait)
 
 
 @pytest.fixture(autouse=True)

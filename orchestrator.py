@@ -384,6 +384,10 @@ class MetricsOrchestrator:
                     logger.error(f"{name.capitalize()} dimension error: {result!r}")
                 else:
                     results[name] = result
+            # Impact's Dependent Packages input is 4.2.7's registry count,
+            # which the Ecosystem dimension collected alongside it.
+            results["impact"] = self.dimensions["impact"].credit_dependents(
+                results["impact"], results["ecosystem"])
         else:
             # Loud on purpose: a repository that has been renamed or deleted
             # out from under the catalog is the F13 symptom this preflight

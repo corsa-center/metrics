@@ -133,13 +133,122 @@ class TestLicenseTextResolution:
     def test_multiple_copyright_holders_flagged(self, collector):
         # Copyright lines are separated by blank lines in real licences, so
         # they are counted rather than matched as consecutive lines.
-        out = collector._analyze_license_text({"spdx_id": None, "text": HDF5_LICENSE})
+        text = HDF5_LICENSE + "\nCopyright (c) 2010 Another Holder.\n"
+        out = collector._analyze_license_text({"spdx_id": None, "text": text})
         assert "Multiple copyright holders" in out["exception_markers"]
+
+    def test_a_copyright_heading_is_not_a_holder(self, collector):
+        # A "Copyright Notice and License Terms" heading made a licence's two
+        # holders read as three.
+        out = collector._analyze_license_text({"spdx_id": None, "text": HDF5_LICENSE})
+        assert "Multiple copyright holders" not in out["exception_markers"]
 
     def test_single_copyright_holder_not_flagged(self, collector):
         out = collector._analyze_license_text(
             {"spdx_id": "MIT", "text": "Copyright 2026 Someone\n\nMIT License"})
         assert "Multiple copyright holders" not in out["exception_markers"]
+
+
+GPL3_NOTICE = """This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+"""
+
+HPND_BOX_LICENSE = """*****************************************************************************
+**    Copyright 1997-2019                                                   **
+**  Permission to use, copy, modify, and distribute this software and its
+**  documentation for any purpose and without fee is hereby granted,
+**  provided that the above copyright notice appear in all copies and that
+**  both that copyright notice and this permission notice appear in
+**  supporting documentation, and that the name of Example University
+**  not be used in advertising or publicity pertaining to distribution of
+"""
+
+APACHE_ODD_HEADER_LICENSE = """Apache Open-Source License
+
+Version 2.0, January 2004
+
+   TERMS AND CONDITIONS FOR USE, REPRODUCTION, AND DISTRIBUTION
+...
+   3. Grant of Patent License. Subject to the terms and conditions of
+"""
+
+
+class TestLicenseVariants:
+    def test_gpl_or_later_wording_is_not_dual_licensing(self, collector):
+        # "either version 3 of the License" is standard GPL.
+        r = collector._analyze_license_text({"spdx_id": "GPL-3.0", "text": GPL3_NOTICE})
+        assert "Dual licensing" not in r["exception_markers"]
+
+    @pytest.mark.parametrize("text", [
+        "Licensed under either of Apache License, Version 2.0 or MIT license at your option.",
+        "This project is dual-licensed under MIT and Apache-2.0.",
+        "You may use it under either the MIT License or the Apache License 2.0.",
+    ])
+    def test_real_dual_licensing_is_flagged(self, collector, text):
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
+        assert "Dual licensing" in r["exception_markers"]
+
+    def test_standard_licence_bodies_carry_no_markers(self, collector):
+        # GPL-3 section 7 is "Additional Terms", Apache-2.0's section 4 says
+        # "additional terms", and both bodies wrap "copyright" onto new lines.
+        body = ("Copyright (C) 2007 Free Software Foundation, Inc.\n\n"
+                "                       TERMS AND CONDITIONS\n"
+                "  7. Additional Terms.\n  \"Additional permissions\" are terms...\n"
+                "copyright license to reproduce, prepare Derivative Works of,\n"
+                "copyright holder, and you cure the violation\n"
+                "                     END OF TERMS AND CONDITIONS\n\n"
+                "    Copyright (C) <year>  <name of author>\n"
+                "    the Free Software Foundation, either version 3 of the License, or\n")
+        text = ("Copyright (C) 2011-2017 Example Foundation\n"
+                "Copyright (C) 2023-2026 Example Laboratory\n" + body)
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
+        assert r["exception_markers"] == []
+
+    def test_exception_after_the_standard_body_still_counts(self, collector):
+        text = ("TERMS AND CONDITIONS\n4. You may add additional terms.\nEND OF TERMS AND CONDITIONS\n"
+                "---- LLVM Exceptions to the Apache 2.0 License ----\n"
+                "Licensed with the LLVM exception; additional terms apply.\n")
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
+        assert "Additional terms" in r["exception_markers"]
+        ev = collector._exception_evidence(r, {"text": text, "file_path": "LICENSE"}, LICENSE_SRC,
+                                           {}, False, {})
+        assert any(f["text"] == "Additional terms" and "LLVM exception" in f["quote"]
+                   for f in ev["found"])
+
+    def test_hpnd_in_a_comment_box_is_recognised(self, collector):
+        # An HPND notice inside a comment box.
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": HPND_BOX_LICENSE})
+        assert (r["resolved_from_text"], r["resolved_via"]) == ("HPND", "clauses")
+
+    def test_apache_body_under_a_nonstandard_header(self, collector):
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": APACHE_ODD_HEADER_LICENSE})
+        assert r["resolved_from_text"] == "Apache-2.0"
+
+    def test_bare_bsd_license_name_is_refined_by_its_clauses(self, collector):
+        # "BSD License" plus the three BSD-3 clauses was shown as "BSD".
+        text = "The BSD License\n\n" + AMREX_LICENSE
+        r = collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text})
+        assert r["resolved_from_text"] == "BSD-3-Clause"
+
+    def test_gitlab_key_identifies_the_license(self, collector):
+        # The license row showed GitLab's BSD-3 name while this row said
+        # the license could not be identified.
+        data = {"spdx_id": None, "key": "bsd-3-clause",
+                "name": 'BSD 3-Clause "New" or "Revised" License', "text": ""}
+        r = collector._analyze_license_text(data)
+        assert r["identified"] and (r["resolved_from_text"], r["resolved_via"]) == ("BSD-3-Clause", "forge")
+        row = collector._calculate_score(r, {"exists": False, "present": []},
+                                         collector._assess_fair(r, {}, False, False, True), None)
+        exc = row["sub_scores"]["license_exception_handling"]
+        assert exc["passing"] and "license detection names BSD-3-Clause" in exc["value"]
+        ev = collector._exception_evidence(r, data, {}, {}, False, {})
+        assert ev["found"][0]["text"] == "BSD-3-Clause named by GitHub's license detection"
+
+    def test_gitlab_other_key_is_not_a_license(self, collector):
+        r = collector._analyze_license_text({"spdx_id": None, "key": "other", "text": ""})
+        assert not r["identified"]
 
 
 class TestCitationMetadata:
@@ -535,7 +644,7 @@ class TestExceptionEvidence:
         assert ev["found"][0] == {
             "text": "BSD-3-Clause named", **LICENSE_SRC,
             "quote": "This software library and utilities is covered by the 3-clause BSD License."}
-        assert ev["found"][1]["text"] == "Multiple copyright holders (3 copyright lines)"
+        assert len(ev["found"]) == 1
 
     def test_reproduced_clauses_quote_the_distinguishing_one(self, collector):
         quote = self._evidence(collector, AMREX_LICENSE)["found"][0]["quote"]
@@ -561,7 +670,7 @@ class TestExceptionEvidence:
         assert [m["text"] for m in ev["missing"]] == [
             "a license name in LICENSE (looked for: BSD-3-Clause, BSD-2-Clause, Apache-2.0, "
             "MIT, LGPL, GPL, MPL-2.0, BSD)",
-            "the standard clauses of BSD-3-Clause, BSD-2-Clause, MIT or ISC in LICENSE",
+            "the standard clauses of BSD-3-Clause, BSD-2-Clause, MIT, ISC, HPND or Apache-2.0 in LICENSE",
             "an OSI-approved SPDX license id declared in CITATION.cff (there is no CITATION.cff)",
         ]
 

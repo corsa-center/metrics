@@ -14,7 +14,7 @@ import json
 import re
 import httpx
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote, urlencode
 
@@ -37,6 +37,16 @@ _GRAPHQL_ATTEMPTS = 3
 _GRAPHQL_RETRY_DELAY = 2.0
 # Repositories per aliased query in GitHubForge._dependency_repositories.
 _REPOSITORY_BATCH = 50
+# /stats/ endpoints answer 202 while computing: tries, and the seconds
+# before the first retry, growing linearly.
+_STATS_ATTEMPTS = 4
+_STATS_RETRY_DELAY = 3.0
+# version_tags(): pages of 100 tags read while they're still within a year.
+_MAX_TAG_PAGES = 5
+# branch_activity(): the most recently committed branches compared, plus
+# these conventional development-branch names when they exist.
+_ACTIVE_BRANCHES = 5
+_DEVELOPMENT_BRANCHES = ("develop", "devel", "dev", "development", "master", "main", "next", "trunk")
 
 
 def _is_bot_login(login: str) -> bool:
@@ -428,10 +438,31 @@ class GitHubForge(Forge):
         )
         if data is COLLECTION_GAP or data is None:
             return data
-        return [
-            {"identity": c.get("login"), "commit_count": c.get("contributions", 0)}
-            for c in data
-        ]
+        return [self._contributor(c) for c in data]
+
+    async def contributors_with_anonymous(
+        self, client: httpx.AsyncClient, ref: str, *, per_page: int = 100, page: int = 1
+    ):
+        """See Forge.contributors_with_anonymous. GitHub's anon=1 adds one
+        entry per unlinked author email. A repository with a very large
+        history refuses anon=1, so that falls back to the linked list."""
+        data = await self._github_get(
+            client, f"https://api.github.com/repos/{ref}/contributors",
+            params={"per_page": per_page, "page": page, "anon": 1},
+        )
+        if data is COLLECTION_GAP:
+            return await self.contributors(client, ref, per_page=per_page, page=page)
+        if data is None:
+            return data
+        return [self._contributor(c) for c in data]
+
+    @staticmethod
+    def _contributor(c: Dict[str, Any]) -> Dict[str, Any]:
+        if c.get("type") == "Anonymous":
+            return {"identity": None, "name": c.get("name"), "email": c.get("email"),
+                    "commit_count": c.get("contributions", 0), "anonymous": True}
+        return {"identity": c.get("login"), "commit_count": c.get("contributions", 0),
+                "is_bot": c.get("type") == "Bot"}
 
     async def first_commit_date(self, client: httpx.AsyncClient, ref: str):
         """ISO date of the repository's oldest commit, or None/COLLECTION_GAP.
@@ -439,9 +470,8 @@ class GitHubForge(Forge):
         GitHub has no direct endpoint for this; asking for one commit per
         page makes the `rel="last"` Link header point at the final (oldest)
         page, so this costs at most two requests regardless of history size.
-        GitLab's commits API can do this in one request instead
-        (`order_by=default&sort=asc`, first page) -- GitLabForge won't need
-        this Link-header trick at all.
+        GitLab sends no such header and ignores `sort=asc`; GitLabForge
+        bisects `until=` instead.
         """
         url = f"https://api.github.com/repos/{ref}/commits"
         try:
@@ -496,17 +526,25 @@ class GitHubForge(Forge):
         current caller already treats "unavailable" and "empty" the same
         way (falls back to {}).
         """
-        url = f"https://api.github.com/repos/{ref}/stats/participation"
+        data = await self._stats_get(client, f"https://api.github.com/repos/{ref}/stats/participation")
+        return data if isinstance(data, dict) else {}
+
+    async def _stats_get(self, client: httpx.AsyncClient, url: str):
+        """A /stats/ endpoint's body, or None. GitHub answers 202 while it
+        computes the statistics, which for a large repository can take
+        longer than one short retry -- then a busy project read as having
+        no commits or no contributor history."""
         try:
-            resp = await client.get(url, headers=self.github_headers)
-            if resp.status_code == 202:
-                await asyncio.sleep(3)
+            for attempt in range(_STATS_ATTEMPTS):
                 resp = await client.get(url, headers=self.github_headers)
+                if resp.status_code != 202:
+                    break
+                await asyncio.sleep(_STATS_RETRY_DELAY * (attempt + 1))
             if resp.status_code == 200:
                 return resp.json()
         except Exception as e:
-            logger.debug(f"Error fetching participation stats: {e}")
-        return {}
+            logger.debug(f"Error fetching {url}: {e}")
+        return None
 
     async def contributor_weekly_stats(self, client: httpx.AsyncClient, ref: str):
         """Per-contributor weekly commit history for the last year, or [].
@@ -517,18 +555,8 @@ class GitHubForge(Forge):
         passed through unchanged; only active_maintenance.py's abandonment
         analysis reads it today.
         """
-        url = f"https://api.github.com/repos/{ref}/stats/contributors"
-        try:
-            resp = await client.get(url, headers=self.github_headers)
-            if resp.status_code == 202:
-                await asyncio.sleep(3)
-                resp = await client.get(url, headers=self.github_headers)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data if isinstance(data, list) else []
-        except Exception as e:
-            logger.debug(f"Error fetching contributor stats: {e}")
-        return []
+        data = await self._stats_get(client, f"https://api.github.com/repos/{ref}/stats/contributors")
+        return data if isinstance(data, list) else []
 
     async def ci_runs(
         self, client: httpx.AsyncClient, ref: str, *,
@@ -798,37 +826,115 @@ class GitHubForge(Forge):
         return f"https://github.com/{ref}/{kind}/HEAD/{path}"
 
     async def version_tags(self, client: httpx.AsyncClient, ref: str) -> List[Dict[str, Any]]:
-        """See Forge.version_tags. One GraphQL query, dated by the annotated
-        tag or else its commit; needs a token, so returns [] without one."""
+        """See Forge.version_tags. GraphQL, dated by the annotated tag or
+        else its commit, newest commit first; pages on while the last page
+        still reached into the past year, so a project tagging weekly isn't
+        cut off at 50. Needs a token, so returns [] without one."""
         if "Authorization" not in self.github_headers:
             return []
         owner, repo = ref.split("/", 1)
-        query = """query($o:String!,$n:String!){repository(owner:$o,name:$n){
-          refs(refPrefix:"refs/tags/",first:50,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){
+        query = """query($o:String!,$n:String!,$after:String){repository(owner:$o,name:$n){
+          refs(refPrefix:"refs/tags/",first:100,after:$after,orderBy:{field:TAG_COMMIT_DATE,direction:DESC}){
+            pageInfo{hasNextPage endCursor}
             nodes{name target{__typename ... on Commit{committedDate}
               ... on Tag{tagger{date} target{... on Commit{committedDate}}}}}}}}"""
-        try:
-            resp = await client.post(
-                "https://api.github.com/graphql", headers=self.github_headers,
-                json={"query": query, "variables": {"o": owner, "n": repo}},
-            )
-        except Exception as e:
-            logger.warning(f"version_tags query failed for {ref}: {e!r}")
-            return []
-        if resp.status_code != 200:
-            return []
-        repo_data = (resp.json().get("data") or {}).get("repository") or {}
-        tags = []
-        for node in (repo_data.get("refs") or {}).get("nodes") or []:
-            name, target = node.get("name", ""), node.get("target") or {}
-            if not is_release_tag(name):
-                continue
-            date = ((target.get("tagger") or {}).get("date")
-                    or target.get("committedDate")
-                    or (target.get("target") or {}).get("committedDate"))
-            if date:
-                tags.append({"tag_name": name, "published_at": date, "from_tag": True})
+        year_ago = (datetime.now(timezone.utc) - timedelta(days=365)).isoformat()
+        tags: List[Dict[str, Any]] = []
+        after = None
+        for _ in range(_MAX_TAG_PAGES):
+            try:
+                resp = await client.post(
+                    "https://api.github.com/graphql", headers=self.github_headers,
+                    json={"query": query, "variables": {"o": owner, "n": repo, "after": after}},
+                )
+            except Exception as e:
+                logger.warning(f"version_tags query failed for {ref}: {e!r}")
+                break
+            if resp.status_code != 200:
+                break
+            refs = (((resp.json().get("data") or {}).get("repository") or {}).get("refs") or {})
+            oldest = None
+            for node in refs.get("nodes") or []:
+                name, target = node.get("name", ""), node.get("target") or {}
+                commit_date = (target.get("committedDate")
+                               or (target.get("target") or {}).get("committedDate"))
+                oldest = commit_date or oldest
+                if not is_release_tag(name):
+                    continue
+                date = (target.get("tagger") or {}).get("date") or commit_date
+                if date:
+                    tags.append({"tag_name": name, "published_at": date, "from_tag": True})
+            page = refs.get("pageInfo") or {}
+            if not page.get("hasNextPage") or not oldest or oldest < year_ago:
+                break
+            after = page.get("endCursor")
         return tags
+
+    async def branch_activity(self, client: httpx.AsyncClient, ref: str, since: str):
+        """See Forge.branch_activity. Two GraphQL queries: the branches'
+        tip dates, then commit counts for the _ACTIVE_BRANCHES most recently
+        committed ones plus the conventional development-branch names.
+        Sorted here, because ordering refs/heads by TAG_COMMIT_DATE on the
+        server doesn't put the newest first."""
+        owner, repo = ref.split("/", 1)
+        tips = await self._graphql(client, """query($o:String!,$n:String!){repository(owner:$o,name:$n){
+          defaultBranchRef{name}
+          refs(refPrefix:"refs/heads/",first:100){nodes{name target{... on Commit{committedDate}}}}}}""",
+                                   {"o": owner, "n": repo})
+        if not tips:
+            return COLLECTION_GAP
+        repo_data = tips.get("repository") or {}
+        default = (repo_data.get("defaultBranchRef") or {}).get("name")
+        dated = sorted(((n.get("target") or {}).get("committedDate") or "", n.get("name"))
+                       for n in (repo_data.get("refs") or {}).get("nodes") or [])
+        names = [name for _, name in reversed(dated)][:_ACTIVE_BRANCHES]
+        for name in (default, *_DEVELOPMENT_BRANCHES):
+            if name and name not in names:
+                names.append(name)
+        fields = " ".join(
+            f'b{i}:ref(qualifiedName:{json.dumps("refs/heads/" + name)}){{name target{{... on Commit{{'
+            f'committedDate history(since:$since){{totalCount}}}}}}}}'
+            for i, name in enumerate(names))
+        data = await self._graphql(
+            client, f"query($o:String!,$n:String!,$since:GitTimestamp!){{repository(owner:$o,name:$n){{{fields}}}}}",
+            {"o": owner, "n": repo, "since": since})
+        if not data:
+            return COLLECTION_GAP
+        branches = []
+        for node in (data.get("repository") or {}).values():
+            target = (node or {}).get("target") or {}
+            if target.get("committedDate"):
+                branches.append({
+                    "name": node.get("name"),
+                    "last_commit_date": target["committedDate"],
+                    "commits_since": (target.get("history") or {}).get("totalCount", 0),
+                })
+        return {"default_branch": default, "branches": branches}
+
+    async def branch_commit_dates(
+        self, client: httpx.AsyncClient, ref: str, branch: str, since: str, *, limit: int = 1000
+    ):
+        """See Forge.branch_commit_dates. GraphQL commit history, 100 a page."""
+        owner, repo = ref.split("/", 1)
+        query = """query($o:String!,$n:String!,$b:String!,$since:GitTimestamp!,$after:String){
+          repository(owner:$o,name:$n){ref(qualifiedName:$b){target{... on Commit{
+            history(since:$since,first:100,after:$after){
+              pageInfo{hasNextPage endCursor} nodes{committedDate}}}}}}}"""
+        dates: List[str] = []
+        after = None
+        while len(dates) < limit:
+            data = await self._graphql(client, query, {"o": owner, "n": repo, "b": f"refs/heads/{branch}",
+                                                       "since": since, "after": after})
+            if not data:
+                return dates or COLLECTION_GAP
+            history = ((((data.get("repository") or {}).get("ref") or {}).get("target") or {})
+                       .get("history") or {})
+            dates += [n["committedDate"] for n in history.get("nodes") or [] if n.get("committedDate")]
+            page = history.get("pageInfo") or {}
+            if not page.get("hasNextPage"):
+                break
+            after = page.get("endCursor")
+        return dates[:limit]
 
     async def _graphql(
         self, client: httpx.AsyncClient, query: str, variables: Dict[str, Any],

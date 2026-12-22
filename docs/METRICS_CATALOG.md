@@ -102,20 +102,37 @@ shown only when it is above zero.
 
 | Rendered metric | Source | In the Citation Score? |
 |---|---|---|
-| Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's DOIs, and Semantic Scholar's citation count (by DOI, or by title when there is no DOI) | Yes, 40% |
-| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched) | Yes, 20% |
-| DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record | Yes, 10% |
+| Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count for the first DOI | Yes, 40% |
+| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched). Not collected when over 10,000 papers match the name: a name that common is an ordinary word | Yes, 20% |
+| DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record; no row, and not scored, when it has none | Yes, 10% |
 | GitHub (or GitLab) Stars | Forge API | No, context only |
-| GitHub (or GitLab) Forks | Forge API | No row of its own in the score, but see Dependent Packages below |
-| Reverse-Dependency Analysis | ecosyste.ms package registries: dependent packages and repositories (from 4.2.7's data) | No, evidence only |
+| GitHub (or GitLab) Forks | Forge API | No, context only |
+| Reverse-Dependency Analysis | ecosyste.ms package registries and Spack (from 4.2.7's data): the largest dependent-package count across registries, plus dependent repositories when any were found | The package count is Dependent Packages, 30% |
 | Package-Manager Downloads | ecosyste.ms package registries, per registry (from 4.2.7's data) | No, evidence only |
 | Citation Score | Computed, see below | (the composite) |
 
-**Dependent Packages** is the fourth input to the Citation Score (30%). GitHub
-and GitLab expose no "used by" count, so it is the repository's **fork count**.
-It has no row of its own, since the Forks row already shows that number; the
-real reverse dependencies are the Reverse-Dependency Analysis row, which is not
-part of the score.
+**The software's papers** are every DOI the project declares, wherever it
+declares it: the catalog entry's `doi` and `dois` (see
+[PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)); CITATION.cff in any casing (its own
+DOI, `preferred-citation` and `references`); a CITATION/CITATIONS `.md`/`.bib`
+file at the root; and the README -- DOIs in a section headed "Citation",
+"Citing", "How to cite" and the like, on a line that names the package, or in
+a Zenodo DOI badge. Other README DOIs (background reading, applications) are
+not counted. Up to 10 DOIs are used.
+
+To these OpenAlex adds up to 5 papers titled "*name*: …" ("Tool: A
+Compilation Framework…") from a
+search on the package name -- the form most software papers take, and the
+only way to find a paper the project doesn't declare. A title that merely
+contains the name doesn't count ("ACRONYM models for developmental toxicity"
+isn't about a package named ACRONYM), and case must match unless the catalog name is all lower case.
+The evidence says when the count rests on a title match; declaring the papers
+makes it exact.
+
+**Dependent Packages** is the fourth input to the Citation Score (30%): the
+dependent-package count the Reverse-Dependency Analysis row shows, from 4.2.7
+Collaboration's registry lookups. It is 0 for a package in no registry, and
+not collected when 4.2.7 didn't run. Forks are shown but not scored.
 
 #### How the Citation Score is calculated
 
@@ -124,15 +141,16 @@ Each input is first put on a 0–100 scale:
 | Input | Scale | Examples |
 |---|---|---|
 | Formal Citations (*n*) | 100 × log₁₀(*n*+1) / log₁₀(101), capped at 100 | 1 → 15, 10 → 52, 100+ → 100 |
-| Dependent Packages, i.e. forks (*n*) | the same log scale | 10 → 52, 100+ → 100 |
+| Dependent Packages (*n*) | the same log scale | 10 → 52, 100+ → 100 |
 | Informal Mentions (*n*) | 2 × *n*, capped at 100 | 5 → 10, 50+ → 100 |
 | DOI Resolutions (*n*) | 100 × log₁₀(*n*+1) / log₁₀(1001), capped at 100 | 10 → 35, 100 → 67, 1000+ → 100 |
 
 The Citation Score is the weighted sum: 0.40 × Formal Citations + 0.30 ×
 Dependent Packages + 0.20 × Informal Mentions + 0.10 × DOI Resolutions, on a
 0–100 scale. An input that couldn't be collected this run (Semantic Scholar
-rate-limited, say) is left out and the remaining weights are rescaled to add up
-to 1, so a gap isn't scored as zero. A fork lookup that fails reads as 0 forks.
+still refusing after its retries, say), or that doesn't apply (no Zenodo record
+for DOI Resolutions), is left out and the remaining weights are rescaled to add
+up to 1, so a gap isn't scored as zero.
 
 The weights can be changed under `metric_weights.impact_metrics.citation.sub_metrics`
 in the orchestrator config; the defaults above are in
@@ -161,7 +179,7 @@ literature. See "Remaining work" in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Enhanced Document Detection | ✅ | ≥2 of CoC / Governance / Contributing found | CODE_OF_CONDUCT / GOVERNANCE / CONTRIBUTING files at the root, `.github/`, `docs/`, or deeper in the project's own top-level documentation tree (`docs/source/…`, `src/docs/…`); contributor guidelines may also be a README "Contributing" section that describes a process (fork/branch/pull request/issues/style/tests/review). Documents still missing are looked for in the owner's `governance` and `.github` repositories |
+| Enhanced Document Detection | ✅ | ≥2 of CoC / Governance / Contributing found | CODE_OF_CONDUCT / GOVERNANCE / CONTRIBUTING files (`.md`, `.markdown`, `.rst`, `.txt` or no extension) at the root, `.github/`, `docs/`, or deeper in the project's own top-level documentation tree (`docs/source/…`, `src/docs/…`); contributor guidelines may also be a README "Contributing" section that describes a process (fork/branch/pull request/issues/style/tests/review). Documents still missing are looked for in the owner's `governance` and `.github` repositories |
 | Governance Keyword Analysis | ✅ | ≥2 of 4 concept groups (decision process, defined roles, membership lifecycle, conflict resolution) found in the text | read from the full governance/CoC/contributing documents |
 | OpenSSF Badge Integration | ✅ | the OpenSSF Scorecard's overall score is ≥7/10; with no Scorecard, a Best Practices badge at 100% | When a Scorecard exists (`api.securityscorecards.dev`) the row is labelled *OpenSSF Scorecard* and lists each check scoring below 7/10. Without one, a `bestpractices.dev` badge entry is shown instead, labelled *OpenSSF Best Practices Badge*. An override keyed "OpenSSF Badge Integration" therefore applies only when neither exists. With neither a Scorecard nor a badge entry the row reads "No OpenSSF Scorecard found ✗"; only a failed lookup reads "Unavailable this run" |
 | CHAOSS Governance Metrics | ✅ | weighted score ≥60/100 | [`chaoss_governance.py`](../collectors/ecosystem/chaoss_governance.py) — weighted 0–100 health score, with a per-category breakdown (popularity 15%, docs 20%, time-to-close 15%, issue age 10%, PR closure ratio 15%, release frequency 15%, issue inclusivity 10%). A category that couldn't be measured is dropped from both the score and its weight, not counted as 0 |
@@ -187,10 +205,10 @@ three)
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Enhanced License Detection | ✅ | a license is identified, from the API or the text fallback | the forge's license API and SPDX identifier. When it returns `NOASSERTION`, "Other" or nothing, falls back to the licence named in the text, then the licence's standard clauses reproduced without a name, then the licence declared in CITATION.cff |
+| Enhanced License Detection | ✅ | a license is identified, from the API or the text fallback | the forge's license API and SPDX identifier (on GitLab, which gives no SPDX id, its license key). When it returns `NOASSERTION`, "Other" or nothing, falls back to the licence named in the text (a bare "BSD License" refined by its clauses), then the licence's standard clauses reproduced without a name, then the licence declared in CITATION.cff |
 | Automated FAIR4RS Assessment | ✅ | ≥3 of the 4 FAIR4RS principles satisfied: **Findable** (a DOI in CITATION.cff, or `.zenodo.json` / `zenodo.json`), **Accessible** (a license identified), **Interoperable** (a CITATION.cff exists, or `codemeta.json`), **Reusable** (a license identified **and** ≥1 release, or a version tag among the 20 most recent tags) | each principle is an AND/OR of independently-fetched signals; one that couldn't be fully checked (a gap on one signal, with the others not yet enough to decide it either way) is excluded rather than counted against the total |
-| OSI License Validation | ✅ | the license is one of the 12 OSI-approved licenses the framework knows (`KNOWN_LICENSES` in [`licensing.py`](../collectors/ecosystem/licensing.py): MIT, Apache-2.0, GPL-2.0/3.0, LGPL-2.1/3.0, BSD-2/3-Clause, MPL-2.0, AGPL-3.0, Unlicense, ISC) | any other license reads "Unknown" ✗; a family resolved from the text counts as approved |
-| License Exception Handling | ✅ | a license family is identified — from the API, or recovered by the fallbacks above when the API can't name it | plus exception / extra-terms markers surfaced as detail |
+| OSI License Validation | ✅ | the license is one of the 13 OSI-approved licenses the framework knows (`KNOWN_LICENSES` in [`licensing.py`](../collectors/ecosystem/licensing.py): MIT, Apache-2.0, GPL-2.0/3.0, LGPL-2.1/3.0, BSD-2/3-Clause, MPL-2.0, AGPL-3.0, Unlicense, ISC, HPND) | any other license reads "Unknown" ✗; a family resolved from the text counts as approved |
+| License Exception Handling | ✅ | a license family is identified — from the API, or recovered by the fallbacks above when the API can't name it | plus exception / extra-terms markers surfaced as detail (dual licensing means an explicit "dual-licensed" or "licensed under either …", not the GPL's "either version 3 of the License"). Markers are looked for outside the body of a standard licence the file reproduces (`TERMS AND CONDITIONS` … `END OF TERMS AND CONDITIONS`, MPL's sections), whose own wording says "additional terms"; multiple holders means 3 or more `Copyright <year>/(c)` notices other than the licence's own |
 | FAIR Metadata Assessment | ✅ | ≥4 of 6 citation fields present (title, authors, version, license, repository-code, DOI) | CITATION.cff; without one, BibTeX entries in a root-level citation file (`CITATION.bib`, `CITATIONS.md`, …) or under the README's Citation / How to cite heading. BibTeX fields are scored here only — not in FAIR4RS, since a cited paper's DOI identifies the paper, not the software |
 
 **GitHub returns `NOASSERTION` for any licence it cannot match verbatim.** HDF5's
@@ -207,12 +225,12 @@ for every other project with a modified licence.)
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Commit Activity Pattern Analysis | ✅ | >0 commits in the last 52 weeks | `/stats/participation`, 52-week series |
-| Maintenance Mode Indicator Detection | ✅ | not archived, and no maintenance-mode keywords in the description | `archived` flag + description keywords |
+| Commit Activity Pattern Analysis | ✅ | Active: >0 commits in the last 52 weeks, at least one in the last 6 months, and not archived (otherwise Sporadic, Inactive or Archived) | `/stats/participation`, 52-week series, on the most active branch: another branch with more than twice the default branch's commits in the year (gitflow's develop) is measured instead, from its commit history |
+| Maintenance Mode Indicator Detection | ✅ | no warnings: not archived, no maintenance-mode keywords, pushed (any branch) within the last 365 days — the same test as 4.2.10's Maintenance Mode Detection | `archived` flag, description keywords, `pushed_at` |
 | Activity Trend Monitoring | ✅ | last 13 weeks' commit volume is stable or increasing vs. the previous 13 | `/stats/participation` |
-| Release Pattern Assessment | ✅ | ≥1 release in the last year | `/releases`, plus version tags without a Release object (dated by the annotated tag or its commit; release candidates, alphas, betas and `<name>-YYYY-MM-DD` compatibility snapshots excluded) |
-| Multi-Channel Communication Activity | ✅ | ≥2 of: Discussions, wiki, GitHub Issues, mailing list, chat, forum, help-desk link in the README | Discussions flag; wiki only if it has pages (GitHub's `has_wiki` flag is on by default); issue tracker only if ≥5 issues opened in the last year came from outside the maintainer group (up to 500 scanned); links detected in the README |
-| Contributor Abandonment Forecasting | ✅ | departure rate ≤50% (unmeasurable if there's no prior-year contributor history to compare against) | contributors active in the prior 52 weeks who committed nothing in the last 52, from `/stats/contributors` |
+| Release Pattern Assessment | ✅ | ≥1 release in the last year | `/releases` (paged until a year back), plus version tags without a Release object (every tag from the last year). Each is dated by when the version came out: a Release object by the earlier of its publish date and its tagged commit's date (so a history back-filled as Release objects isn't counted as this year's), a tag by the annotated tag or its commit. Drafts, pre-releases, release candidates, alphas, betas, dated snapshots (`<name>-YYYY-MM-DD`, `vstable_YYYY_MM_DD`, a `.YYYYMMDD` build stamp, nightly) and post-release aliases (`1.0.1.post0`) are excluded from the count and the latest release |
+| Multi-Channel Communication Activity | ✅ | ≥2 of: Discussions, wiki, GitHub Issues, mailing list, chat, forum, help-desk link in the README | Discussions flag; wiki only if it has pages (GitHub's `has_wiki` flag is on by default); issue tracker only if ≥5 issues or pull requests opened in the last year came from outside the maintainer group (same outsider test as 4.2.4's Community Participation; up to 500 of each scanned); links detected in the README, where a link counts only if its URL names the project (owner, repository or package name) or is a chat invite — a link to someone else's forum (mpi-forum.org, an openreview.net/forum citation) isn't the project's channel |
+| Contributor Abandonment Forecasting | ✅ | departure rate ≤50% (unmeasurable if there's no prior-year contributor history to compare against; "Unavailable this run" when GitHub doesn't return the statistics) | contributors active in the prior 52 weeks who committed nothing in the last 52, from `/stats/contributors`; bots excluded |
 
 ### 4.2.4 Engagement
 **Path:** `ecosystem/engagement`
@@ -220,13 +238,20 @@ for every other project with a modified licence.)
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Response Time Tracking | ✅ | median time to first response < 168 hours (1 week) | `/issues`, time to first response |
+| Response Time Tracking | ✅ | median time to first response < 168 hours (1 week) | `/issues`, time to the first comment by someone other than a bot or the issue's author |
 | Issue Resolution Analysis | ✅ | median time to close < 720 hours (30 days), over up to 100 of the newest issues opened between a year ago and 30 days ago; still-open issues count as unresolved | search API, fixed cohort — not the recently-updated sample, which only sees recent closures of any age |
 | Pull Request Flow Assessment | ✅ | merge rate > 50% | `/pulls`, median cycle time |
 | Support Request Closure Analysis | ✅ | issues opened per issue closed between a year ago and 30 days ago < 2.0 | search API totals for that window (the report's "closed versus opened ... over time") |
 | Engagement Quality Metrics | ✅ | median comments per issue ≥2 | discussion issues only: maintainer-filed issues with no comments are left out |
 | Communication Pattern Analysis | ✅ | ≥70% of issues answered within a week | discussion issues only, as above |
-| Community Participation Assessment | ✅ | ≥15% of issues and PRs opened by non-maintainers (`author_association`) | discussion issues only, as above |
+| Community Participation Assessment | ✅ | ≥15% of issues and PRs opened from outside the maintainer group | discussion issues only, as above. The maintainer group is the owners, members and collaborators (`author_association`) plus the committers behind 80% of the commits, each with at least 2% of them (`/contributors`), since GitHub reports a private organization member as a mere CONTRIBUTOR to an unprivileged token; bots are never outsiders |
+
+On GitLab, issue comments and project members can't be read without a token
+(gitlab.com and gitlab.kitware.com answer 401). Response Time Tracking and
+Communication Pattern Analysis then read "Unavailable this run", and so does
+Community Participation Assessment, since GitLab marks maintainers by
+project membership. Set the host's token under `api_credentials.gitlab` in
+`config/orchestrator.yaml` to measure them.
 
 **The issue sample was silently 4 items.** GitHub's `/issues` endpoint returns
 pull requests too and offers no way to exclude them, so one page of 30 yielded
@@ -252,7 +277,7 @@ ADIOS2 53%, zfp 93%.
 | Contributor Retention Analysis | ✅ | ≥50% of new contributors made ≥2 commits | share of newcomers with ≥2 commits; no mark with fewer than 3 newcomers, or when newcomers aren't measurable |
 | Contributor Lifecycle Mapping | ✅ | ≥3 repeat contributors (5+ commits) | one-time (1) / casual (2–4) / repeat (5+) buckets from `/contributors`; not measurable when that list is cut off |
 | Contribution Type Diversity | 🔲 | — | non-code contributions aren't recorded in the repo |
-| Good First Issue Effectiveness | ✅ | ≥1 **open** issue with a newcomer label | the repository's own labels matching good-first / help-wanted / newcomer / beginner / first-timer / starter / up-for-grabs / easy (e.g. `is:good-first-issue`, `difficulty: easy`); the common names if none match; search API counts |
+| Good First Issue Effectiveness | ✅ | ≥1 **open** issue with a newcomer label | the repository's own labels matching good-first / newcomer / beginner / first-timer / starter / easy (e.g. `is:good-first-issue`, `difficulty: easy`); the common names if none match; search API counts. "help wanted" isn't a newcomer label and isn't counted |
 | External Event Participation | 🔲 | — | needs conference programmes |
 | Training Material Integration | 🔲 | — | needs course syllabi |
 | Onboarding Infrastructure Assessment | ✅ | ≥3 of 4: Contributing guide, issue template, PR template, getting-started guide | Contributing guide and getting-started guide also found in the project's own docs tree, a top-level tutorial directory, or a README section (a Contributing section must describe a process) |
@@ -329,8 +354,8 @@ only 9 packages); both are real evidence of ecosystem integration.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Enhanced Funding Documentation Analysis | ✅ | a funding file exists, **or** ≥1 award reference or funder acknowledgment found | FUNDING.yml / funding.json; award numbers in the README, root NOTICE/ACKNOWLEDGMENTS/FUNDING/COPYRIGHT files, and the docs landing and acknowledgments pages, in formats used by US (DOE, NNSA, NSF, NIH, DoD), EU/ERC, UKRI, DFG, ANR, NSERC, JSPS/JST, ARC, NSFC, SNSF and Wellcome awards, or given in context ("grant agreement No …", "project number …"); funders named in a funding sentence or under an Acknowledgments/Funding heading (Markdown or reStructuredText) |
-| Institutional Affiliation Tracking | ✅ | ≥3 distinct organizations found | `company` field of the top 25 contributors' GitHub profiles, as it reads today: a contributor who has changed employers counts for the new one, and individual and institutional contributions aren't told apart |
+| Enhanced Funding Documentation Analysis | ✅ | a funding file exists, **or** ≥1 award reference or funder acknowledgment found | FUNDING.yml / funding.json; award numbers in the README, root NOTICE/ACKNOWLEDGMENTS/FUNDING/COPYRIGHT/LICENSE/COPYING files, and the docs funding, acknowledgments and landing pages, in formats used by US (DOE, NNSA, NSF, NIH, DoD), EU/ERC, UKRI, DFG, ANR, NSERC, JSPS/JST, ARC, NSFC, SNSF and Wellcome awards, or given in context ("grant agreement No …", "project number …"); funders named in a funding sentence, a sentence naming a DOE funding program (SciDAC), or under an Acknowledgments/Funding heading (Markdown or reStructuredText) |
+| Institutional Affiliation Tracking | ✅ | ≥3 distinct organizations found | `company` field of the top 25 contributors' GitHub profiles (bots and AI coding agents such as `claude` and Copilot left out), as it reads today: a contributor who has changed employers counts for the new one, and individual and institutional contributions aren't told apart |
 | NIH R50 Award Tracking | 🔲 | — | NIH RePORTER API is public and unauthenticated — a Tier 2 win, not yet wired |
 | Corporate Sponsorship Detection | ✅ | ≥1 declared funding platform, **or** the repository is organization-owned | |
 | Funding Portfolio Analysis | ✅ | ≥2 distinct sources (funding platforms, award references, and acknowledged funders not already represented by an award) | |
@@ -339,6 +364,13 @@ only 9 packages); both are real evidence of ecosystem integration.
 > "HDFGroup" and "The HDFgroup" count as one organization. Without that the
 > free-text `company` field inflates the diversity figure — HDF5 read as 5
 > organizations instead of its actual 3.
+> The field is also split on commas, semicolons and bars, a split-off
+> corporate form ("Kitware, Inc.") or US state is dropped, "role @ Org"
+> yields Org, and @-handles after a name (GitHub organizations the person
+> belongs to) are ignored. Corporate suffixes and Lab/Laboratory are folded,
+> and a short alias table merges acronyms and former names (ORNL, LLNL, LBNL,
+> SNL, ANL, LANL, AWS/Amazon, Meta/Facebook …). Each person counts once per
+> organization.
 
 ### 4.2.9 Institutional & Organizational Support
 **Path:** `ecosystem/institutional_support`
@@ -365,19 +397,28 @@ already fetched for 4.2.3. Costs **zero additional API calls**.
 | Contributor Viability Assessment | ✅ | bus factor ≥3 (same threshold as 4.3.6's Knowledge Distribution Analysis, so the same number can't read healthy in one section and at-risk in another; 4.2.3 shows it unscored) | |
 | Maintenance Mode Detection | ✅ | no warnings: not archived, no maintenance-mode keywords, pushed within the last 365 days | archived flag, description keywords, days since last push |
 | Community Health Trends | ✅ | 52-week commit trend is stable or increasing | |
-| Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
+| Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Dormant (under 5 yrs, no release in the year and no commit in 6 months), Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
+
+On GitLab the weekly commit counts are built by paging the last two years of
+commits (about 140 requests on the busiest project); if paging stops short of the year the
+counts read "at least". GitLab's contributors endpoint tallies only the newest
+2,000 non-merge commits, so on a busy project the contributor count, bus
+factor and top-contributor share cover months, not the whole history; the
+rows then say "in the latest 2,000 commits".
 
 **Project age reports both dates**, because for a migrated project they differ
 by decades and neither alone is honest:
 
 - **First commit** — the age of the code history. Found via the `rel="last"`
   Link header on `/commits?per_page=1`, so it costs two requests regardless of
-  history size. Reset by a history rewrite.
-- **GitHub repository creation** — `created_at`. Understates any project that
-  moved to GitHub from another VCS.
+  history size. GitLab sends no such header and ignores `sort=asc`, so there
+  the date is found by bisecting `until=` (about 16 one-commit requests).
+  Reset by a history rewrite.
+- **Repository creation** — `created_at` on GitHub or GitLab. Understates any
+  project that moved to its current host from another VCS or forge.
 
 Lifecycle staging uses the longer of the two. HDF5 renders as
-`first commit 1997-07-30 (29.1 yrs); GitHub repo created 2020-04-24 (6.3 yrs)`
+`first commit 1997-07-30 (29.1 yrs); repository created 2020-04-24 (6.3 yrs)`
 — a 23-year gap. A repo created empty has its first commit land *after*
 creation (zfp, by one day), so the repo date is sometimes the longer span.
 
@@ -409,9 +450,9 @@ the CI workflow definitions.
 |---|---|---|---|
 | Advanced Static Analysis | ✅ | ≥1 defect-finding tool found (Sonar, Coverity, cppcheck, Semgrep, clang-tidy, scan-build, Flawfinder, sanitizers; mypy, Pyright, Bandit for Python; hosted services CodeFactor, Codacy, SonarCloud, DeepSource, Coverity Scan) | configs and analysis workflows, plus a README badge for this repository for hosted services, which leave no config file; style linters (ruff, black, flake8) deliberately not counted |
 | Enhanced Security Analysis | ✅ | CodeQL runs, from a workflow file or GitHub's default setup (enabled in repository settings, no file in the tree); on GitLab, the SAST template is included in `.gitlab-ci.yml` | workflow files; Actions workflows list for default setup |
-| CERT Guidelines Compliance | ✅ | ≥1 hardening indicator found (warnings-as-errors, fortify source, stack protector, sanitizers, explicit CERT/MISRA reference) | hardening flags, sanitizers and explicit CERT/MISRA references. Not applicable (excluded, not failed) when none are found and the primary language is one CERT has no standard for (Python, R, Julia, JavaScript/TypeScript, MATLAB, notebooks) |
+| CERT Guidelines Compliance | ✅ | ≥1 hardening indicator found (warnings-as-errors, fortify source, stack protector, sanitizers, explicit CERT/MISRA reference) | hardening flags, sanitizers and explicit CERT/MISRA references; commented-out lines (`#`, `dnl`) and options set to OFF don't count as settings. Not applicable (excluded, not failed) when none are found, the primary language is one CERT has no standard for (Python, R, Julia, JavaScript/TypeScript, MATLAB, notebooks), and C/C++ is under 25% of the code in the forge's language breakdown (notebooks left out of the total) |
 | Test Coverage Excellence | ✅ | ≥80% line coverage | Codecov v2 public API. With no Codecov project, "Unavailable" (unscored) rather than failed: coverage measured offline or kept private can't be told apart from none. The row says when CI shows coverage being measured (`--coverage`, gcovr/lcov, pytest-cov, Coveralls, a Coverage build) |
-| Reliability Trend Analysis | ✅ | defect volume over the last 52 weeks is not significantly higher than the prior 52 weeks: over 1.25× **and** a one-sided binomial p < 0.05 counts as increasing; a rise within normal variation counts as stable. Unmeasurable below 5 total defects across both windows | defect reports over two 52-week windows, by issue type first then label. Only GitHub-filed reports are visible; defects reported by email or mailing list aren't |
+| Reliability Trend Analysis | ✅ | defect volume over the last 52 weeks is not significantly higher than the prior 52 weeks: over 1.25× **and** a one-sided binomial p < 0.05 counts as increasing; a rise within normal variation counts as stable. Unmeasurable below 5 total defects across both windows | defect reports over two 52-week windows; an issue with a Bug/Defect type or a defect label (the repository's own, else common spellings including scoped `type::bug`) counts once. Only GitHub-filed reports are visible; defects reported by email or mailing list aren't |
 
 Codecov's `api.codecov.io/api/v2/{provider}/{owner}/repos/{repo}/` (`github`
 or `gitlab`) is public and unauthenticated for public repos. Repos with no active Codecov integration
@@ -426,7 +467,7 @@ and rejected — its public JSON endpoint returns HTTP 403 to non-browser client
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| CI/CD Effectiveness Assessment | ✅ | ≥1 of 6 checks met: average workflow run under 1 hour; workflow success rate over 60%; ≥1 deployment a year (dropped from the count when the repository records no deployments); ≥1 release a year; average failed run under 1 hour; average PR cycle time under 168 hours | workflow runs, deployments, releases and pull requests from the forge API |
+| CI/CD Effectiveness Assessment | ✅ | ≥1 of 6 checks met: average workflow run under 1 hour; workflow success rate over 60%; ≥1 deployment a year (dropped from the count when the repository records no deployments); ≥1 release a year; average failed run under 1 hour; average PR cycle time under 168 hours. Scores 0 when the repository has no CI configuration (`.github/workflows/*.yml`, or `.gitlab-ci.yml` on GitLab) | workflow runs, deployments, releases and pull requests from the forge API. Run time and time to failure are measured on the default branch, or on every branch when the default branch has no runs |
 | Testing Framework Excellence | ✅ | ≥2 of 4: test directory (at the root, or the shallowest `test/`/`tests/`/`testing/`/`unit_test(s)/` outside vendored and hidden trees), build-system test target (CTest config or `enable_testing`, an automake `TESTS`/`check-local` target, an fpm project with `test/`, or CI running `ctest` / `make check|test` / `fpm test`), pytest (config, `conftest.py`, or CI running pytest), unit-test framework | CI YAML comments are ignored |
 | Code Review Quality Analysis | ✅ | ≥70% of the merged PRs among the 50 most recently updated closed PRs had ≥1 review | PRs whose review lookup failed are left out; no merged PRs leaves the row unmarked |
 | Development Tool Integration | ✅ | ≥2 of 4: pre-commit hooks, formatter config, linter config, Dependabot/Renovate config | pre-commit hooks also as a committed git hook (`githooks/pre-commit`, `.husky/pre-commit`); formatter (clang-format, cmake-format, gersemi, fprettify, yapf, prettier, rustfmt, JuliaFormatter, astyle, uncrustify) and linter (clang-tidy, flake8, pylint, ruff, mypy, eslint, lintr, cpplint, cppcheck) configs anywhere outside vendored code, or as `[tool.*]` / `[flake8]` sections in pyproject.toml, setup.cfg or tox.ini |
@@ -439,16 +480,16 @@ and rejected — its public JSON endpoint returns HTTP 403 to non-browser client
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | FAIR4RS Compliance Assessment | ✅ | any of CITATION.cff, codemeta.json, `.zenodo.json` found | |
-| Containerization Excellence | ✅ | any of Dockerfile, Containerfile, docker-compose file, Singularity/Apptainer definition found | |
-| Version Control Best Practices | ✅ | ≥1 of the last 5 releases (or tags, if no releases exist) follows a recognized versioning scheme: semantic versioning, calendar versioning (YY.MM), plain major.minor, or a compact date | `/releases`, falling back to `/tags`; a project-name prefix is stripped and `-`/`_` read as dots |
-| Environment Management | ✅ | any dependency-pinning file found (`requirements.txt`, `poetry.lock`, `conda-lock.yml`, `package-lock.json`, `Cargo.lock`, `uv.lock`, Julia `Manifest.toml`, `renv.lock`, `pixi.lock`, etc.), a root manifest that constrains dependency versions (`pyproject.toml` dependencies, `fpm.toml` tag/rev, Julia `[compat]`), Dependabot configured for the software's own packages (not only CI actions), **or** an environment specification (Spack `spack.yaml`/`spack.lock` or an in-repo Spack recipe, conda `environment*.yml`, Nix, pixi, `.devcontainer`, uberenv config) | the report's "dependency management practices, environment specification completeness" |
+| Containerization Excellence | ✅ | any of Dockerfile, Containerfile, docker-compose file, Singularity/Apptainer definition found; failing those, a published image the README tells users to pull or run (`docker pull ghcr.io/…`), or the project's Spack recipe in the E4S container image environment (the same E4S rule as 4.3.5 Container Availability) | |
+| Version Control Best Practices | ✅ | ≥1 of the 5 newest releases follows a recognized versioning scheme: semantic versioning, calendar versioning (YY.MM), plain major.minor, or a compact date | `/releases` plus dated version tags that have no release object (as in 4.2.3), newest first; with neither, the first tags `/tags` lists. A project-name prefix is stripped and `-`/`_` read as dots |
+| Environment Management | ✅ | any root lockfile found (`poetry.lock`, `Pipfile.lock`, `uv.lock`, `pdm.lock`, `conda-lock.yml`, `pixi.lock`, `package-lock.json`, `yarn.lock`, `Gemfile.lock`, `Cargo.lock`, `go.sum`, Julia `Manifest.toml`, `renv.lock`, or a `requirements.txt` in which every requirement is pinned with `==` — the same list 4.3.8 reads), a root manifest that constrains dependency versions (`pyproject.toml` dependencies, `fpm.toml` tag/rev, Julia `[compat]`), Dependabot configured for the software's own packages (not only CI actions), **or** an environment specification (Spack `spack.yaml`/`spack.lock` or an in-repo Spack recipe, conda `environment*.yml`, Nix, pixi, `.devcontainer`, uberenv config) | the report's "dependency management practices, environment specification completeness" |
 | Reproducibility Documentation | ✅ | any of an install/build guide, release notes, or environment spec (`environment.yml`, `spack.yaml`, devcontainer) found | |
 
-Each row is a plain pass or fail. Separately, the collector combines its five
-categories into one percentage for the Quality dimension score (containers
-20%, dependency pinning 30%, FAIR4RS metadata 20%, docs 15%, versioning 15%);
-a category that couldn't be measured at all (every candidate path gapped) is
-dropped and the remaining weights renormalized, not counted as 0.
+Each row is a plain pass or fail, and passes on any one of its alternatives.
+The collector's percentage for the Quality dimension score is the share of
+the five rows that pass, so it always agrees with the section's "Score: x/5";
+a row that couldn't be measured (its files couldn't be read) is left out
+rather than counted as 0.
 
 ### 4.3.4 Usability
 **Path:** `quality/usability`
@@ -480,11 +521,18 @@ ecosyste.ms a second time for the same answer.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Portable Build System Detection | ✅ | any of CMake, Spack recipe, Conda recipe, Autoconf, Makefile found at the root; failing those, Meson, the Fortran Package Manager, a Spack recipe or environment elsewhere in the tree, a CMake/configure build one directory down (`llvm/`, `src/`), a root install script, or a pip-installable Python package (`setup.py`, or `pyproject.toml` with `[project]`/`[build-system]`) | docs, test, example and template directories are ignored |
-| Container Availability Assessment | ✅ | any of Dockerfile, Singularity/Apptainer definition found, **or** the project's Spack recipe is in the E4S container image environment | E4S builds its Docker/Singularity images (ecpe4s/e4s-cpu) from `environments/x86_64/gnu/cpu/spack.yaml` in E4S-Project/e4s; the recipe is found as for Collaboration (repository name, or the recipe whose URLs are this repository). 4.3.3 Containerization still requires a recipe in the repository. |
-| Architecture Compatibility Analysis | ✅ | ≥1 non-x86 CPU architecture (ARM64, POWER, RISC-V, s390x) or GPU accelerator target (CUDA, ROCm/HIP, SYCL) in CI — x86-64 alone doesn't count | GitHub workflows plus GitLab CI config kept in the repo (`.gitlab-ci.yml`, `.gitlab/`); Apple Silicon macOS runners (`macos-14`+, `macos-latest`) count as ARM64; GPU targets from build configuration only (Spack variants, CMake options, GPU arch targets, vendor images, GPU model names in runner labels, Kokkos architecture names) |
-| Platform Documentation Evaluation | ✅ | ≥2 platform families named in the README | also the two shallowest install guides and the two shallowest getting-started / platform-requirements pages |
-| Deployment Environment Testing | ✅ | ≥2 distinct OS families across CI runner labels (GitHub-hosted labels, and the OS labels of self-hosted runners); no mark when it falls short and some CI runs on runners whose OS the configuration doesn't state (hardware-labelled self-hosted runners, a matrix variable with no standard labels in the file, GitLab CI, Jenkins, Travis, Azure, CircleCI, Buildkite) | [`deployment_environments.py`](../collectors/quality/deployment_environments.py) |
+| Portable Build System Detection | ✅ | any of CMake, Spack recipe, Conda recipe, Autoconf, Makefile found at the root, or a CMakeLists.txt / configure.ac one directory down, or a Spack recipe or environment anywhere; failing those, Meson, the Fortran Package Manager, a configure script, a root install script, or a pip-installable Python package (`setup.py`, or `pyproject.toml` with `[project]`/`[build-system]`) | docs, test, example and template directories are ignored; one directory down, the directory the repository is named for (`tool/` in tool-project) or `src/` is named first |
+| Container Availability Assessment | ✅ | any of Dockerfile, Singularity/Apptainer definition found, **or** the project's Spack recipe is in the E4S container image environment | E4S builds its Docker/Singularity images (ecpe4s/e4s-cpu) from `environments/x86_64/gnu/cpu/spack.yaml` in E4S-Project/e4s; the recipe is found as for Collaboration (repository name, or the recipe whose URLs are this repository). 4.3.3 Containerization credits the same image. |
+| Architecture Compatibility Analysis | ✅ | ≥1 non-x86 CPU architecture (ARM64, POWER, RISC-V, s390x) or GPU accelerator target (CUDA, ROCm/HIP, SYCL) in CI, in the root build configuration, or in recent release binaries — x86-64 alone doesn't count; not applicable (no mark) to a project with no compiled code (only Python, Julia, R or JavaScript sources), which no CPU architecture limits | GitHub workflows plus GitLab CI config kept in the repo (`.gitlab-ci.yml`, `.gitlab/`), comments stripped; Apple Silicon macOS runners (`macos-14`+, `macos-latest`) count as ARM64; GPU targets from build configuration only (Spack variants, CMake options, GPU arch targets, vendor images, `nvcc`/`hipcc`, GPU model names in runner labels, Kokkos architecture names), and from the root `CMakeLists.txt` / `configure.ac` (a CUDA, HIP/ROCm or SYCL `option()`, `enable_language`, `find_package` or `--with`/`--enable` flag); CPU architectures from the asset names of the 5 newest releases (`darwin24-arm64.dmg`) |
+| Platform Documentation Evaluation | ✅ | ≥2 platform families named in the README | also the two shallowest install guides and the two shallowest getting-started / platform-requirements pages; a mention in a fenced code block, or after a negation in its sentence ("not evaluated on Windows"), doesn't count |
+| Deployment Environment Testing | ✅ | ≥2 distinct OS families across CI runner labels (GitHub-hosted labels, and the OS labels of self-hosted runners, in `runs-on` or a matrix), ignoring YAML comments, `run:`/`script:` step bodies and `runs-on` expression branches for a matrix value no entry has; up to 100 workflow files are read; no mark when it falls short and some CI runs on runners whose OS the configuration doesn't state (hardware-labelled self-hosted runners, a matrix variable with no standard labels in the file, GitLab CI, Jenkins, Travis, Azure, CircleCI, Buildkite) | [`deployment_environments.py`](../collectors/quality/deployment_environments.py) |
+
+`accessibility.py`'s percentage for the Quality dimension score is the two
+rows it fills (Portable Build System, Container Availability), each passing
+on any one alternative, so it agrees with those rows;
+`deployment_environments.py`'s is the other three. The section's Score line
+counts only rows with a mark, so a row that doesn't apply or couldn't be
+measured isn't a fail.
 
 ### 4.3.6 Maintainability and Understandability
 **Path:** `quality/maintainability`
@@ -493,7 +541,7 @@ plus the bus factor reused from `active_maintenance.py`.
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Advanced Complexity Analysis | ✅ | <5% of source files over 100 KB, **and** directory depth ≤10 | source-file size distribution; depth over non-test source files, so test-data fixtures don't set it |
+| Advanced Complexity Analysis | ✅ | <5% of source files over 100 KB, **and** directory depth ≤10 | source-file size distribution; depth over non-test source files, so test-data fixtures don't set it. GitLab's tree listing has no file sizes, so on GitLab the row shows the file count and depth, says sizes were not collected, and is not scored |
 | Code Quality Assessment | ✅ | test-file-to-source-file ratio ≥0.20 | tests by directory or file name with test(s) as a word, splitting on `_`, `-`, `.` and camelCase (`tests/`, `testing/`, `unit_test/`, `FortranTests/`; `test_io.py`, `io_test.c`, `testParser.cpp`, `Map_UnitTests.cpp`); a name merely ending in "test" (`coretest_main.cpp`) counts only beside a file already counted |
 | Documentation Quality Evaluation | ✅ | a doc generator (Doxygen / Sphinx / MkDocs) is configured, **or** doc-file-to-source-file ratio ≥5% | |
 | Knowledge Distribution Analysis | ✅ | bus factor ≥3 (same threshold as 4.2.3 and 4.2.10) | top-contributor share shown as context, not scored separately |
@@ -537,13 +585,14 @@ All ten require running benchmarks on target hardware, profiling
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| SBOM Detection | ✅ | an SPDX/CycloneDX-named file found at the repo root, or among the last 5 releases' assets | filename matching only — no SBOM content is parsed or validated |
-| Build Provenance | ✅ | a SLSA/in-toto-attestation-named file found among the last 5 releases' assets | filename matching only |
-| Dependency Vulnerability Posture | ✅ | no pinned dependency in `requirements.txt` (or `requirements/requirements.txt`), `uv.lock`, `poetry.lock`, `Pipfile.lock`, `Cargo.lock`, or `go.sum` has a known OSV.dev vulnerability. Also passes when there is no supported lockfile, or one with no exact pins to check | [OSV.dev](https://osv.dev) batch query API — free, unauthenticated, no Dependabot alert access needed on the target repo |
+| SBOM Detection | ✅ | an SPDX/CycloneDX-named file found at the repo root, or among the last 5 releases' assets, or a GitHub workflow that publishes one with the images it pushes | filename matching — no SBOM content is parsed or validated; workflows: `docker/build-push-action` with `push` and `sbom` on, or `actions/attest-sbom` |
+| Build Provenance | ✅ | a SLSA/in-toto/Sigstore attestation among the last 5 releases' assets (named for it, or `<asset>.jsonl` beside the asset it attests), or a GitHub workflow that publishes one with the images it pushes | filename matching; workflows: `docker/build-push-action` with `push` and `provenance` on, or `actions/attest-build-provenance` |
+| Dependency Vulnerability Posture | ✅ | no pinned dependency in a root lockfile has a known OSV.dev vulnerability. With no lockfile, or none with a dependency this can check, the row says so with no mark and is left out of the score | [OSV.dev](https://osv.dev) batch query API — free, unauthenticated, no Dependabot alert access needed on the target repo |
 | Dependency Freshness | 🔲 | — | needs a machine-readable dependency manifest with enough history to compute a lag, not just pinned versions |
 
 The score counts SBOM Detection, Build Provenance and Dependency
-Vulnerability Posture, each when it was measured; Dependency Freshness isn't
+Vulnerability Posture, each when it was measured (a project without a
+lockfile isn't scored on vulnerabilities); Dependency Freshness isn't
 collected and is left out rather than scored as a failure (§3.5). When the
 project has an OpenSSF Best Practices badge or a Scorecard, its level is shown
 as an unscored context line, since this section explicitly "does not restate
@@ -554,10 +603,12 @@ small hint list (`sbom`, `spdx`, `cyclonedx`, `intoto`, `slsa`, `.sigstore`,
 …) — no SBOM/attestation content is parsed or validated against the
 SPDX/CycloneDX/SLSA specs.
 
-**Dependency Vulnerability Posture's coverage is real but narrow.** Six
-kinds of lockfiles are read, all at the repository root (plus
-`requirements/requirements.txt`), all resolved
-against `RepoTree`: `requirements.txt` and `Pipfile.lock` (PyPI, only exact
+**Dependency Vulnerability Posture's coverage is real but narrow.** It
+looks for the same root lockfiles as 4.3.3 Environment Management
+(`LOCKFILES` in `collectors/common.py`) and parses these, all at the
+repository root (plus `requirements/requirements.txt`), all resolved
+against `RepoTree`: `pixi.lock` (its PyPI packages; OSV has no conda
+ecosystem), `Gemfile.lock` (RubyGems), `package-lock.json` (npm), `requirements.txt` and `Pipfile.lock` (PyPI, only exact
 `==` pins — OSV.dev's query API takes a single version, not a range, so
 `numpy>=1.20` names a real dependency the check can't evaluate; `Pipfile.lock`
 is checked in both its `default` and `develop` sections, since a dev/test-only
@@ -570,8 +621,9 @@ repo with more than one is fully supported — findings are merged into a
 single query. Nested lockfiles anywhere other than the root
 (`docs/requirements.txt`, a sub-package's own `poetry.lock`, CI-tooling pins)
 are deliberately not matched, since a stale doc-theme or sub-tool pin isn't a
-supply-chain finding the way a stale runtime dependency is. `package-lock.json`
-and `yarn.lock` (npm) aren't parsed yet.
+supply-chain finding the way a stale runtime dependency is. `yarn.lock`,
+`pdm.lock`, `conda-lock.yml`, `Manifest.toml` and `renv.lock` are recognized
+but not parsed yet; a project with only those gets "Not measured", naming the file.
 
 Of the 71 tracked repositories, 9 pin `requirements.txt` at the repository
 root and 1 has a root-level `uv.lock` — this check found two real, currently
@@ -597,7 +649,9 @@ section as unweighted evidence, the same way GitHub stars/forks already are:
 
 - **Reverse-Dependency Analysis** — the same `dependent_packages` /
   `dependent_repos` counts 4.2.7 scores against, rendered under 4.1.1 too
-  (the largest count across registries, not a sum).
+  (the largest count across registries, not a sum). The package count is the
+  Citation Score's Dependent Packages input; the repository count is shown
+  only when above zero.
 - **Package-Manager Downloads** — `downloads` / `downloads_period`
   per registry, shown when the total is above zero. Not scored: `downloads_period` differs by registry ("total"
   for conda, "last-month" for PyPI), so raw totals aren't comparable across

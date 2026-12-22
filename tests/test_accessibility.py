@@ -195,9 +195,6 @@ class TestOtherBuildPaths:
     @pytest.mark.parametrize("paths,label", [
         (["meson.build"], "Meson"),
         (["fpm.toml", "src/a.f90"], "Fortran Package Manager"),
-        (["spack/packages/py-x/package.py"], "Spack"),
-        (["environments/gnu/spack.yaml"], "Spack"),
-        (["src/CMakeLists.txt", "src/a.c"], "CMake"),
         (["src/configure"], "Autoconf / configure"),
         (["configure", "src/a.c"], "Autoconf / configure"),
         (["install.sh"], "Install script"),
@@ -212,6 +209,129 @@ class TestOtherBuildPaths:
     ])
     def test_not_a_build(self, collector, paths):
         assert collector._other_build(RepoTree(FakeForge(), "o/r", paths, False)) is None
+
+
+class TestBuildSystemsBelowTheRoot:
+    """The scored build-system category and the row read the same files
+    (a monorepo's row said "CMake (addons/CMakeLists.txt) ✓" while the
+    category found nothing)."""
+
+    @pytest.mark.parametrize("paths,label,file", [
+        (["src/CMakeLists.txt", "src/a.c"], "CMake", "src/CMakeLists.txt"),
+        (["spack/packages/py-x/package.py"], "Spack", "spack/packages/py-x/package.py"),
+        (["environments/gnu/spack.yaml"], "Spack", "environments/gnu/spack.yaml"),
+        (["lib/configure.ac"], "Autoconf", "lib/configure.ac"),
+    ])
+    def test_counted_in_the_category(self, collector, paths, label, file):
+        r = collector._scan(_tree(paths), "r", "o/r")
+        assert r["has_portable_build_system"] is True
+        assert r["categories"]["build_systems"]["details"][label]["file"] == file
+
+    @pytest.mark.parametrize("paths", [
+        ["docs/CMakeLists.txt"], ["examples/CMakeLists.txt"], ["lib/pkg/package.py"],
+        ["docs/spack.yaml"], ["var/test_repos/packages/mock/package.py"],
+        ["third_party/zlib/CMakeLists.txt"], ["a/b/CMakeLists.txt"],
+    ])
+    def test_not_a_build(self, collector, paths):
+        assert collector._scan(_tree(paths), "r", "o/r")["has_portable_build_system"] is False
+
+    def test_monorepo_prefers_the_directory_it_is_named_for(self, collector):
+        tree = RepoTree(FakeForge(), "org/tool-project",
+                        ["addons/CMakeLists.txt", "core/CMakeLists.txt", "tool/CMakeLists.txt"], False)
+        r = collector._scan(tree, "tool-project", "org/tool-project")
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "tool/CMakeLists.txt"
+
+    def test_src_is_preferred_over_a_sibling(self, collector):
+        r = collector._scan(_tree(["app/CMakeLists.txt", "src/CMakeLists.txt"]), "r", "o/repo")
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "src/CMakeLists.txt"
+
+    def test_root_file_wins(self, collector):
+        r = collector._scan(_tree(["CMakeLists.txt", "src/CMakeLists.txt"]), "r", "o/r")
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "CMakeLists.txt"
+
+    def test_truncated_tree_reads_the_main_directory(self):
+        # The tree listing ends before tool/.
+        forge = FakeForge(ref="org/tool-project", files={"addons/CMakeLists.txt": "", "tool/CMakeLists.txt": "x"})
+        tree = RepoTree(forge, "org/tool-project", ["addons/CMakeLists.txt"], truncated=True)
+        c = AccessibilityCollector(forge)
+        from unittest.mock import AsyncMock, patch
+        with patch.object(RepoTree, "fetch", new=AsyncMock(return_value=tree)):
+            r = asyncio.run(c.collect({"name": "tool-project", "repo_url": "https://github.com/org/tool-project"}))
+        assert r["categories"]["build_systems"]["details"]["CMake"]["file"] == "tool/CMakeLists.txt"
+
+    def test_dashboard_row_names_the_file(self):
+        result = _collect_on(FakeForge(files={"tool/CMakeLists.txt": "", "addons/CMakeLists.txt": ""}))
+        rows = _dashboard_435(result)
+        assert "CMake (addons/CMakeLists.txt)" in rows  # o/r: no directory named for the repo
+
+
+def _dashboard_435(accessibility, deployment_environments=None):
+    sub = {"accessibility": accessibility}
+    if deployment_environments:
+        sub["deployment_environments"] = deployment_environments
+    metrics = {"dimensions": {"quality": {"sub_results": sub}}}
+    return DashboardFormatter().format(metrics, {})["quality"]["accessibility"]["data"]
+
+
+class TestScoreMatchesRows:
+    """The collector's percentage is the two rows it fills, each passing on
+    any one alternative (a CMake project scored 9.1 with "CMake ✓")."""
+
+    def test_one_build_system_and_no_container_is_half(self, collector):
+        r = collector._scan(_tree(["CMakeLists.txt"]), "r", "o/r")
+        assert r["overall_score"]["percentage"] == 50.0
+        assert r["overall_score"]["sub_scores"]["portable_build"]["passing"] is True
+        assert r["overall_score"]["sub_scores"]["container"]["passing"] is False
+
+    def test_build_and_container_is_full(self, collector):
+        r = collector._scan(_tree(["CMakeLists.txt", "docker/Dockerfile"]), "r", "o/r")
+        assert r["overall_score"]["percentage"] == 100.0
+
+    def test_e4s_image_counts_in_the_score(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", {"r"})
+        result = _collect_on(FakeForge(files={"CMakeLists.txt": ""}))
+        assert result["container_image"]
+        assert result["overall_score"]["sub_scores"]["container"]["passing"] is True
+        assert result["overall_score"]["percentage"] == 100.0
+
+    def test_readme_published_image_counts(self, monkeypatch):
+        # No recipe in the tree and not in E4S, but the README documents
+        # ghcr.io/org/tool -- the image 4.3.3 also credits.
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", set())
+        forge = FakeForge(files={"CMakeLists.txt": ""})
+        forge.readme_text = "Run it with `docker pull ghcr.io/org/tool:latest`."
+        result = _collect_on(forge)
+        assert result["has_container"] is True
+        assert "ghcr.io/org/tool" in result["container_image"]
+        assert result["overall_score"]["percentage"] == 100.0
+        found = result["row_evidence"]["container"]["evidence"]["found"]
+        assert any("README" in f["text"] for f in found)
+
+    def test_readme_without_an_image_is_no_container(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", set())
+        forge = FakeForge(files={"CMakeLists.txt": ""})
+        forge.readme_text = "Build with CMake."
+        result = _collect_on(forge)
+        assert result["has_container"] is False
+
+    def test_other_build_counts_in_the_score(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", set())
+        result = _collect_on(FakeForge(files={"meson.build": ""}))
+        assert result["other_build"] == "Meson (meson.build)"
+        assert result["overall_score"]["percentage"] == 50.0
+
+    def test_score_agrees_with_the_rendered_rows(self, monkeypatch):
+        from collectors.quality import accessibility
+        monkeypatch.setattr(accessibility, "_e4s_specs", {"r"})
+        result = _collect_on(FakeForge(files={"tool/CMakeLists.txt": ""}))
+        data = _dashboard_435(result)
+        assert "<strong>Portable Build System Detection:</strong> ✓" in data
+        assert "<strong>Container Availability Assessment:</strong> ✓" in data
+        assert result["overall_score"]["percentage"] == 100.0
 
 
 class TestE4SContainerImage:
@@ -334,3 +454,15 @@ class TestRowEvidenceInReport:
         container = page.split("<b>Container Availability Assessment:</b>")[1].split("</li>")[0]
         assert "<b>Not found:</b> A container recipe" in container
         assert "<b>Container file paths tried first (any capitalization):</b> Dockerfile, " in container
+
+    def test_section_score_counts_only_marked_rows(self, monkeypatch):
+        from collectors.quality import accessibility
+        from tests.test_deployment_environments import _collect_on as collect_env
+        monkeypatch.setattr(accessibility, "_e4s_specs", set())
+        files = {"setup.py": "", "pkg/__init__.py": "", ".github/workflows/ci.yml": "runs-on: ubuntu-latest\n"}
+        env = collect_env(FakeForge(files=files, readme_text="Runs on Linux and macOS."))
+        data = _dashboard_435(_collect_on(FakeForge(files=files)), env)
+        # Architecture doesn't apply to a pure-Python package: build ✓,
+        # container ✗, platforms ✓, environments ✗, out of 4.
+        assert "Not applicable: no compiled code" in data
+        assert "<strong>Score:</strong> 2/4" in data

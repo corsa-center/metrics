@@ -469,3 +469,105 @@ class TestNoIssues:
             row = result["sub_scores"][key]
             assert row["insufficient_sample"] is True, key
             assert "to assess" in row["value"]
+
+
+class TestFirstResponseIgnoresTheReporter:
+    def test_reporters_own_comment_is_not_a_response(self):
+        # This read "0 hours": the reporter added detail right away.
+        forge = FakeForge(comments={7: [
+            {"author": "reporter", "created_at": "2026-01-01T00:05:00Z"},
+            {"author": "renovate[bot]", "created_at": "2026-01-01T01:00:00Z"},
+            {"author": "maintainer", "created_at": "2026-01-01T10:00:00Z"},
+        ]})
+        issue = {"number": 7, "comments": 3, "created_at": "2026-01-01T00:00:00Z",
+                 "user": {"login": "Reporter"}}
+        hours = asyncio.run(EngagementCollector(forge)._first_response_hours(None, "o/r", issue))
+        assert hours == 10.0
+
+    def test_only_the_reporter_commented(self):
+        forge = FakeForge(comments={7: [{"author": "reporter", "created_at": "2026-01-01T00:05:00Z"}]})
+        issue = {"number": 7, "comments": 1, "created_at": "2026-01-01T00:00:00Z",
+                 "user": {"login": "reporter"}}
+        assert asyncio.run(EngagementCollector(forge)._first_response_hours(None, "o/r", issue)) is None
+
+
+class TestMaintainerGroup:
+    def test_main_committers_are_not_outsiders(self):
+        # A private org member reads as CONTRIBUTOR to an unprivileged token
+        # (CORSA Dashboard: "100% from outside" though every author is a member).
+        def item(login, n):
+            return {"number": n, "user": {"login": login}, "is_outsider": True, "comments": 1,
+                    "created_at": "2026-01-01T00:00:00Z", "closed_at": None, "state": "open",
+                    "merged_at": "2026-01-02T00:00:00Z"}
+        forge = FakeForge(
+            issue_list=[item("lead", 1), item("second", 2), item("visitor", 3)],
+            pr_list=[item("lead", 4), item("dependabot[bot]", 5)],
+            contributor_list=[{"identity": "lead", "commit_count": 70},
+                              {"identity": "second", "commit_count": 25},
+                              {"identity": "visitor", "commit_count": 1}],
+        )
+        out = asyncio.run(EngagementCollector(forge).collect({"name": "p", "repo_url": "https://github.com/o/r"}))
+        assert out["issue_stats"]["outside_authors"] == 1
+        assert out["pr_stats"]["outside_authors"] == 0
+        row = out["overall_score"]["sub_scores"]["community_participation"]
+        assert row["value"].startswith("20% of 5")
+        assert "committers behind 80% of the commits" in row["basis"]
+
+
+def test_dashboard_says_what_the_maintainer_group_is():
+    from formatters.dashboard import DashboardFormatter
+    engagement = {"overall_score": {"score": 1, "max_score": 1, "sub_scores": {
+        "community_participation": {"label": "Community Participation Assessment",
+                                    "value": "20% of 5 issues and PRs", "passing": True,
+                                    "basis": "Maintainer group: owners"}}}}
+    metrics = {"dimensions": {"ecosystem": {"sub_results": {"engagement": engagement}}}}
+    html = DashboardFormatter().format(metrics, {})["ecosystem"]["engagement"]["data"]
+    assert '<p class="sub-detail">Maintainer group: owners</p>' in html
+
+
+def test_maintainer_group_stops_before_the_long_tail():
+    from collectors.common import maintainer_identities
+    contributors = [{"identity": "Lead", "commit_count": 168}, {"identity": "second", "commit_count": 150},
+                    {"identity": "third", "commit_count": 26}, {"identity": "claude", "commit_count": 20}]
+    contributors += [{"identity": f"drive-by{n}", "commit_count": 4} for n in range(30)]
+    assert maintainer_identities(contributors) == {"lead", "second", "third"}
+
+
+class TestUnreadableGitLabData:
+    """GitLab answers 401 to anonymous issue-note and member reads. Those
+    gaps must leave rows unavailable, not read as "no response to any of 30
+    issues" and "100% from outside the maintainer group"."""
+
+    def _issues(self, n, is_outsider):
+        return [{"number": k, "comments": 2, "is_outsider": is_outsider, "state": "closed",
+                 "created_at": "2026-01-01T00:00:00Z", "closed_at": "2026-01-02T00:00:00Z"}
+                for k in range(n)]
+
+    def _collect(self, **forge_kwargs):
+        forge = FakeForge(**forge_kwargs)
+        return asyncio.run(EngagementCollector(forge).collect({"name": "p", "repo_url": "https://gitlab.com/o/r"}))
+
+    def test_comment_gap_leaves_response_rows_unavailable(self):
+        result = self._collect(issue_list=self._issues(30, True), gaps={"issue_comments"})
+        sub = result["overall_score"]["sub_scores"]
+        assert sub["response_time_tracking"]["not_collected"] is True
+        assert sub["communication_patterns"]["not_collected"] is True
+        assert result["issue_stats"]["comment_gaps"] == 30
+
+    def test_readable_comments_still_measure(self):
+        comments = {k: [{"author": "m", "created_at": "2026-01-01T02:00:00Z", "is_bot": False}]
+                    for k in range(30)}
+        result = self._collect(issue_list=self._issues(30, True), comments=comments)
+        sub = result["overall_score"]["sub_scores"]
+        assert sub["response_time_tracking"]["value"] == "2 hours"
+        assert "not_collected" not in sub["communication_patterns"]
+
+    def test_unknown_membership_leaves_participation_unavailable(self):
+        result = self._collect(issue_list=self._issues(30, None))
+        row = result["overall_score"]["sub_scores"]["community_participation"]
+        assert row["not_collected"] is True
+        assert row["value"] is None
+
+    def test_unknown_membership_is_not_internal_triage(self, collector):
+        issues = [{"comments": 0, "is_outsider": None, "created_at": None, "closed_at": None}] * 3
+        assert collector._compute_issue_stats(issues, [None] * 3)["internal_triage_excluded"] == 0

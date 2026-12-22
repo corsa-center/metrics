@@ -28,6 +28,8 @@ from urllib.parse import urlparse
 
 import httpx
 
+from forge.base import COLLECTION_GAP
+
 logger = logging.getLogger(__name__)
 
 
@@ -119,6 +121,11 @@ class Forge(ABC):
     #:   dependency_automation     -- dependency-update bot config
     #:   security_scan_workflows   -- dedicated code-scanning CI files
     PLATFORM_PATHS: Dict[str, List[str]] = {}
+
+    #: When set, contributors() tallies only this many of the newest commits
+    #: rather than the whole history (GitLab: 2,000). Contributor counts and
+    #: shares built from it describe that recent window, and callers say so.
+    CONTRIBUTOR_COMMIT_WINDOW: Optional[int] = None
 
     def platform_paths(self, kind: str) -> List[str]:
         """This platform's own paths for `kind` (see PLATFORM_PATHS)."""
@@ -221,10 +228,11 @@ class Forge(ABC):
 
     @abstractmethod
     async def version_tags(self, client: httpx.AsyncClient, ref: str) -> List[Dict[str, Any]]:
-        """Up to 50 most recent release tags (see forge.base.is_release_tag),
-        newest first, as release-shaped dicts {tag_name, published_at,
-        from_tag: True}. [] when they can't be listed -- callers treat tags
-        as supplementary evidence alongside releases()."""
+        """Release tags (see forge.base.is_release_tag), newest first, as
+        release-shaped dicts {tag_name, published_at, from_tag: True}: at
+        least the 50 most recent, and on GitHub every one from the last year.
+        [] when they can't be listed -- callers treat tags as supplementary
+        evidence alongside releases()."""
 
     @abstractmethod
     async def wiki_has_content(self, client: httpx.AsyncClient, ref: str) -> bool:
@@ -257,6 +265,33 @@ class Forge(ABC):
         self, client: httpx.AsyncClient, ref: str, *, per_page: int = 100, page: int = 1
     ): ...
 
+    async def contributors_with_anonymous(
+        self, client: httpx.AsyncClient, ref: str, *, per_page: int = 100, page: int = 1
+    ):
+        """contributors(), plus commit authors not linked to a platform
+        account, as {identity: None, name, email, commit_count, anonymous:
+        True}. Without them a project whose committers mostly use unlinked
+        email addresses looks like a handful of people. The default is
+        contributors(), for a forge whose list already includes everyone."""
+        return await self.contributors(client, ref, per_page=per_page, page=page)
+
+    async def branch_activity(self, client: httpx.AsyncClient, ref: str, since: str):
+        """{default_branch, branches: [{name, last_commit_date,
+        commits_since}]} for the most recently committed branches, where
+        commits_since counts commits reachable from the branch made on or
+        after `since` (ISO 8601); or COLLECTION_GAP when the platform or
+        request can't answer. Lets an activity verdict see work on a
+        development branch (gitflow's develop) that the default branch
+        doesn't carry yet."""
+        return COLLECTION_GAP
+
+    async def branch_commit_dates(
+        self, client: httpx.AsyncClient, ref: str, branch: str, since: str, *, limit: int = 1000
+    ):
+        """Commit dates (ISO 8601, newest first) on `branch` since `since`,
+        at most `limit`, or COLLECTION_GAP."""
+        return COLLECTION_GAP
+
     @abstractmethod
     async def commit_participation(self, client: httpx.AsyncClient, ref: str): ...
 
@@ -287,7 +322,10 @@ class Forge(ABC):
     @abstractmethod
     async def issue_comments(
         self, client: httpx.AsyncClient, ref: str, number: int, *, per_page: int = 10
-    ) -> List[Dict[str, Any]]: ...
+    ):
+        """Comments on an issue as [{author, created_at, is_bot}], or
+        COLLECTION_GAP when they couldn't be read (GitLab answers 401 to
+        anonymous note reads); a gap must not read as "no response"."""
 
     @abstractmethod
     async def issues_opened_between(

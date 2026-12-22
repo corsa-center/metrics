@@ -35,9 +35,13 @@ _MAX_CI_FILES = 25
 _COVERAGE_IN_CI = re.compile(
     r"--coverage\b|-fprofile-arcs|\bgcovr\b|\blcov\b|\bllvm-cov\b|\bpytest-cov\b"
     r"|--cov(?:=|\s)|\bcoverage run\b|\bcodecov\b|\bcoveralls"
-    # A coverage build type or build/job name: CMAKE_BUILD_TYPE=Coverage,
-    # "debug-coverage", "coverage_test_linux".
-    r"|CMAKE_BUILD_TYPE\W{0,3}Coverage\b|[-_]coverage(?=[-_\s\"':]|$)|\bcoverage[-_]"
+    # A coverage build type or a build/job name that pairs "coverage" with a
+    # build word: CMAKE_BUILD_TYPE=Coverage, "debug-coverage",
+    # "coverage_test_linux". "coverage" beside any other word is not enough:
+    # a CodeQL workflow can have a job "check-scheduled-coverage".
+    r"|CMAKE_BUILD_TYPE\W{0,3}Coverage\b"
+    r"|\b(?:debug|release|gcc|clang|gnu|intel|build|ci|nightly)[-_]coverage\b"
+    r"|\bcoverage[-_](?:test|tests|build|report|linux|macos|windows|gcc|clang|gnu|debug|shared|static)"
     r"|\w*_COVERAGE=ON\b|\bENABLE_COVERAGE\b|\bCODE_COVERAGE\b",
     re.I,
 )

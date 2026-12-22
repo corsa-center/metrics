@@ -129,7 +129,7 @@ class TestRepoInfo:
         assert result["updated_at"] == "2026-01-01T00:00:00Z"
         assert result["pushed_at"] == "2026-01-01T00:00:00Z"
         assert result["size_kb"] == 2
-        assert result["license"] == {"spdx_id": None, "name": "MIT License", "key": "mit"}
+        assert result["license"] == {"spdx_id": "MIT", "name": "MIT License", "key": "mit"}
 
     def test_topics_owner_and_parent(self, forge):
         client = _client({
@@ -229,11 +229,59 @@ class TestContributors:
         assert result == [{"identity": "Jane Doe", "commit_count": 42}]
 
 
+class _CommitServer:
+    """Answers GitLab's /repository/commits like the real API: newest
+    first, filtered by since/until (inclusive), paged, `sort` ignored."""
+
+    def __init__(self, dates, status_for=None):
+        self.dates = sorted(dates, reverse=True)
+        self.status_for = status_for or (lambda params: 200)
+        self.calls = []
+
+    async def get(self, url, headers=None, params=None):
+        params = params or {}
+        self.calls.append(params)
+        status = self.status_for(params)
+        if status != 200:
+            return _resp(status, {"message": "error"})
+        since = params.get("since")
+        until = params.get("until")
+        picked = [d for d in self.dates
+                  if (not since or _dt(d) >= _dt(since)) and (not until or _dt(d) <= _dt(until))]
+        per_page, page = params.get("per_page", 20), params.get("page", 1)
+        chunk = picked[(page - 1) * per_page: page * per_page]
+        return _resp(200, [{"id": d, "title": "t", "author_name": "A",
+                            "authored_date": d, "committed_date": d} for d in chunk])
+
+
+def _dt(value):
+    import datetime as dt
+    return dt.datetime.fromisoformat(value.replace("Z", "+00:00"))
+
+
 class TestFirstCommitDate:
-    def test_returns_committed_date_of_oldest(self, forge):
-        client = _client([{"committed_date": "1997-07-30T21:17:56Z"}])
+    def test_finds_the_oldest_not_the_newest(self, forge):
+        # GitLab ignores sort=asc, so the old one-request version returned
+        # HEAD's date ("first commit 2026-12-16 (0.0 yrs)").
+        dates = ["2009-12-22T10:00:00Z", "2010-03-01T00:00:00Z",
+                 "2018-05-05T05:05:05Z", "2026-12-18T01:34:36Z"]
+        client = _CommitServer(dates)
         result = asyncio.run(forge.first_commit_date(client, "g/p"))
-        assert result == "1997-07-30T21:17:56Z"
+        assert _dt(result) == _dt("2009-12-22T10:00:00Z")
+        assert len(client.calls) < 40
+
+    def test_oldest_found_inside_a_crowded_day(self, forge):
+        # A history import can stamp hundreds of commits on one day.
+        import datetime as dt
+        base = dt.datetime(2004, 12, 30, 9, 0, tzinfo=dt.timezone.utc)
+        dates = [(base + dt.timedelta(seconds=30 * i)).isoformat() for i in range(250)]
+        dates.append("2026-01-01T00:00:00Z")
+        result = asyncio.run(forge.first_commit_date(_CommitServer(dates), "g/p"))
+        assert _dt(result) == base
+
+    def test_single_commit_history(self, forge):
+        result = asyncio.run(forge.first_commit_date(_CommitServer(["2020-02-02T02:02:02Z"]), "g/p"))
+        assert _dt(result) == _dt("2020-02-02T02:02:02Z")
 
     def test_empty_history_is_none(self, forge):
         client = _client([])
@@ -244,6 +292,11 @@ class TestFirstCommitDate:
         client = _client(None, status_code=403)
         result = asyncio.run(forge.first_commit_date(client, "g/p"))
         assert result is COLLECTION_GAP
+
+    def test_gap_during_bisection_is_a_gap(self, forge):
+        client = _CommitServer(["2001-01-01T00:00:00Z", "2026-01-01T00:00:00Z"],
+                               status_for=lambda p: 429 if "until" in p else 200)
+        assert asyncio.run(forge.first_commit_date(client, "g/p")) is COLLECTION_GAP
 
 
 class TestDirListing:
@@ -482,6 +535,33 @@ class TestIssuesAndPullRequests:
         assert result is COLLECTION_GAP
         assert client.get.call_count == 1
 
+    def test_unreadable_members_make_is_outsider_unknown(self, forge):
+        # Anonymous /members/all is a 401 on gitlab.com and Kitware; an
+        # empty member set made everyone an outsider ("100% ... from outside").
+        client = _client_seq(
+            (200, [{"iid": 1, "state": "opened", "author": {"username": "berkgeveci"}}]),
+            (401, {"message": "401 Unauthorized"}),
+        )
+        result = asyncio.run(forge.issues(client, "g/p"))
+        assert result[0]["is_outsider"] is None
+
+    def test_members_are_paged(self, forge):
+        client = _client_seq(
+            (200, [{"iid": 1, "state": "opened", "author": {"username": "u150"}}]),
+            (200, [{"username": f"u{n}"} for n in range(100)]),
+            (200, [{"username": f"u{n}"} for n in range(100, 160)]),
+        )
+        result = asyncio.run(forge.issues(client, "g/p"))
+        assert result[0]["is_outsider"] is False
+
+    def test_token_is_sent_on_member_and_note_reads(self):
+        forge = GitLabForge(token="secret", api_base="https://gitlab.example.com/api/v4")
+        client = _client([])
+        asyncio.run(forge.issue_comments(client, "g/p", 1))
+        asyncio.run(forge._project_members(client, "g/p"))
+        for call in client.get.call_args_list:
+            assert call.kwargs["headers"]["PRIVATE-TOKEN"] == "secret"
+
 
 class TestIssueComments:
     def test_excludes_system_notes(self, forge):
@@ -502,52 +582,117 @@ class TestIssueComments:
         assert result[0]["is_bot"] is True
         assert result[1]["is_bot"] is False
 
-    def test_gap_is_empty_list(self, forge):
-        client = _client(None, status_code=403)
+    @pytest.mark.parametrize("status", [401, 403])
+    def test_refused_read_is_a_gap_not_no_comments(self, forge, status):
+        # gitlab.com and gitlab.kitware.com answer 401 to anonymous note
+        # reads; [] read as "no response to any of 30 issues".
+        client = _client({"message": "401 Unauthorized"}, status_code=status)
         result = asyncio.run(forge.issue_comments(client, "g/p", 1))
-        assert result == []
+        assert result is COLLECTION_GAP
+
+    def test_missing_issue_is_empty(self, forge):
+        client = _client(None, status_code=404)
+        assert asyncio.run(forge.issue_comments(client, "g/p", 1)) == []
+
+
+def _weekly_dates(weeks, per_week):
+    """per_week commits in each of the last `weeks` weeks, newest first."""
+    import datetime as dt
+    now = dt.datetime.now(dt.timezone.utc)
+    return [(now - dt.timedelta(days=7 * w + 1, minutes=i)).isoformat()
+            for w in range(weeks) for i in range(per_week)]
 
 
 class TestCommitParticipation:
     def test_buckets_commits_into_52_weeks(self, forge):
-        # Real "now" (not a fixed date), so the commit always lands in the
-        # most recent bucket regardless of when the test runs.
         import datetime as dt
         now = dt.datetime.now(dt.timezone.utc).isoformat()
-
-        client = AsyncMock()
-        # commits() paginates with since=~1yr ago; one page with the commit,
-        # then empty pages until pagination stops.
-        client.get = AsyncMock(side_effect=[_resp(200, [
-            {"id": "a", "title": "x", "authored_date": now, "committed_date": now}
-        ])] + [_resp(200, [])] * 20)
-        result = asyncio.run(forge.commit_participation(client, "g/p"))
+        result = asyncio.run(forge.commit_participation(_CommitServer([now]), "g/p"))
         assert sum(result["all"]) == 1
         assert result["all"][-1] == 1  # most recent week bucket
+        assert "truncated" not in result
+
+    def test_busy_year_is_counted_past_1000_commits(self, forge):
+        # The old 10-page cap covered ~6 weeks ("active in 6/52 weeks").
+        client = _CommitServer(_weekly_dates(104, 40))
+        result = asyncio.run(forge.commit_participation(client, "g/p"))
+        assert sum(result["all"]) == 52 * 40
+        assert sum(1 for w in result["all"] if w) == 52
+        assert "truncated" not in result
+
+    def test_page_cap_is_reported_as_truncated(self, forge, monkeypatch):
+        import forge.gitlab as gitlab_module
+        monkeypatch.setattr(gitlab_module, "_MAX_HISTORY_PAGES", 5)
+        client = _CommitServer(_weekly_dates(104, 40))
+        result = asyncio.run(forge.commit_participation(client, "g/p"))
+        assert sum(result["all"]) == 500
+        assert result["truncated"] is True
 
     def test_no_commits_is_empty_dict(self, forge):
         client = _client([])
         result = asyncio.run(forge.commit_participation(client, "g/p"))
         assert result == {}
 
+    def test_history_is_fetched_once_for_both_stats(self, forge):
+        client = _CommitServer(_weekly_dates(104, 3))
+
+        async def both():
+            return await asyncio.gather(forge.commit_participation(client, "g/p"),
+                                        forge.contributor_weekly_stats(client, "g/p"))
+        participation, weekly = asyncio.run(both())
+        assert sum(participation["all"]) == 52 * 3
+        assert sum(w["c"] for w in weekly[0]["weeks"]) == 104 * 3
+        # 312 commits: four pages, the last one short (fetched in one batch of 5).
+        assert len(client.calls) == 5
+
 
 class TestContributorWeeklyStats:
     def test_groups_by_author_into_weekly_buckets(self, forge):
-        now = "2026-06-15T00:00:00+00:00"
-        client = AsyncMock()
-        client.get = AsyncMock(side_effect=[_resp(200, [
-            {"id": "a", "title": "x", "author_name": "Jane",
-             "authored_date": now, "committed_date": now},
-        ])] + [_resp(200, [])] * 20)
-        result = asyncio.run(forge.contributor_weekly_stats(client, "g/p"))
+        import datetime as dt
+        now = dt.datetime.now(dt.timezone.utc).isoformat()
+        result = asyncio.run(forge.contributor_weekly_stats(_CommitServer([now]), "g/p"))
         assert len(result) == 1
-        assert result[0]["author"]["login"] == "Jane"
+        assert result[0]["author"]["login"] == "A"
         assert sum(w["c"] for w in result[0]["weeks"]) == 1
 
     def test_no_commits_is_empty_list(self, forge):
         client = _client([])
         result = asyncio.run(forge.contributor_weekly_stats(client, "g/p"))
         assert result == []
+
+    def test_incomplete_history_is_unmeasurable(self, forge, monkeypatch):
+        # A two-year comparison over a truncated first year would invent
+        # departures.
+        import forge.gitlab as gitlab_module
+        monkeypatch.setattr(gitlab_module, "_MAX_HISTORY_PAGES", 5)
+        client = _CommitServer(_weekly_dates(104, 40))
+        assert asyncio.run(forge.contributor_weekly_stats(client, "g/p")) == []
+
+
+class TestLicenseSpdx:
+    @pytest.mark.parametrize("key,spdx", [
+        ("apache-2.0", "Apache-2.0"), ("bsd-3-clause", "BSD-3-Clause"),
+        ("bsd-2-clause", "BSD-2-Clause"), ("lgpl-2.1", "LGPL-2.1"), ("other", "NOASSERTION"),
+    ])
+    def test_key_maps_to_spdx(self, forge, key, spdx):
+        client = _client({"license": {"key": key, "name": "x"}})
+        assert asyncio.run(forge.license(client, "g/p"))["spdx_id"] == spdx
+
+    def test_unknown_key_is_not_guessed(self, forge):
+        client = _client({"license": {"key": "made-up-1.0", "name": "x"}})
+        assert asyncio.run(forge.license(client, "g/p"))["spdx_id"] is None
+
+
+class TestRepoTreeSizes:
+    def test_sizes_are_unknown_not_zero(self, forge):
+        client = _client([{"path": "src/a.c", "type": "blob"}, {"path": "src", "type": "tree"}])
+        result = asyncio.run(forge.repo_tree(client, "g/p"))
+        assert result["files"] == [{"path": "src/a.c", "size": None}]
+
+
+class TestContributorWindow:
+    def test_window_is_declared(self, forge):
+        assert forge.CONTRIBUTOR_COMMIT_WINDOW == 2000
 
 
 class TestFileMetadataDownloadUrl:

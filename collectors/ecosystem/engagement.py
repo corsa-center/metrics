@@ -21,7 +21,10 @@ import statistics
 from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional
 
-from collectors.common import RetryingTransport, get_threshold
+from collectors.common import (
+    MAINTAINER_GROUP_BASIS, RetryingTransport, get_threshold, is_outside_author, maintainer_identities,
+)
+from forge.base import COLLECTION_GAP, is_automation_account
 from forge.interface import Forge
 
 logger = logging.getLogger(__name__)
@@ -37,7 +40,7 @@ _MIN_DISCUSSION_SAMPLE = 5
 
 
 def _is_bot(login: str) -> bool:
-    return login.endswith("[bot]") or login.endswith("-bot")
+    return is_automation_account(login)
 
 
 def _parse_dt(s: Optional[str]) -> Optional[datetime]:
@@ -52,8 +55,15 @@ def _parse_dt(s: Optional[str]) -> Optional[datetime]:
 def _is_internal_triage(issue: Dict) -> bool:
     """Maintainer-filed, zero-comment issues are self-contained triage
     records -- a defect ticket immediately closed by the PR that fixes it --
-    not a conversation anyone was waiting on an answer to."""
-    return not issue.get("is_outsider", True) and issue.get("comments", 0) == 0
+    not a conversation anyone was waiting on an answer to. An author whose
+    membership is unknown (is_outsider None) is not assumed a maintainer."""
+    return issue.get("is_outsider", True) is False and issue.get("comments", 0) == 0
+
+
+def _outsider_unknown(item: Dict) -> bool:
+    """The forge couldn't tell whether the author is a maintainer (GitLab
+    without a token can't read project members)."""
+    return "is_outsider" in item and item["is_outsider"] is None
 
 
 def _hours(a: Optional[datetime], b: Optional[datetime]) -> Optional[float]:
@@ -69,8 +79,9 @@ def _hours(a: Optional[datetime], b: Optional[datetime]) -> Optional[float]:
 # arithmetic than about the project. The absolute question — does everyone
 # get an answer, or only some people — is what the report is actually asking.
 
-# Share of issues and PRs opened by people outside the maintainer group is
-# read from each item's forge-normalized `is_outsider` flag.
+# Share of issues and PRs opened by people outside the maintainer group: the
+# forge's `is_outsider` flag, corrected by the project's main committers (see
+# collectors.common.is_outside_author).
 
 
 class EngagementCollector:
@@ -91,11 +102,17 @@ class EngagementCollector:
         logger.info(f"Collecting engagement metrics for {ref}")
 
         async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
-            issues_raw, prs_raw, repo_info = await asyncio.gather(
+            issues_raw, prs_raw, repo_info, contributors = await asyncio.gather(
                 self._fetch_issues(client, ref),
                 self._fetch_prs(client, ref),
                 self._fetch_repo_info(client, ref),
+                self.forge.contributors(client, ref, per_page=100),
             )
+            maintainers = maintainer_identities(contributors if isinstance(contributors, list) else [])
+            for item in [*issues_raw, *prs_raw]:
+                # Unknown membership (GitLab without a token) stays None.
+                if not ("is_outsider" in item and item["is_outsider"] is None):
+                    item["is_outsider"] = is_outside_author(item, maintainers)
 
             # Fetch first comments for each issue concurrently (bot-filtered).
             first_responses, flow = await asyncio.gather(
@@ -103,7 +120,12 @@ class EngagementCollector:
                 self._issue_flow(client, ref),
             )
 
-        issue_stats = self._compute_issue_stats(issues_raw, list(first_responses))
+        # A comment read that failed (GitLab answers 401 without a token)
+        # leaves the response-time rows unmeasured, not "no response".
+        comment_gaps = sum(1 for r in first_responses if r is COLLECTION_GAP)
+        first_responses = [None if r is COLLECTION_GAP else r for r in first_responses]
+        issue_stats = self._compute_issue_stats(issues_raw, first_responses)
+        issue_stats["comment_gaps"] = comment_gaps
         pr_stats = self._compute_pr_stats(prs_raw)
         backlog = self._compute_backlog(repo_info, issues_raw)
         score = self._score(issue_stats, pr_stats, backlog, flow)
@@ -217,18 +239,26 @@ class EngagementCollector:
 
     async def _first_response_hours(
         self, client: httpx.AsyncClient, ref: str, issue: Dict
-    ) -> Optional[float]:
-        """Return hours from issue creation to first non-bot comment, or None."""
+    ):
+        """Hours from issue creation to the first comment by someone other
+        than a bot or the issue's own author, None if there is none, or
+        COLLECTION_GAP if the comments couldn't be read. A reporter adding
+        detail to their own issue isn't a response (it read as answered in
+        0 hours)."""
         if issue.get("comments", 0) == 0:
             return None
         number = issue["number"]
         created = _parse_dt(issue.get("created_at"))
         if not created:
             return None
+        reporter = ((issue.get("user") or {}).get("login") or "").lower()
         try:
-            comments = await self.forge.issue_comments(client, ref, number, per_page=10)
+            comments = await self.forge.issue_comments(client, ref, number, per_page=30)
+            if comments is COLLECTION_GAP:
+                return COLLECTION_GAP
             for comment in comments or []:
-                if comment.get("is_bot") or _is_bot(comment.get("author") or ""):
+                author = comment.get("author") or ""
+                if comment.get("is_bot") or _is_bot(author) or (reporter and author.lower() == reporter):
                     continue
                 first_comment_dt = _parse_dt(comment.get("created_at"))
                 return _hours(created, first_comment_dt)
@@ -288,6 +318,7 @@ class EngagementCollector:
             1 for i in discussable
             if i.get("is_outsider")
         )
+        outside_unknown = sum(1 for i in discussable if _outsider_unknown(i))
 
         return {
             "sample_size": len(issues),
@@ -301,6 +332,7 @@ class EngagementCollector:
             "median_comments": median_comments,
             "timely_response_share": timely_share,
             "outside_authors": outside,
+            "outside_unknown": outside_unknown,
         }
 
     def _compute_pr_stats(self, prs: List[Dict]) -> Dict[str, Any]:
@@ -321,6 +353,7 @@ class EngagementCollector:
             1 for pr in prs
             if pr.get("is_outsider")
         )
+        outside_unknown = sum(1 for pr in prs if _outsider_unknown(pr))
 
         total = merged + closed_no_merge
         return {
@@ -328,6 +361,7 @@ class EngagementCollector:
             "merged": merged,
             "closed_without_merge": closed_no_merge,
             "outside_authors": outside,
+            "outside_unknown": outside_unknown,
             "merge_rate_pct": round(merged / total * 100, 1) if total else None,
             "median_cycle_time_hours": round(statistics.median(cycle_times), 1) if cycle_times else None,
         }
@@ -378,7 +412,11 @@ class EngagementCollector:
             "passing": passing,
             "pts": 1 if passing else 0,
         }
-        if 0 < sampled < _MIN_DISCUSSION_SAMPLE:
+        comment_gaps = issue_stats.get("comment_gaps", 0)
+        if comment_gaps and frt is None:
+            self._mark_unreadable(sub["response_time_tracking"])
+            unscored += 1
+        elif 0 < sampled < _MIN_DISCUSSION_SAMPLE:
             self._mark_thin_sample(sub["response_time_tracking"], sampled, "issue(s) sampled")
             unscored += 1
         elif not sampled and frt is None:
@@ -474,7 +512,11 @@ class EngagementCollector:
             "passing": passing,
             "pts": 1 if passing else 0,
         }
-        if thin_sample:
+        if comment_gaps:
+            # Issues whose comments couldn't be read would count as unanswered.
+            self._mark_unreadable(sub["communication_patterns"])
+            unscored += 1
+        elif thin_sample:
             self._mark_thin_sample(sub["communication_patterns"], discussion_n)
             unscored += 1
         elif not discussion_n and timely is None:
@@ -499,9 +541,16 @@ class EngagementCollector:
             "label": "Community Participation Assessment",
             "value": f"{share * 100:.0f}% of {total_n} issues and PRs opened from "
                      f"outside the maintainer group" if share is not None else None,
+            "basis": f"Maintainer group: {MAINTAINER_GROUP_BASIS}" if share is not None else None,
             "passing": passing,
             "pts": 1 if passing else 0,
         }
+        if issue_stats.get("outside_unknown", 0) + pr_stats.get("outside_unknown", 0):
+            # Membership couldn't be read, so nobody is known to be inside or
+            # outside the maintainer group.
+            sub["community_participation"].update(
+                value=None, passing=False, pts=0, not_collected=True)
+            unscored += 1
         pts += sub["community_participation"]["pts"]
 
         return {
@@ -517,6 +566,11 @@ class EngagementCollector:
         entry["insufficient_sample"] = True
         entry["passing"] = False
         entry["pts"] = 0
+
+    @staticmethod
+    def _mark_unreadable(entry: Dict[str, Any]) -> None:
+        """The forge refused the reads this row needs: a gap, not a fail."""
+        entry.update(value=None, passing=False, pts=0, not_collected=True)
 
     @staticmethod
     def _mark_no_sample(entry: Dict[str, Any], value: str) -> None:

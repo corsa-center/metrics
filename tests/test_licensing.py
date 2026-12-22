@@ -340,3 +340,21 @@ class TestReportEvidence:
         osi = row("OSI License Validation")
         assert "<b>Not found:</b> EPL-2.0 among the OSI-approved licenses" in osi
         assert "<b>OSI-approved licenses recognized:</b> MIT, Apache-2.0" in osi
+
+
+class TestForgeKeyAndHpnd:
+    def test_gitlab_key_without_spdx_is_identified(self, collector):
+        # GitLab gives "bsd-3-clause" and no SPDX id.
+        info = {"found": True, "spdx_id": None, "license_key": "bsd-3-clause",
+                "license_name": 'BSD 3-Clause "New" or "Revised" License'}
+        result = collector._analyze_license(info)
+        assert result["spdx_id"] == "BSD-3-Clause"
+        assert result["osi_approved"] is True and result["category"] == "Permissive"
+
+    def test_other_key_stays_unknown(self, collector):
+        info = {"found": True, "spdx_id": "NOASSERTION", "license_key": "other", "license_name": "Other"}
+        assert collector._analyze_license(info)["osi_approved"] is None
+
+    def test_hpnd_is_osi_approved(self, collector):
+        info = {"found": True, "spdx_id": "HPND", "license_key": "hpnd", "license_name": "HPND"}
+        assert collector._analyze_license(info)["osi_approved"] is True

@@ -61,13 +61,14 @@ class TestFormalCitations:
             "count": distinct, "work_ids": ["W1"] if distinct is not None else [],
             "unresolved": [], "failed": False})
         collector.openalex.get_work_citations = AsyncMock(return_value={"cited_by_count": per_doi})
+        collector.openalex.title_matches = AsyncMock(return_value=[])
         collector.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": ss})
 
     def test_distinct_citing_works_across_declared_dois(self, collector):
         self._stub(collector, distinct=602, ss=10)
         pkg = {"name": "amrex", "dois": ["10.1/a", "10.1/b"], "doi": "10.1/a"}
         assert asyncio.run(collector._get_formal_citations(pkg)) == 602
-        collector.openalex.citing_works.assert_awaited_once_with(["10.1/a", "10.1/b"])
+        collector.openalex.citing_works.assert_awaited_once_with(["10.1/a", "10.1/b"], [])
 
     def test_falls_back_to_best_single_doi(self, collector):
         self._stub(collector, distinct=None, per_doi=120)
@@ -78,12 +79,13 @@ class TestFormalCitations:
         self._stub(collector, distinct=5)
         pkg = {"name": "amrex", "dois": ["10.1/a"]}
         asyncio.run(collector._get_formal_citations(pkg))
-        collector.semantic_scholar.get_citations.assert_awaited_once_with("10.1/a", "amrex")
+        collector.semantic_scholar.get_citations.assert_awaited_once_with("10.1/a")
 
-    def test_no_doi_uses_title_search_only(self, collector):
+    def test_no_doi_and_no_paper_titled_after_it_is_zero(self, collector):
         self._stub(collector, distinct=999, ss=7)
-        assert asyncio.run(collector._get_formal_citations({"name": "amrex"})) == 7
+        assert asyncio.run(collector._get_formal_citations({"name": "pkg"})) == 0
         collector.openalex.citing_works.assert_not_awaited()
+        collector.semantic_scholar.get_citations.assert_not_awaited()
 
 
 class TestDeclaredDois:
@@ -127,13 +129,15 @@ class TestBibtexCitationFileFallback:
         assert out["software"] is None
         assert out["all"][0] == "10.1145/3539801"
 
-    def test_citation_cff_dois_take_precedence(self, collector):
+    def test_dois_from_citation_cff_and_citation_files_are_combined(self, collector):
         import yaml
         collector.forge.files = {"CITATION.cff": yaml.safe_dump(AMREX_CFF),
                                  "CITATIONS.md": SUNDIALS_CITATIONS_MD}
         out = asyncio.run(collector._declared_dois({"repo_url": "https://github.com/o/r"}))
         assert out["software"] == "10.5281/zenodo.2555438"
-        assert [c[1] for c in collector.forge.calls if c[0] == "raw_text"] == ["CITATION.cff"]
+        assert out["all"][:4] == collector._dois_from_cff(AMREX_CFF)["all"]
+        assert "10.1145/3539801" in out["all"]
+        assert out["sources"]["10.1145/3539801"] == "CITATIONS.md"
 
 
 class TestCitationEvidence:
@@ -158,11 +162,11 @@ class TestCitationEvidence:
     def test_title_search_is_flagged_and_no_doi_says_where_it_looked(self):
         from collectors.impact.citation import _citation_evidence
         declared = {"all": [], "sources": {}, "looked_in": ["the catalog entry", "CITATION.cff"]}
-        trace = {"semantic_scholar": {"status": "found", "via": "title", "query": "hdf5",
+        trace = {"semantic_scholar": {"status": "found", "via": "title", "query": "tool",
                                       "citation_count": 3, "title": "Some paper", "paper_id": "p"}}
-        ev = _citation_evidence(declared, trace, "hdf5")
-        assert "top result for a title search on “hdf5”" in ev["found"][0]["text"]
-        assert any("can match an unrelated paper" in n["text"] for n in ev["notes"])
+        ev = _citation_evidence(declared, trace, "tool")
+        assert "a paper titled “tool: …”, found by a title search" in ev["found"][0]["text"]
+        assert any("rests partly or wholly on a title match" in n["text"] for n in ev["notes"])
         assert ev["missing"] == [{"text": "a DOI to look citations up by"}]
         assert ev["searched"] == [{"text": "DOIs looked for in",
                                    "paths": [{"path": "the catalog entry"}, {"path": "CITATION.cff"}]}]
@@ -179,6 +183,7 @@ class TestFailedLookupsAreNotCollected:
         collector.openalex.citing_works = AsyncMock(return_value={
             "count": None, "work_ids": [], "unresolved": [], "failed": True})
         collector.openalex.get_work_citations = AsyncMock(return_value={"cited_by_count": 0, "status": "failed"})
+        collector.openalex.title_matches = AsyncMock(return_value=None)
         collector.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": 0, "status": "failed"})
         assert asyncio.run(collector._get_formal_citations({"name": "x", "dois": ["10.1/a"]})) is None
 
@@ -186,6 +191,7 @@ class TestFailedLookupsAreNotCollected:
         collector.openalex.citing_works = AsyncMock(return_value={
             "count": None, "work_ids": [], "unresolved": [], "failed": True})
         collector.openalex.get_work_citations = AsyncMock(return_value={"cited_by_count": 0, "status": "failed"})
+        collector.openalex.title_matches = AsyncMock(return_value=None)
         collector.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": 0, "status": "not_found"})
         assert asyncio.run(collector._get_formal_citations({"name": "x", "dois": ["10.1/a"]})) == 0
 
@@ -252,3 +258,250 @@ class TestMentionsAndDoiResolutions:
         assert found["found"][0]["url"] == "https://zenodo.org/records/7"
         assert _zenodo_evidence({"status": "not_found", "doi": "10.1/x"}) == {
             "missing": [{"text": "a Zenodo record for 10.1/x"}]}
+
+
+MYTOOL_README = """# Why MyTool?
+## Example 3
+   Refer to the original article: https://doi.org/10.1016/j.advwatres.2022.104180
+
+# Reference:
+1. Doe, J. et al. "MyTool: A software for forward and inverse uncertainty quantification." SoftwareX 31 (2025): 102232. (https://doi-org.example.org/10.1016/j.softx.2025.102232)
+3. Doe, J. et al. A novel conditional generative model. Journal of Hydrology (https://doi.org/10.1016/j.jhydrol.2024.132323)
+"""
+
+PROFILER_README = """# Profiler
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.4466219.svg)](https://doi.org/10.5281/zenodo.4466219)
+
+## Introduction
+Built on another toolkit (doi: 10.1177/1094342006064482).
+
+## Citations
+
+For citing, please use:
+
+Roe R. et al. "Performance analysis and data reduction". IJHPCA. doi: 10.1177/10943420251316253
+
+## Releases
+See doi 10.9999/not-a-citation.
+"""
+
+
+class TestDoiDiscovery:
+    """DOIs a project declares anywhere it may (a lower-case citation.cff,
+    a README line naming the package, a README citation section, and the
+    catalog's list were all missed)."""
+
+    def test_citation_cff_in_any_casing(self, collector):
+        collector.forge.files = {"citation.cff": "doi: 10.1145/3732775.3733572\n"}
+        out = asyncio.run(collector._declared_dois({"repo_url": "https://github.com/o/r"}))
+        assert out["all"] == ["10.1145/3732775.3733572"]
+        assert out["sources"]["10.1145/3732775.3733572"] == "citation.cff"
+
+    def test_readme_line_naming_the_package(self, collector):
+        assert collector._dois_from_readme(MYTOOL_README, "MyTool") == ["10.1016/j.softx.2025.102232"]
+
+    def test_readme_citation_section_and_zenodo_badge(self, collector):
+        assert collector._dois_from_readme(PROFILER_README, "Profiler") == [
+            "10.5281/zenodo.4466219", "10.1177/10943420251316253"]
+
+    def test_rst_citation_heading(self, collector):
+        readme = "Citing\n======\n\nPlease cite doi:10.1234/x.\n\nUsage\n-----\nSee 10.1234/y.\n"
+        assert collector._dois_from_readme(readme, "pkg") == ["10.1234/x"]
+
+    def test_readme_is_read_and_zenodo_doi_is_the_software_doi(self, collector):
+        collector.forge.files = {"README.md": PROFILER_README}
+        out = asyncio.run(collector._declared_dois({"name": "Profiler", "repo_url": "https://github.com/o/r"}))
+        assert out["software"] == "10.5281/zenodo.4466219"
+        assert out["sources"]["10.1177/10943420251316253"] == "README.md"
+
+    def test_catalog_doi_and_dois_come_first(self, collector):
+        import yaml
+        collector.forge.files = {"CITATION.cff": yaml.safe_dump(AMREX_CFF)}
+        out = asyncio.run(collector._declared_dois({
+            "repo_url": "https://github.com/o/r", "doi": "10.9999/sw",
+            "dois": ["https://doi.org/10.1109/CONF.2004.1234567", "junk"]}))
+        assert out["all"][:2] == ["10.9999/sw", "10.1109/conf.2004.1234567"]
+        assert out["software"] == "10.9999/sw"
+        assert "10.21105/joss.01370" in out["all"]
+
+
+class TestTitleMatchedPapers:
+    def _stub(self, collector, titled, count=6155):
+        collector.openalex.title_matches = AsyncMock(return_value=titled)
+        collector.openalex.citing_works = AsyncMock(side_effect=lambda dois, ids: {
+            "count": count, "work_ids": ["W0"] * len(dois) + ids, "unresolved": [], "failed": False})
+        collector.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": 0,
+                                                                           "status": "failed"})
+
+    TOOL = {"openalex_id": "https://openalex.org/W1", "doi": "https://doi.org/10.1109/conf.2004.1234567",
+            "title": "Tool: a compilation framework", "publication_year": 2004}
+
+    def test_paper_titled_after_the_package_is_counted_without_a_doi(self, collector):
+        self._stub(collector, [self.TOOL])
+        trace = {}
+        assert asyncio.run(collector._get_formal_citations({"name": "Tool", "dois": []}, trace)) == 6155
+        collector.openalex.citing_works.assert_awaited_once_with([], ["W1"])
+        ev = _citation_evidence_for(trace, "Tool")
+        assert ev["found"][0]["text"] == "6,155 distinct works citing 1 paper found by title"
+        assert any("rests partly or wholly on a title match" in n["text"] for n in ev["notes"])
+
+    def test_title_match_is_added_to_declared_dois(self, collector):
+        self._stub(collector, [self.TOOL], count=190)
+        trace = {}
+        asyncio.run(collector._get_formal_citations({"name": "Tool", "dois": ["10.1/joss"]}, trace))
+        collector.openalex.citing_works.assert_awaited_once_with(["10.1/joss"], ["W1"])
+        assert _citation_evidence_for(trace, "Tool")["found"][0]["text"] == (
+            "190 distinct works citing 1 declared DOI and 1 paper found by title")
+
+    def test_declared_paper_is_not_counted_twice(self, collector):
+        self._stub(collector, [self.TOOL])
+        trace = {}
+        asyncio.run(collector._get_formal_citations(
+            {"name": "Tool", "dois": ["10.1109/conf.2004.1234567"]}, trace))
+        collector.openalex.citing_works.assert_awaited_once_with(["10.1109/conf.2004.1234567"], [])
+        assert trace["title_matches"] == []
+
+    def test_openalex_title_matches_filter_on_name_colon(self):
+        from integrations.openalex import OpenAlexClient
+        client = OpenAlexClient({})
+        client.search_works = AsyncMock(return_value=[
+            {"title": "ACRONYM models for developmental toxicity", "openalex_id": "W1"},
+            {"title": "Acronym : the life of a colossus", "openalex_id": "W2"},
+            {"title": "ACRONYM: A Unified Framework", "openalex_id": "W3"}])
+        assert [w["openalex_id"] for w in asyncio.run(client.title_matches("ACRONYM"))] == ["W3"]
+        client.search_works = AsyncMock(return_value=None)
+        assert asyncio.run(client.title_matches("ACRONYM")) is None
+
+
+def _citation_evidence_for(trace, name):
+    from collectors.impact.citation import _citation_evidence
+    return _citation_evidence({"all": [], "sources": {}}, trace, name)
+
+
+def _collect(collector, zenodo=None):
+    """collect() with every source stubbed."""
+    collector.openalex.title_matches = AsyncMock(return_value=[])
+    collector.openalex.citing_works = AsyncMock(return_value={
+        "count": 50, "work_ids": ["W1"], "unresolved": [], "failed": False})
+    collector.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": 0,
+                                                                       "status": "not_found"})
+    collector.semantic_scholar.get_mentions = AsyncMock(return_value=10)
+    collector.zenodo.get_doi_stats = AsyncMock(return_value=zenodo or {"status": "not_found"})
+    collector.forge.repo_info_data = {"stars": 5, "forks": 900}
+    return asyncio.run(collector.collect({"name": "p", "repo_url": "https://github.com/o/r",
+                                          "doi": "10.5281/zenodo.1"}))
+
+
+class TestScoredInputs:
+    def test_no_zenodo_record_is_left_out_not_zero(self, collector):
+        result = _collect(collector)
+        dois = result["sub_metrics"]["doi_resolutions"]
+        assert dois["raw_value"] is None and dois["not_collected"] and dois["no_record"]
+        formal = collector._normalize_citations(50)
+        mentions = collector._normalize_mentions(10)
+        assert result["score"] == round((formal * 0.4 + mentions * 0.2) / 0.6, 2)
+
+    def test_no_doi_is_left_out(self, collector):
+        trace = {}
+        assert asyncio.run(collector._get_doi_resolutions({"name": "p"}, trace)) is None
+        assert trace["zenodo"] == {"status": "no_doi"}
+
+    def test_zenodo_record_is_scored(self, collector):
+        result = _collect(collector, {"status": "found", "downloads": 600, "views": 400, "record_id": 1})
+        assert result["sub_metrics"]["doi_resolutions"]["raw_value"] == 1000
+        assert "no_record" not in result["sub_metrics"]["doi_resolutions"]
+
+    def test_forks_are_evidence_not_dependent_packages(self, collector):
+        result = _collect(collector)
+        assert result["repo_stats"]["forks"] == 900
+        dependents = result["sub_metrics"]["dependent_packages"]
+        assert dependents["raw_value"] is None and dependents["not_collected"]
+
+    def test_dependents_come_from_collaborations_registries(self, collector):
+        from collectors.impact.citation import credit_dependents
+        result = _collect(collector)
+        credited = credit_dependents(result, {"registries": [
+            {"ecosystem": "spack", "dependent_packages": 52, "dependent_repos": 0},
+            {"ecosystem": "conda", "dependent_packages": 3, "dependent_repos": 0}]})
+        dependents = credited["sub_metrics"]["dependent_packages"]
+        assert dependents == {"raw_value": 52, "weight": 0.3,
+                              "normalized_score": collector._normalize_dependents(52)}
+        formal = collector._normalize_citations(50)
+        mentions = collector._normalize_mentions(10)
+        assert credited["score"] == round(
+            (formal * 0.4 + mentions * 0.2 + dependents["normalized_score"] * 0.3) / 0.9, 2)
+
+    def test_no_registry_entry_is_zero_dependents(self, collector):
+        from collectors.impact.citation import credit_dependents
+        credited = credit_dependents(_collect(collector), {"registries": []})
+        assert credited["sub_metrics"]["dependent_packages"]["raw_value"] == 0
+
+    def test_failed_registry_lookup_leaves_dependents_not_collected(self, collector):
+        # A registry that didn't answer may have held the dependents.
+        from collectors.impact.citation import credit_dependents
+        result = _collect(collector)
+        gap = {"registries": [], "overall_score": {"sub_scores": {
+            "advanced_dependency_analysis": {"not_collected": True}}}}
+        assert credit_dependents(result, gap) is result
+
+    def test_dependents_found_despite_a_failed_lookup_still_count(self, collector):
+        from collectors.impact.citation import credit_dependents
+        partial = {"registries": [{"dependent_packages": 12}], "overall_score": {"sub_scores": {
+            "advanced_dependency_analysis": {"not_collected": True}}}}
+        credited = credit_dependents(_collect(collector), partial)
+        assert credited["sub_metrics"]["dependent_packages"]["raw_value"] == 12
+
+    def test_without_collaboration_dependents_stay_not_collected(self, collector):
+        from collectors.impact.citation import credit_dependents
+        result = _collect(collector)
+        assert credit_dependents(result, None) is result
+
+    def test_impact_dimension_takes_dependents_from_ecosystem(self, collector):
+        from collectors.impact.dimension import ImpactDimensionCollector
+        citation = _collect(collector)
+        impact = {"dimension": "impact", "score": citation["score"], "sub_results": citation,
+                  "score_components": {"citation": citation["score"]}}
+        ecosystem = {"sub_results": {"collaboration": {"registries": [{"dependent_packages": 100}]}}}
+        out = ImpactDimensionCollector({}).credit_dependents(impact, ecosystem)
+        assert out["sub_results"]["sub_metrics"]["dependent_packages"]["raw_value"] == 100
+        assert out["score"] == out["score_components"]["citation"] > citation["score"]
+        placeholder = {"dimension": "impact", "score": 0.0}
+        assert ImpactDimensionCollector({}).credit_dependents(placeholder, ecosystem) is placeholder
+
+
+class TestImpactRows:
+    def _data(self, sub_metrics, collaboration):
+        metrics = {"dimensions": {
+            "impact": {"sub_results": {"score": 10.0, "sub_metrics": sub_metrics}},
+            "ecosystem": {"sub_results": {"collaboration": collaboration}},
+            "quality": {"sub_results": {}}}}
+        return DashboardFormatter().format(metrics, {})["impact"]["citation_and_adoption"]["data"]
+
+    def test_zero_dependent_repositories_is_not_shown(self):
+        data = self._data({"formal_citations": {"raw_value": 1}}, {"registries": [
+            {"ecosystem": "spack", "name": "tool", "dependent_packages": 52, "dependent_repos": 0}]})
+        assert "Reverse-Dependency Analysis:</strong> 52 dependent packages</p>" in data
+
+    def test_source_dependents_are_shown(self):
+        data = self._data({"formal_citations": {"raw_value": 1}}, {
+            "registries": [{"ecosystem": "spack", "name": "x", "dependent_packages": 2, "dependent_repos": 0}],
+            "source_dependents": {"count": 14}})
+        assert "2 dependent packages, 14 dependent repositories" in data
+
+    def test_no_zenodo_record_has_no_unavailable_row(self):
+        data = self._data({"formal_citations": {"raw_value": 1}, "doi_resolutions": {
+            "raw_value": None, "not_collected": True, "no_record": True}}, {})
+        assert "DOI Resolutions" not in data
+        data = self._data({"formal_citations": {"raw_value": 1}, "doi_resolutions": {
+            "raw_value": None, "not_collected": True}}, {})
+        assert "DOI Resolutions:</strong> Unavailable this run" in data
+
+
+def test_zenodo_doi_from_the_readme_is_tried_after_the_software_doi(collector):
+    collector.zenodo.get_doi_stats = AsyncMock(side_effect=lambda doi: (
+        {"status": "found", "downloads": 3, "views": 4, "record_id": 1}
+        if doi == "10.5281/zenodo.5" else {"status": "not_found"}))
+    trace = {}
+    pkg = {"doi": "10.1145/3732775.3733572", "dois": ["10.1145/3732775.3733572", "10.5281/zenodo.5"]}
+    assert asyncio.run(collector._get_doi_resolutions(pkg, trace)) == 7
+    assert trace["zenodo"]["doi"] == "10.5281/zenodo.5"
