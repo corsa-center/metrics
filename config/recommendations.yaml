@@ -13,7 +13,9 @@
 #                     last, for information
 #   text: the advice, plain text. Keep it to what the check actually looks
 #         for (docs/METRICS_CATALOG.md), so following it moves the row.
-#   url:  optional, a page that explains how
+#   url:  optional, a page that explains how (shown as "How")
+#   guides: optional, a page of guides, examples and templates, usually a
+#         section of github.com/corsa-center/oss-documents (shown as "Guides")
 #
 # A row with no entry shows no advice. tests/test_recommendations.py checks
 # that every key names a real row, and that every row with a threshold has
@@ -27,12 +29,14 @@ ecosystem/governance:
       at the repository root, in .github/ or in docs/. The Contributor Covenant
       is a common starting point for a code of conduct.
     url: https://www.contributor-covenant.org/
+    guides: https://github.com/corsa-center/oss-documents#codes-of-conduct
   Governance Keyword Analysis:
     kind: quick
     text: >-
       In GOVERNANCE.md or the contributing guide, write down at least two of:
       how decisions are made, which roles exist (maintainers, reviewers), how
       people join or leave those roles, and how disagreements are resolved.
+    url: https://github.com/corsa-center/oss-documents#governance
   OpenSSF Badge Integration:
     kind: quick
     text: >-
@@ -66,6 +70,7 @@ ecosystem/governance:
       reviews each part of the code, and keep GOVERNANCE.md or CONTRIBUTING.md
       current: one of them must have changed within the last three years.
     url: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners
+    guides: https://github.com/corsa-center/oss-documents#governance
 
 ecosystem/licensing:
   Enhanced License Detection:
@@ -74,6 +79,7 @@ ecosystem/licensing:
       Add a LICENSE file at the repository root with the unmodified text of a
       standard license.
     url: https://choosealicense.com/
+    guides: https://github.com/corsa-center/oss-documents#licenses
   Automated FAIR4RS Assessment:
     kind: quick
     text: >-
@@ -89,12 +95,14 @@ ecosystem/licensing:
       others) with its standard text. If the license is OSI-approved and still
       reads Unknown, open an issue in corsa-center/metrics.
     url: https://opensource.org/licenses
+    guides: https://github.com/corsa-center/oss-documents#licenses
   License Exception Handling:
     kind: quick
     text: >-
       Keep the license's standard text unmodified in LICENSE, and put extra
       copyright notices or terms in a separate NOTICE file, so the license can
       be identified.
+    url: https://github.com/corsa-center/oss-documents#licenses
   FAIR Metadata Assessment:
     kind: quick
     text: >-
@@ -109,8 +117,8 @@ ecosystem/active_maintenance:
     text: >-
       The repository is archived, or had no commits in the last six months.
       If the project is still maintained, unarchive it and commit routine
-      updates (dependency bumps, CI fixes); if it is finished, say so in the
-      README.
+      updates (dependency bumps, CI fixes); if the project is no longer
+      active, say so in the README.
   Maintenance Mode Indicator Detection:
     kind: quick
     text: >-
@@ -201,8 +209,8 @@ ecosystem/outreach:
     kind: ongoing
     text: >-
       Fewer than half of new contributors came back. Reviewing a first pull
-      request promptly, thanking its author and pointing to a next issue help
-      newcomers stay.
+      request promptly, thanking its author and suggesting another issue they
+      could take on help newcomers stay.
   Contributor Lifecycle Mapping:
     kind: ongoing
     text: >-
@@ -221,6 +229,7 @@ ecosystem/outreach:
       (.github/ISSUE_TEMPLATE/), a pull request template
       (.github/pull_request_template.md), and a getting-started guide.
     url: https://docs.github.com/en/communities/using-templates-to-encourage-useful-issues-and-pull-requests
+    guides: https://github.com/corsa-center/oss-documents#contributing-documents
 
 ecosystem/welcomeness:
   Decision-Making Visibility:
@@ -252,24 +261,26 @@ ecosystem/financial_sustainability:
     kind: quick
     text: >-
       Acknowledge funding in the README, under an Acknowledgments or Funding
-      heading that names each funder and award number, or add a
-      .github/FUNDING.yml.
+      heading that names each funder and award number. A funding.json, or on
+      GitHub a .github/FUNDING.yml, also counts.
   Institutional Affiliation Tracking:
     kind: context
     text: >-
       Fewer than three organizations were found among the top contributors.
       The count reads the company field of contributors' GitHub profiles, so
-      contributors who leave it blank aren't counted.
+      contributors who leave it blank aren't counted. GitLab profiles aren't
+      read yet, so a project on GitLab finds none.
   Corporate Sponsorship Detection:
     kind: quick
     text: >-
       Declare a funding platform in .github/FUNDING.yml, or move the
-      repository into an organization account.
+      repository into an organization account. Both are GitHub features:
+      projects on GitLab aren't checked for either yet.
   Funding Portfolio Analysis:
     kind: quick
     text: >-
       Fewer than two funding sources were found. List every funder and award
-      number in the README's acknowledgments: sources that aren't written down
+      number in the README's acknowledgments. Sources that aren't written down
       aren't counted.
 
 ecosystem/institutional_support:
@@ -278,20 +289,21 @@ ecosystem/institutional_support:
     text: >-
       Fewer than three organizations were found among the top contributors.
       The count reads the company field of contributors' GitHub profiles, so
-      contributors who leave it blank aren't counted.
+      contributors who leave it blank aren't counted. GitLab profiles aren't
+      read yet, so a project on GitLab finds none.
 
 ecosystem/project_longevity:
   Comprehensive Activity Analysis:
     kind: ongoing
     text: >-
-      Fewer than two of: commits in the last year, a release in the last
-      year, and activity in at least 26 of the last 52 weeks. A yearly
-      release is usually the easiest to add.
+      Looks at commits in the last year, a release in the last year, and
+      activity in at least 26 of the last 52 weeks. Fewer than two of these
+      were found. A yearly release is usually the easiest to add.
   Contributor Viability Assessment:
     kind: ongoing
     text: >-
-      The bus factor is below 3: fewer than three people account for most of
-      the commits. Spread knowledge by sharing reviews, documenting the
+      The project has fewer than three key people who are responsible for
+      most of the commits. Spread knowledge by sharing reviews, documenting the
       design, and giving commit rights to regular contributors.
   Maintenance Mode Detection:
     kind: quick
@@ -315,22 +327,22 @@ quality/reliability:
   Advanced Static Analysis:
     kind: quick
     text: >-
-      Run a defect-finding tool in CI: clang-tidy, cppcheck, Coverity Scan
+      Run a defect-finding tool in CI, such as clang-tidy, cppcheck, Coverity Scan
       (free for open source), SonarCloud, or for Python mypy or Bandit. Style
       checkers alone don't count.
   Enhanced Security Analysis:
     kind: quick
     text: >-
-      Enable CodeQL code scanning: its default setup, in the repository's
-      security settings, needs no workflow file. On GitLab, include the SAST
-      template in .gitlab-ci.yml.
+      Enable CodeQL code scanning in the repository's security settings. This
+      does not need a workflow file and you can just use its default setup.
+      On GitLab, include the SAST template in .gitlab-ci.yml.
     url: https://docs.github.com/en/code-security/code-scanning/enabling-code-scanning/configuring-default-setup-for-code-scanning
   CERT Guidelines Compliance:
     kind: quick
     text: >-
-      Add hardening to the build: warnings as errors in CI,
-      -D_FORTIFY_SOURCE=2, -fstack-protector-strong, or a CI job built with
-      sanitizers (-fsanitize=address,undefined).
+      Add hardening to the build, for example enable warnings as errors in
+      CI, build with -D_FORTIFY_SOURCE=2 or -fstack-protector-strong, or add
+      a CI job built with sanitizers (-fsanitize=address,undefined).
   Test Coverage Excellence:
     kind: ongoing
     text: >-
@@ -348,8 +360,9 @@ quality/development_practices:
     text: >-
       No CI configuration was found, or none of the CI/CD checks is met. Add
       a CI workflow (.github/workflows/ or .gitlab-ci.yml) if there is none;
-      then keep CI fast and passing: fix or retire failing workflows, split
-      jobs that run over an hour, and release at least once a year.
+      then keep CI fast and passing by fixing or retiring failing workflows,
+      splitting jobs that run over an hour, and releasing at least once a
+      year.
   Testing Framework Excellence:
     kind: quick
     text: >-
@@ -365,10 +378,10 @@ quality/development_practices:
   Development Tool Integration:
     kind: quick
     text: >-
-      Add at least two of: pre-commit hooks (.pre-commit-config.yaml), a
-      formatter config (.clang-format, or ruff or black in pyproject.toml), a
-      linter config (.clang-tidy, ruff), and Dependabot or Renovate
-      (.github/dependabot.yml).
+      Looks for pre-commit hooks (.pre-commit-config.yaml), a formatter config
+      (.clang-format, or ruff or black in pyproject.toml), a linter config
+      (.clang-tidy, ruff), and Dependabot or Renovate (.github/dependabot.yml).
+      Add at least two of these.
   Community Contribution Facilitation:
     kind: ongoing
     text: >-
@@ -420,8 +433,8 @@ quality/accessibility:
   Portable Build System Detection:
     kind: quick
     text: >-
-      Add a portable build: CMake, Autotools or Meson, or a Spack or conda
-      recipe.
+      Add a portable build using CMake, Autotools, Meson, a Spack or conda
+      recipe, or similar.
   Container Availability Assessment:
     kind: quick
     text: >-
@@ -462,13 +475,14 @@ quality/maintainability:
   Documentation Quality Evaluation:
     kind: quick
     text: >-
-      Configure a documentation generator: a Doxyfile, Sphinx's conf.py or
-      mkdocs.yml.
+      Configure a documentation generator such as a Doxyfile, Sphinx's conf.py
+      or mkdocs.yml.
   Knowledge Distribution Analysis:
     kind: ongoing
     text: >-
-      The bus factor is below 3: fewer than three people account for most of
-      the commits. Spread knowledge by sharing reviews, documenting the
+      The project has fewer than three key people who are responsible for
+      most of the commits (the same measure as 4.2.10's Contributor Viability
+      Assessment). Spread knowledge by sharing reviews, documenting the
       design, and giving commit rights to regular contributors.
   Refactoring and Evolution Tracking:
     kind: ongoing

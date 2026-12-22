@@ -51,6 +51,14 @@ class TestConfigFile:
         assert "\n" not in rec["text"] and "  " not in rec["text"]
         assert rec["url"].startswith("https://")
 
+    def test_every_link_is_a_web_address(self):
+        links = [
+            (key, label, rec[field]) for key, rec in load_recommendations().items()
+            for field, label in (("url", "url"), ("guides", "guides")) if rec[field] is not None
+        ]
+        assert links
+        assert [link for link in links if not link[2].startswith("https://")] == []
+
     def test_an_unknown_kind_is_rejected(self, tmp_path):
         path = tmp_path / "recommendations.yaml"
         path.write_text("quality/reliability:\n  Test Coverage Excellence:\n    kind: soon\n    text: x\n")
@@ -106,6 +114,9 @@ class TestReport:
         assert 'href="#ecosystem-governance-enhanced-document-detection"' in page
         assert 'id="ecosystem-governance-enhanced-document-detection"' in page
         assert "<b>To improve:</b> Add at least two of CODE_OF_CONDUCT.md" in page
+        assert '<a href="https://www.contributor-covenant.org/">How</a>' in page
+        assert ('<a href="https://github.com/corsa-center/oss-documents#codes-of-conduct">'
+                "Guides</a>") in page
 
     def test_no_section_when_everything_is_met(self, orchestrator):
         metrics = _metrics()

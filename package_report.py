@@ -215,7 +215,7 @@ def methodology_links(path: Path = METRICS_CATALOG) -> Dict[str, str]:
 
 
 def load_recommendations(path: Path = RECOMMENDATIONS) -> Dict[Tuple[str, str], Dict]:
-    """(metric path, row label) -> {kind, text, url} from
+    """(metric path, row label) -> {kind, text, url, guides} from
     config/recommendations.yaml. A missing file yields none."""
     try:
         data = yaml.safe_load(path.read_text()) or {}
@@ -230,6 +230,7 @@ def load_recommendations(path: Path = RECOMMENDATIONS) -> Dict[Tuple[str, str], 
                 "kind": entry["kind"],
                 "text": " ".join(str(entry["text"]).split()),
                 "url": entry.get("url"),
+                "guides": entry.get("guides"),
             }
     return recommendations
 
@@ -641,8 +642,10 @@ def render_html(report: Dict) -> str:
 
 
 def _advice(rec: Dict) -> str:
-    """A recommendation's text, and its link when it has one."""
-    more = (f' <a href="{html.escape(rec["url"])}">How</a>' if _is_web_url(rec.get("url")) else "")
+    """A recommendation's text, and its links when it has them."""
+    links = [(rec.get(key), text) for key, text in (("url", "How"), ("guides", "Guides"))]
+    more = "".join(f' <a href="{html.escape(url)}">{text}</a>'
+                   for url, text in links if _is_web_url(url))
     return html.escape(rec["text"]) + more
 
 
