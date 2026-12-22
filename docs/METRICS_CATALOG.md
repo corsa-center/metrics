@@ -62,7 +62,7 @@ up yet.
 | Section | Title | Filled |
 |---|---|---|
 | 4.1.1 | Software Citation and Adoption | 7/7 |
-| 4.1.2 | Field Research Impact | ⬜ 0/3 |
+| 4.1.2 | Field Research Impact | 0/3 (1 row shown, unscored) |
 | 4.2.1 | CoC, Governance, and Contributor Guidelines | 5/5 |
 | 4.2.2 | Open-Source Licensing and FAIR Compliance | 5/5 |
 | 4.2.3 | Active Maintenance | 6/6 |
@@ -181,12 +181,24 @@ Impact dimension's score, since 4.1.1 is Impact's only collected section.
 
 ### 4.1.2 Field Research Impact
 **Path:** `impact/field_research`
-**Collector:** none — ⬜ stub
+**Collector:** none; one row from [`citation.py`](../collectors/impact/citation.py)'s OpenAlex lookup
 
-AI-Enhanced Publication Analysis · Comprehensive Institutional Tracking ·
-Impact Narrative Extraction. Institutional Tracking can come from the OpenAlex
-data citations already use; the other two need LLM analysis of the citing
-literature. See "Remaining work" in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
+| Sub-metric | Status | Shows | Source |
+|---|---|---|---|
+| Comprehensive Institutional Tracking | ◐ unscored | how many institutions and countries the works citing the project come from, and the three institutions with the most citing works | OpenAlex: the works citing any of the project's DOIs or its papers titled "*name*: …" (the same set Formal Citations counts), grouped by their authors' institutions and countries |
+
+A work counts for every institution and country of its authors, as OpenAlex
+records them. Without an OpenAlex API key only the first 200 institutions come
+back, so a larger set reads "200+". The row is a count of reach with no
+threshold, so it carries no ✓ or ✗ and the section's score reads "Not
+collected". With neither a DOI nor a titled paper OpenAlex has a work for, it
+reads "Not measured"; a failed lookup reads "Unavailable this run". The report lists the ten
+institutions with the most citing works, each linked to OpenAlex. Two more
+OpenAlex requests per package with citing works.
+
+AI-Enhanced Publication Analysis and Impact Narrative Extraction read "Not yet
+implemented": they need LLM analysis of the citing literature. See "Remaining
+work" in [METRICS_ROADMAP.md](METRICS_ROADMAP.md).
 
 ---
 

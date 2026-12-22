@@ -93,3 +93,49 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
     else:
         section_411_data = None
     return section_411_data
+
+
+# --- 4.1.2 Field Research Impact (PDF §4.1.2 — 3 sub-metrics) ---
+FIELD_RESEARCH_SUBMETRICS = (
+    "AI-Enhanced Publication Analysis", "Comprehensive Institutional Tracking",
+    "Impact Narrative Extraction",
+)
+_TOP_INSTITUTIONS = 3
+
+
+def institutions_row(impact_sub: dict) -> str:
+    """The Comprehensive Institutional Tracking row: how many institutions
+    and countries the works citing the project come from. Unmarked: a
+    count of reach, with no threshold to judge it by."""
+    label = "Comprehensive Institutional Tracking"
+    grouped = impact_sub.get("citing_institutions")
+    if grouped is None:
+        return (f'<p><strong>{label}:</strong> Not measured: needs a paper OpenAlex has a work for '
+                '(see Formal Citations)</p>')
+    if grouped.get("failed"):
+        return f'<p><strong>{label}:</strong> Unavailable this run</p>'
+    institutions = grouped.get("institutions") or []
+    if not institutions:
+        return f'<p><strong>{label}:</strong> No citing works with a known institution in OpenAlex</p>'
+    countries = len(grouped.get("countries") or [])
+    shown = f"{len(institutions):,}{'+' if grouped.get('institutions_capped') else ''}"
+    top = ", ".join(f"{i['name']} ({i['works']:,})" for i in institutions[:_TOP_INSTITUTIONS])
+    return (f'<p><strong>{label}:</strong> {shown} institutions in {countries:,} '
+            f'countr{"y" if countries == 1 else "ies"}</p>\n'
+            f'<p class="sub-detail">Most citing works: {top}. From the authors of the works '
+            'citing the project\'s papers, in OpenAlex.</p>')
+
+
+def format_field_research(ctx: Context) -> Optional[str]:
+    """4.1.2: Comprehensive Institutional Tracking from the citation
+    collector, and "Not yet implemented" for the rest. None when the
+    citation collector didn't run or predates the row. Nothing here is
+    scored yet."""
+    impact_sub = ctx.impact_sub
+    if "citing_institutions" not in impact_sub:
+        return None
+    lines = [institutions_row(impact_sub) if label == "Comprehensive Institutional Tracking"
+             else f'<p><strong>{label}:</strong> Not yet implemented</p>'
+             for label in FIELD_RESEARCH_SUBMETRICS]
+    lines.append('<p><strong>Score:</strong> Not collected</p>')
+    return "\n".join(lines)

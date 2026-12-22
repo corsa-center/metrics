@@ -65,9 +65,8 @@ SECTIONS: Tuple[Section, ...] = (
             impact.format_citation_and_adoption, "4.1.1",
             ("Enhanced Citations and Mentions", "Improved DOI Tracking", "Comprehensive Citation Metadata",
              "Advanced Dependency Analysis", "AI-Enhanced Training Detection")),
-    Section("impact/field_research", "Field Research Impact", None, "4.1.2",
-            ("AI-Enhanced Publication Analysis", "Comprehensive Institutional Tracking",
-             "Impact Narrative Extraction"), stub=True),
+    Section("impact/field_research", "Field Research Impact", impact.format_field_research, "4.1.2",
+            impact.FIELD_RESEARCH_SUBMETRICS, stub=True),
     # Ecosystem
     Section("ecosystem/governance", "Codes of Conduct (CoC), Governance, and Contributor Guidelines",
             ecosystem.format_governance, "4.2.1",

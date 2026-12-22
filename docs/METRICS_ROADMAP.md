@@ -23,7 +23,7 @@ below are its "Coverage at a glance" table.
 | Section | Title | Filled | Issue |
 |---------|-------|--------|-------|
 | 4.1.1 | Software Citation and Adoption | 7/7 rendered rows | [#6](https://github.com/corsa-center/metrics/issues/6) open: training detection and DOI tracking beyond Zenodo |
-| 4.1.2 | Field Research Impact | ⬜ 0/3 | [#7](https://github.com/corsa-center/metrics/issues/7) open |
+| 4.1.2 | Field Research Impact | 0/3 (Comprehensive Institutional Tracking shown unscored) | [#7](https://github.com/corsa-center/metrics/issues/7) open |
 | 4.2.1 | CoC, Governance, and Contributor Guidelines | 5/5 | [#8](https://github.com/corsa-center/metrics/issues/8) |
 | 4.2.2 | Open-Source Licensing and FAIR Compliance | 5/5 | [#9](https://github.com/corsa-center/metrics/issues/9) |
 | 4.2.3 | Active Maintenance | 6/6 | [#10](https://github.com/corsa-center/metrics/issues/10) |
@@ -62,7 +62,6 @@ In order. Each wave's rows can ship one PR at a time.
 | 4.2.8 NIH R50 Award Tracking and 4.2.9 NIH R50 Award Integration | [NIH RePORTER API](https://api.reporter.nih.gov/) (public, no key): R50 awards whose title, terms or abstract name the package or its repository. One lookup fills both rows. |
 | 4.3.7 Performance Benchmarking Integration, Optimization Practice Evaluation, Memory Efficiency Analysis | Repository files: benchmark directories or CI jobs (google-benchmark, asv), profiling hooks (Caliper, TAU, NVTX), Valgrind or sanitizers in CI. These detect the practice, not the performance; the rows must say so. |
 | 4.3.8 Dependency Freshness (libyears) | [deps.dev](https://deps.dev/) release dates for the dependency versions [`../collectors/quality/supply_chain.py`](../collectors/quality/supply_chain.py) already sends to OSV. |
-| 4.1.2 Comprehensive Institutional Tracking | OpenAlex: institutions of the works that cite the software, which [`../collectors/impact/citation.py`](../collectors/impact/citation.py) already finds. |
 | 4.1.1 Improved DOI Tracking | Software Heritage archive status and DataCite DOIs, alongside the existing Zenodo lookup. Both APIs are public. |
 
 ### Wave B: repository heuristics (agree each row's threshold first)

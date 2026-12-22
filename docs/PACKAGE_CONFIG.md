@@ -99,8 +99,9 @@ overrides:
 - **`overrides`** rewrites the displayed text of a specific sub-metric row,
   whether that row was actually collected or reads "Not yet implemented".
   An overridden row's detail line is dropped with its value. 4.1.2 renders
-  only when the package overrides at least one of its rows; so does 4.3.7 on
-  a run whose Spack lookup was a gap. A project can show its own scaling study
+  only when the package overrides at least one of its rows on a run whose
+  citation collector didn't run; so does 4.3.7 on a run whose Spack lookup
+  was a gap. A project can show its own scaling study
   this way, in place of 4.3.7's Scalability Assessment row, which reads only
   the Spack recipe (so can a performance study, in place of Performance
   Portability Assessment):
@@ -141,8 +142,9 @@ indicators:
 ```
 
 - `section` and `label` and `value` are required; `url` is optional but
-  lets a reader check the claim. A stub section (4.1.2, 4.3.7) renders when
-  it has an indicator, as it does when it has an override.
+  lets a reader check the claim. A section with no data of its own (4.1.2
+  when the citation collector didn't run, 4.3.7 when the Spack lookup was a
+  gap) renders when it has an indicator, as it does when it has an override.
 - Indicators are never scored: they don't count toward the section score,
   the dimension score or the overall score, even if their text contains ✓.
   `report.html` badges them "Project-reported".

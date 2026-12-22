@@ -12,7 +12,11 @@ from tests.fakes import FakeForge
 
 @pytest.fixture
 def collector():
-    return CitationMetricCollector({"api_credentials": {}}, FakeForge())
+    c = CitationMetricCollector({"api_credentials": {}}, FakeForge())
+    # 4.1.2's lookup follows every OpenAlex count; tests/test_institutions.py covers it.
+    c.openalex.citing_institutions = AsyncMock(return_value={
+        "institutions": [], "institutions_capped": False, "countries": [], "failed": False})
+    return c
 
 
 # Trimmed from AMReX's CITATION.cff: a Zenodo concept DOI for the software,
