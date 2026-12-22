@@ -140,8 +140,11 @@ def parse_section(section_html: Optional[str]) -> Tuple[List[Dict], Optional[str
         label = html.unescape(labelled.group(1)).strip() if labelled else None
         segments = _segments(labelled.group(2) if labelled else body)
         if reported:
-            if segments and segments[-1][0].strip() == _REPORTED_NOTE:
-                segments = segments[:-1]
+            # The note is its own segment after a source link, or the end of
+            # the value's text when there is no link.
+            if segments and segments[-1][1] is None and segments[-1][0].rstrip().endswith(_REPORTED_NOTE):
+                text = segments[-1][0].rstrip()[:-len(_REPORTED_NOTE)]
+                segments = segments[:-1] + ([(text, None)] if text.strip() else [])
             if segments and segments[-1][1] is None:
                 segments[-1] = (segments[-1][0].rstrip(), None)
             value, mark = segments, None

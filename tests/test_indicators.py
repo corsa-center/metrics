@@ -67,6 +67,12 @@ class TestDashboard:
          "use overrides to replace it"),
         ({"section": "quality/performance", "label": "x", "value": "y", "url": "javascript:alert(1)"},
          "is not an http(s) link"),
+        ({"section": ["quality/performance"], "label": "x", "value": "y"}, "unknown section"),
+        ({"section": {"quality": "performance"}, "label": "x", "value": "y"}, "unknown section"),
+        ({"section": "quality/performance", "label": "scalability assessment", "value": "y"},
+         "use overrides to replace it"),
+        ({"section": "quality/performance", "label": "x", "value": True}, "needs a label and a value"),
+        ({"section": "quality/performance", "label": "x", "value": " ✓ "}, "needs a label and a value"),
         ("just text", "is not a mapping"),
     ])
     def test_bad_entries_are_skipped_and_logged(self, entry, problem, caplog):
@@ -75,6 +81,18 @@ class TestDashboard:
         assert problem in caplog.text
         data = _section(result, "quality", "performance")
         assert data.count('class="reported"') == 1  # SCALING still shows
+
+    def test_marks_are_taken_out_of_values(self):
+        claim = {"section": "ecosystem/governance", "label": "Steering committee",
+                 "value": "Meets ✓ monthly ✗"}
+        data = _section(DashboardFormatter().format(_governance_metrics(), {}, [claim]), "ecosystem", "governance")
+        row = next(line for line in data.split("\n") if "Steering committee" in line)
+        assert "✓" not in row and "✗" not in row and "Meets monthly" in row
+
+    def test_an_upper_case_scheme_is_a_link(self):
+        claim = {**SCALING, "url": "HTTPS://doi.org/10.1/scale"}
+        data = _section(DashboardFormatter().format(_metrics(), {}, [claim]), "quality", "performance")
+        assert 'href="HTTPS://doi.org/10.1/scale"' in data
 
     def test_not_a_list_is_ignored(self):
         assert DashboardFormatter().format(_metrics(), {}, {"oops": 1})["quality"]["performance"]["data"] is None
@@ -93,8 +111,14 @@ class TestReport:
         sec = next(s for d in report["dimensions"] for s in d["sections"] if s["number"] == "4.2.1")
         row = next(r for r in sec["rows"] if r["label"] == "Steering committee")
         assert row["reported"] and row["mark"] is None
-        assert row["value"] == [("Meets monthly ✓ ", None), ("source", "https://x/minutes")]
+        assert row["value"] == [("Meets monthly ", None), ("source", "https://x/minutes")]
         assert row["thresholds"] == [] and row["evidence"] is None and not row["overridden"]
+
+    def test_without_a_link_the_note_is_still_taken_off(self, orchestrator):
+        claim = {"section": "ecosystem/governance", "label": "Steering committee", "value": "Meets monthly"}
+        dashboard, metrics, _ = self._report(orchestrator, [claim])
+        page = render_package_report("owner/repo", dashboard, metrics, orchestrator._metric_weights())
+        assert "(reported by the project)" not in page and "Meets monthly" in page
 
     def test_page_says_who_reported_it(self, orchestrator):
         dashboard, metrics, _ = self._report(orchestrator, [SCALING])

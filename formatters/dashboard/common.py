@@ -162,6 +162,10 @@ def build_stub_section(submetrics: Sequence[str], overrides: Dict[str, str]) -> 
 REPORTED_CLASS = "reported"
 
 
+# Pass and fail marks, taken out of project-reported values.
+_MARKS = re.compile(r"\s*[✓✗✔✘]\s*")
+
+
 def section_indicators(indicators: Any, labels_by_path: Dict[str, Sequence[str]]) -> Dict[str, List[Dict]]:
     """A package config's `indicators:` list, checked and grouped by metric
     path. Each entry needs `section` (a metric path in labels_by_path),
@@ -174,15 +178,20 @@ def section_indicators(indicators: Any, labels_by_path: Dict[str, Sequence[str]]
             logger.warning(f"indicators[{i}] is not a mapping; skipped")
             continue
         path, label, value, url = (entry.get(k) for k in ("section", "label", "value", "url"))
+        if isinstance(value, str):
+            # A reported value can't carry a pass or fail mark: only measured
+            # rows are judged.
+            value = _MARKS.sub(" ", value).strip()
         problem = None
-        if path not in labels_by_path:
+        if not isinstance(path, str) or path not in labels_by_path:
             problem = f"unknown section {path!r}"
-        elif not (isinstance(label, str) and label.strip()) or not (isinstance(value, (str, int, float))
-                                                                     and str(value).strip()):
+        elif not (isinstance(label, str) and label.strip()) or not (
+                isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip()):
             problem = "needs a label and a value"
-        elif label.strip() in labels_by_path[path]:
+        elif label.strip().casefold() in {own.casefold() for own in labels_by_path[path]}:
             problem = f"{label!r} is one of {path}'s own rows; use overrides to replace it"
-        elif url is not None and not (isinstance(url, str) and url.startswith(("https://", "http://"))):
+        elif url is not None and not (isinstance(url, str)
+                                      and url.lower().startswith(("https://", "http://"))):
             problem = f"url {url!r} is not an http(s) link"
         if problem:
             logger.warning(f"indicators[{i}]: {problem}; skipped")
