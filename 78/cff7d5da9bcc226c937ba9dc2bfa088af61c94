@@ -1,0 +1,23 @@
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_be5f2796daceab 312
+forge/gitlab.py
+  s_1ba6d9d99154bd::t_d905a425761509 1191,1202-1208,1231-1232,1238-1247
+tests/test_cross_references.py
+  s_1ba6d9d99154bd::t_ee404c034b2209 68-72,91,93-94,97-108
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "78cff7d5da9bcc226c937ba9dc2bfa088af61c94",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
