@@ -27,6 +27,13 @@ ignored, and the repository is matched as above.
 packages Spack's builtin repository lacks and cannot shadow a builtin
 recipe of the same name.
 
+A package that provides a virtual package counts what depends on that
+virtual among its dependents: Spack recipes ask for `mpi`, not mpich or
+openmpi, so those are the edges that reach an MPI library. Such an edge
+records the virtual as "via". The compiler-language virtuals (c, cxx,
+fortran) are left out: depending on one means needing a compiler, not
+using the compiler that provides it.
+
 Writes {repo_url: {"name", "dependencies", "dependents"}} to --output, with
 null for a repository Spack has no package for.
 
@@ -44,6 +51,9 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional
 
 LANGUAGE_DEPENDENCIES = ["python", "cmake", "go", "rust", "lua", "fortran", "cxx", "c"]
+
+# Virtuals whose dependents aren't credited to their providers (see above).
+LANGUAGE_VIRTUALS = {"c", "cxx", "fortran"}
 
 
 def extract_arbitrary_attributes(attr_name, obj):
@@ -164,19 +174,42 @@ def add_repositories(paths: List[str]) -> None:
         sr.enable_repo(sr.RepoPath(*sr.PATH.repos, *(sr.from_path(p) for p in paths)))
 
 
-def analyze(packages):
-    """(dependencies, dependents) for the given Spack package names."""
-    import spack.deptypes
-    import spack.repo as sr
+def virtual_providers(provided: Dict[str, Iterable[str]]) -> Dict[str, List[str]]:
+    """{virtual: [providers]} from {package: the virtuals it provides},
+    without the compiler-language virtuals."""
+    providers = defaultdict(list)
+    for name, virtuals in sorted(provided.items()):
+        for virtual in sorted(set(virtuals) - LANGUAGE_VIRTUALS):
+            providers[virtual].append(name)
+    return dict(providers)
+
+
+def analyze(packages, virtuals: Optional[Dict[str, List[str]]] = None,
+            package_classes=None, flag_to_chars=None):
+    """(dependencies, dependents) for the given Spack package names.
+
+    `virtuals` ({virtual: [providers among packages]}, see
+    virtual_providers) credits a dependency on a virtual to its providers,
+    as an edge with "via"; a direct dependency on the provider wins.
+    `package_classes` and `flag_to_chars` default to Spack's.
+    """
+    virtuals = virtuals or {}
+    if package_classes is None:
+        import spack.repo as sr
+        package_classes = sr.PATH.all_package_classes()
+    if flag_to_chars is None:
+        import spack.deptypes
+        flag_to_chars = spack.deptypes.flag_to_chars
 
     dependency_db = defaultdict(OrderedDict)
     dependent_db = defaultdict(OrderedDict)
-    for pkg in sr.PATH.all_package_classes():
+    via_db = defaultdict(OrderedDict)
+    for pkg in package_classes:
         languages = extract_languages(pkg)
         for when, deps in pkg.dependencies.items():
             for name, dep in deps.items():
                 spec = dep.spec
-                dep_flags = process_build_flags(spack.deptypes.flag_to_chars(dep.depflag))
+                dep_flags = process_build_flags(flag_to_chars(dep.depflag))
                 if pkg.name in packages:
                     dependency_db[pkg.name][name] = {
                         "versions": process_versions(when.versions),
@@ -186,8 +219,9 @@ def analyze(packages):
                         "target": extract_arbitrary_attributes("target", when),
                     }
                     dependency_db[pkg.name]["languages"] = languages
-                if name in packages:
-                    dependent_db[name][pkg.name] = {
+                edge = None
+                if name in packages or name in virtuals:
+                    edge = {
                         "versions": process_versions(spec.versions),
                         "variants": process_variants(spec.variants),
                         "dep_flags": dep_flags,
@@ -195,7 +229,24 @@ def analyze(packages):
                         "target": extract_arbitrary_attributes("target", spec),
                         "languages": languages,
                     }
+                if name in packages:
+                    dependent_db[name][pkg.name] = edge
+                for provider in virtuals.get(name, []):
+                    if provider != pkg.name:
+                        via_db[provider][pkg.name] = {**edge, "via": name}
+    for provider, edges in via_db.items():
+        for dependent, edge in edges.items():
+            dependent_db[provider].setdefault(dependent, edge)
     return dependency_db, dependent_db
+
+
+def provided_virtuals(names: Iterable[str]) -> Dict[str, List[str]]:
+    """{virtual: [providers]} for these Spack packages (virtual_providers)."""
+    import spack.repo as sr
+
+    return virtual_providers({
+        name: sr.PATH.get_pkg_class(name).provided_virtual_names() for name in names
+    })
 
 
 def find_recipes(repo_urls: List[str], chosen: Optional[Dict[str, str]] = None) -> Dict[str, Optional[str]]:
@@ -229,7 +280,7 @@ def main(argv=None):
     add_repositories(args.repo)
     names = find_recipes(args.repo_urls, chosen)
     found = {name for name in names.values() if name}
-    dependencies, dependents = analyze(found)
+    dependencies, dependents = analyze(found, provided_virtuals(found))
     result = {
         repo_url: {
             "name": name,
