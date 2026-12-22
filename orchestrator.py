@@ -697,13 +697,13 @@ class MetricsOrchestrator:
 
             logger.info(f"Dashboard metrics written to {output_file}")
 
-            # Read after metrics.json is written, so it includes today.
-            history = (package_history(output_path.parent, dir_name, until=output_path.name,
-                                       since=self.history_since)
-                       if is_date_dir(output_path) else None)
-            report_file = metrics_dir / "report.html"
-            report_file.write_text(
-                render_package_report(
+            # Read after metrics.json is written, so it includes today. Like
+            # the rendering above, a failure here fails this package alone.
+            try:
+                history = (package_history(output_path.parent, dir_name, until=output_path.name,
+                                           since=self.history_since)
+                           if is_date_dir(output_path) else None)
+                report_html = render_package_report(
                     package_name,
                     section_data,
                     metrics,
@@ -711,7 +711,11 @@ class MetricsOrchestrator:
                     catalog[package_name].get("overrides", {}),
                     history=history,
                 )
-            )
+            except Exception as e:
+                logger.error(f"Could not render report.html for {package_name}: {e!r}", exc_info=True)
+                failed.append(package_name)
+                continue
+            (metrics_dir / "report.html").write_text(report_html)
 
         if failed:
             raise RuntimeError(f"Dashboard output failed for: {', '.join(failed)}")

@@ -50,8 +50,13 @@ def since_day(value) -> Optional[str]:
     if hasattr(value, "strftime"):
         return value.strftime("%Y%m%d")
     text = str(value).strip().replace("-", "")
-    datetime.strptime(text, "%Y%m%d")
-    return text
+    # strptime also takes single-digit fields ("2027-1-5" -> "202715"), so
+    # the day is written back out rather than returned as given: as given,
+    # it would compare against the YYYYMMDD directory names as text and
+    # leave every day out.
+    if len(text) != 8:
+        raise ValueError(f"not a date: {value!r}")
+    return datetime.strptime(text, "%Y%m%d").strftime("%Y%m%d")
 
 
 def snapshot(day: str, metrics: Dict) -> Dict:
@@ -86,9 +91,16 @@ def _snapshot_of(day_dir: Path, metrics_file: Path) -> Optional[Dict]:
     except (OSError, ValueError) as e:
         print(f"Warning: skipping unreadable {metrics_file}: {e}", file=sys.stderr)
         return None
-    if not metrics.get("collector_version"):
+    if not isinstance(metrics, dict) or not isinstance(metrics.get("collector_version"), str) \
+            or not metrics["collector_version"]:
         return None
-    return snapshot(day_dir.name, metrics)
+    # A file edited by hand or cut short can hold any JSON; one bad day is
+    # left out rather than stopping every package's history after it.
+    try:
+        return snapshot(day_dir.name, metrics)
+    except Exception as e:
+        print(f"Warning: skipping malformed {metrics_file}: {e!r}", file=sys.stderr)
+        return None
 
 
 def _date_dirs(data_dir: Path, days: Optional[int], until: Optional[str],

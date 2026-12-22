@@ -95,7 +95,8 @@ class TestHistory:
         assert list(load_history(tmp_path, since="20261203")) == ["repo"]
 
     @pytest.mark.parametrize("value,day", [(None, None), ("", None), ("2027-01-15", "20270115"),
-                                           ("20270115", "20270115")])
+                                           ("20270115", "20270115"), (" 2027-01-15 ", "20270115"),
+                                           (20270115, "20270115")])
     def test_since_day(self, value, day):
         assert since_day(value) == day
 
@@ -103,9 +104,20 @@ class TestHistory:
         import datetime
         assert since_day(datetime.date(2027, 1, 15)) == "20270115"
 
-    def test_since_day_rejects_a_non_date(self):
+    @pytest.mark.parametrize("value", ["next week", "2027-1-5", "2027-13-01", "202701150"])
+    def test_since_day_rejects_a_non_date(self, value):
+        # "2027-1-5" passed strptime as "202715", which sorted after every
+        # day and emptied the history.
         with pytest.raises(ValueError):
-            since_day("next week")
+            since_day(value)
+
+    @pytest.mark.parametrize("data", ["null", "[]", '{"collector_version": 7}',
+                                      json.dumps({"collector_version": V, "metrics": {"impact": 3}}),
+                                      json.dumps({"collector_version": V, "formatted": {"impact": 3}})])
+    def test_malformed_files_are_skipped(self, tmp_path, data):
+        _write(tmp_path, "20261201", "repo", data)
+        _write(tmp_path, "20261202", "repo", _metrics_json())
+        assert [s["date"] for s in package_history(tmp_path, "repo")] == ["2026-12-02"]
 
     def test_date_dirs(self, tmp_path):
         assert is_date_dir(tmp_path / "20261221")
@@ -199,6 +211,23 @@ class TestOrchestrator:
         orchestrator.write_metrics(today, {"repo": {}}, {"repo": _metrics()})
         assert "collected on two days since the history started" in (
             today / "repo-metrics" / "report.html").read_text()
+
+    def test_a_failed_report_fails_its_package_alone(self, orchestrator, tmp_path, monkeypatch):
+        monkeypatch.setattr("orchestrator.collector_version", lambda: V)
+        calls = []
+
+        def history(data_dir, repo, **kwargs):
+            calls.append(repo)
+            if repo == "a":
+                raise RuntimeError("boom")
+            return []
+        monkeypatch.setattr("orchestrator.package_history", history)
+        today = tmp_path / "20261221"
+        with pytest.raises(RuntimeError, match="Dashboard output failed for: a"):
+            orchestrator.write_metrics(today, {"a": {}, "b": {}}, {"a": _metrics(), "b": _metrics()})
+        assert calls == ["a", "b"]
+        assert (today / "b-metrics" / "report.html").exists()
+        assert not (today / "a-metrics" / "report.html").exists()
 
     def test_a_start_date_that_is_not_a_date_stops_the_run(self, tmp_path):
         config = Path("config/orchestrator.yaml").read_text()
