@@ -104,6 +104,8 @@ ecosystem/collaboration:
     # and both are real evidence of ecosystem integration.
     min_dependent_packages: 10
     min_dependent_repos: 50
+  Cross-project Reference Detection: 2  # other projects referencing the sampled issues/PRs, minimum
+                                        # (not forks, the project's own organization, or packaging)
 
 ecosystem/financial_sustainability:
   Institutional Affiliation Tracking: 3  # distinct organizations among top contributors, minimum

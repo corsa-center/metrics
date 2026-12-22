@@ -1185,6 +1185,68 @@ class GitLabForge(Forge):
         members = await self._project_members(client, ref)
         return [self._normalize_issue_like(i, members) for i in data]
 
+    # "mentioned in issue group/project#12" (or merge request !3, commit
+    # @sha); a mention from the same project carries no path.
+    _MENTIONED_IN = re.compile(
+        r"mentioned in (?:issue|merge request) ([\w.-]+(?:/[\w.-]+)+)([#!])(\w+)")
+
+    # Items whose notes cross_references reads, at most: one request each.
+    _CROSS_REFERENCE_SAMPLE = 25
+
+    async def cross_references(self, client: httpx.AsyncClient, ref: str, *, sample: int = 50):
+        """See Forge.cross_references. GitLab records a mention from
+        another project as a system note ("mentioned in issue
+        group/project#12") on the issue or merge request, and has no
+        cross-project event listing, so each item's notes are read: two
+        listings and one request per item, so at most
+        _CROSS_REFERENCE_SAMPLE of each, plus one per referring project to
+        ask whether it is a fork of this one (`fork` is None when that
+        couldn't be read). "mentioned in commit" notes aren't counted:
+        GitLab writes one when a contributor pushes a commit naming an
+        issue to their own fork, and GitHub's count leaves commits out too.
+        GitLab serves notes only with a token, so without one this is a
+        gap."""
+        if "PRIVATE-TOKEN" not in self.headers:
+            # GitLab serves notes only to an authenticated request (401).
+            logger.warning("COLLECTION-GAP cross_references: GitLab notes need a token")
+            return COLLECTION_GAP
+        project = self._project_path(ref)
+        sample = min(sample, self._CROSS_REFERENCE_SAMPLE)
+        listings = await asyncio.gather(*(
+            self._gitlab_get(client, f"/projects/{project}/{kind}",
+                             params={"order_by": "updated_at", "sort": "desc", "per_page": sample})
+            for kind in ("issues", "merge_requests")))
+        if any(not isinstance(listing, list) for listing in listings):
+            return COLLECTION_GAP
+        items = [(kind, item["iid"]) for kind, listing in zip(("issues", "merge_requests"), listings)
+                 for item in listing if isinstance(item, dict) and item.get("iid") is not None]
+        # One at a time: fifty at once would meet the rate limit.
+        notes = []
+        for kind, iid in items:
+            item_notes = await self._gitlab_get(client, f"/projects/{project}/{kind}/{iid}/notes",
+                                                params={"per_page": 100, "sort": "asc"})
+            if not isinstance(item_notes, list):
+                return COLLECTION_GAP
+            notes.append(item_notes)
+        kinds = {"#": "issues", "!": "merge_requests"}
+        mentions = []
+        for item_notes in notes:
+            for note in item_notes:
+                if not note.get("system"):
+                    continue
+                for path, sigil, target in self._MENTIONED_IN.findall(note.get("body") or ""):
+                    if path.lower() != ref.lower():
+                        mentions.append((path, f"https://{self.host}/{path}/-/{kinds[sigil]}/{target}"))
+        forks = {}
+        for path in dict.fromkeys(path.lower() for path, _ in mentions):
+            info = await self._gitlab_get(client, f"/projects/{self._project_path(path)}")
+            parent = (info.get("forked_from_project") or {}) if isinstance(info, dict) else None
+            forks[path] = (None if parent is None
+                           else (parent.get("path_with_namespace") or "").lower() == ref.lower())
+        references = [{"repository": path, "fork": forks[path.lower()], "url": url}
+                      for path, url in mentions]
+        return {"sampled": len(items), "references": references}
+
     async def pull_requests(
         self, client: httpx.AsyncClient, ref: str, *,
         state: str = "all", per_page: int = 100, page: int = 1,

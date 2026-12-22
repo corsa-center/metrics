@@ -23,10 +23,12 @@ impact/citation_and_adoption:
     section), plus papers titled "<name>: ..." that an OpenAlex title search
     finds. 40% of the Citation Score.
   Informal Mentions: >-
-    Papers in Semantic Scholar whose title or abstract names the software.
-    Blog posts and documentation aren't searched. A name matched by more
-    than 10,000 papers is too common to count, so it isn't collected. 20% of
-    the Citation Score.
+    Papers in Semantic Scholar whose title or abstract names the software,
+    and one of the package's context terms when it sets them. Blog posts and
+    documentation aren't searched. A name matched by more than 10,000 papers
+    is too common to count, so it isn't collected; one whose matches rarely
+    mention software reads "Not measurable" and isn't scored. 20% of the
+    Citation Score.
   DOI Resolutions: >-
     Downloads plus views of the software's Zenodo record. Without a Zenodo
     record there is no row and it isn't scored. 10% of the Citation Score.
@@ -72,8 +74,10 @@ impact/field_research:
   AI-Enhanced Publication Analysis: >-
     Not measured yet: it needs a language model to read the citing papers.
   Comprehensive Institutional Tracking: >-
-    Not measured yet. Planned: the institutions of the authors of the works
-    citing the software, from OpenAlex.
+    How many institutions and countries the works citing the software come
+    from, and the three with the most citing works: OpenAlex's citing works
+    for the papers Formal Citations counts, grouped by their authors'
+    institutions. Not scored.
   Impact Narrative Extraction: >-
     Not measured yet: it needs a language model to read the citing papers.
 
@@ -234,8 +238,11 @@ ecosystem/collaboration:
     Spack and others), found by repository URL in ecosyste.ms, or by name
     where the package's metadata links back to the repository.
   Cross-project Reference Detection: >-
-    Not measured yet. Planned: other repositories referring to the
-    project's issues and pull requests.
+    Other projects that referred to the project's most recently updated
+    issues and pull requests (50 of each; 25 on GitLab). Forks, the
+    project's own organization and packaging repositories are listed but not
+    counted. Two or more meet it; fewer are shown unmarked and not scored,
+    since recent issues show only part of a project's use.
   Interoperability Assessment: >-
     Not measured yet: it needs knowledge of the field's standards.
   Collaboration Network Analysis: >-
@@ -425,8 +432,10 @@ quality/performance:
   Resource Utilization Analysis: >-
     Not measured: it needs runs on real hardware.
   Scalability Assessment: >-
-    Not measured yet. Planned: whether the Spack recipe uses MPI or another
-    way of running across nodes.
+    Whether the Spack recipe uses MPI or another runtime for running across
+    nodes (GASNet, UPC++, Charm++), always or only in some builds (+mpi).
+    Shows the package can run across nodes, not how well it scales. Not
+    scored.
   Optimization Practice Evaluation: >-
     Not measured yet.
   Memory Efficiency Analysis: >-
@@ -438,8 +447,9 @@ quality/performance:
   Power Measurement Integration: >-
     Not measured: it needs power measurement on real hardware.
   Performance Portability Assessment: >-
-    Not measured yet. Planned: the GPU backends and programming models the
-    Spack recipe builds with.
+    The GPU backends (NVIDIA CUDA, AMD ROCm/HIP, Intel SYCL/oneAPI) and
+    programming models (Kokkos, RAJA, OpenMP) the Spack recipe can build
+    with, from its dependencies and their variants. Not scored.
 
 quality/supply_chain:
   SBOM Detection: >-

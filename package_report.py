@@ -28,6 +28,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from collectors.common import _THRESHOLDS_PATH, get_section_thresholds
 from formatters.dashboard import SECTIONS
+from formatters.dashboard.common import REPORTED_CLASS
 from formatters.dashboard.explanations import explanation
 
 DIMENSIONS = [
@@ -82,7 +83,10 @@ THRESHOLD_ROW_ALIASES = {
 
 # Rows are usually one <p> per line, but some builders put a row and its
 # detail on the same line, so paragraphs are matched rather than lines.
-_PARAGRAPH = re.compile(r'<p( class="sub-detail")?[^>]*>(.*?)</p>', re.S)
+_PARAGRAPH = re.compile(r'<p(?: class="([^"]*)")?[^>]*>(.*?)</p>', re.S)
+# What the dashboard appends to a project-reported row; the report says it
+# with the row's badge instead.
+_REPORTED_NOTE = "(reported by the project)"
 _LABEL = re.compile(r'\s*<strong>([^<]+):</strong>\s*(.*)', re.S)
 _LINK = re.compile(r'<a href="([^"]*)">(.*?)</a>', re.S)
 _TAG = re.compile(r'<[^>]+>')
@@ -121,23 +125,36 @@ def parse_section(section_html: Optional[str]) -> Tuple[List[Dict], Optional[str
     """A section's dashboard HTML as rows, plus its "Score:" value if any.
 
     Each row: {label, value (segments), mark ("✓", "✗" or None), details
-    (list of segments)}. A paragraph with no bold label is kept as a row
-    with label None.
+    (list of segments), reported}. A paragraph with no bold label is kept as
+    a row with label None. A project-reported row (from the package
+    config's `indicators`) is never marked, whatever its text says.
     """
     rows: List[Dict] = []
     score = None
-    for is_detail, body in _PARAGRAPH.findall(section_html or ""):
-        if is_detail:
+    for css_class, body in _PARAGRAPH.findall(section_html or ""):
+        if css_class == "sub-detail":
             if rows:
                 rows[-1]["details"].append(_segments(body))
             continue
+        reported = css_class == REPORTED_CLASS
         labelled = _LABEL.match(body)
         label = html.unescape(labelled.group(1)).strip() if labelled else None
-        value, mark = _strip_mark(_segments(labelled.group(2) if labelled else body))
+        segments = _segments(labelled.group(2) if labelled else body)
+        if reported:
+            # The note is its own segment after a source link, or the end of
+            # the value's text when there is no link.
+            if segments and segments[-1][1] is None and segments[-1][0].rstrip().endswith(_REPORTED_NOTE):
+                text = segments[-1][0].rstrip()[:-len(_REPORTED_NOTE)]
+                segments = segments[:-1] + ([(text, None)] if text.strip() else [])
+            if segments and segments[-1][1] is None:
+                segments[-1] = (segments[-1][0].rstrip(), None)
+            value, mark = segments, None
+        else:
+            value, mark = _strip_mark(segments)
         if label == "Score":
             score = "".join(text for text, _ in value).strip()
             continue
-        rows.append({"label": label, "value": value, "mark": mark, "details": []})
+        rows.append({"label": label, "value": value, "mark": mark, "details": [], "reported": reported})
     return rows, score
 
 
@@ -304,7 +321,7 @@ def _no_threshold(row: Dict) -> bool:
     threshold, and wasn't set by package configuration. Other rows without
     a mark weren't judged -- unavailable, not applicable, or too little
     data for a threshold they do have."""
-    if row["mark"] or row["thresholds"] or row.get("overridden"):
+    if row["mark"] or row["thresholds"] or row.get("overridden") or row.get("reported"):
         return False
     value = "".join(text for text, _ in row["value"]).strip()
     return bool(value) and not value.startswith(_NOT_MEASURED)
@@ -354,11 +371,12 @@ def build_report(
             thresholds = section_thresholds(path, descriptions)
             overridden = overrides.get(path, {})
             for row in rows:
-                row["explanation"] = explanation(path, row["label"]) if row["label"] else None
-                row["thresholds"] = thresholds.pop(row["label"], [])
-                row["overridden"] = row["label"] in overridden
+                row["explanation"] = (explanation(path, row["label"])
+                                      if row["label"] and not row["reported"] else None)
+                row["thresholds"] = [] if row["reported"] else thresholds.pop(row["label"], [])
+                row["overridden"] = row["label"] in overridden and not row["reported"]
                 # Config-set text wasn't measured, so nothing backs it.
-                row["evidence"] = None if row["overridden"] else (
+                row["evidence"] = None if row["overridden"] or row["reported"] else (
                     cross_section.get((path, row["label"])) or evidence.get(row["label"]))
                 row["details"] = _uncovered_details(row)
                 row["no_threshold"] = _no_threshold(row)
@@ -480,7 +498,10 @@ def render_html(report: Dict) -> str:
         "for information. "
         '<span class="unscored">Not scored</span> rows were reported but not judged — not '
         "yet implemented, unavailable this run, not applicable, or too little data. Neither "
-        "counts toward the section score, which is ✓ rows out of ✓ and ✗ rows. Grey lines under a row are "
+        "counts toward the section score, which is ✓ rows out of ✓ and ✗ rows. "
+        '<span class="unscored">Project-reported</span> rows are indicators the project '
+        "added itself, such as a scaling study or a list of users, with a link to its "
+        "source; they are shown, not scored. Grey lines under a row are "
         "the evidence it was based on; where a collector records it, they also say "
         "what was <b>found</b> and where, and <b>where it looked</b>. Each section's "
         "<i>How this is measured</i> link explains what is checked and what passes.</p>",
@@ -563,6 +584,9 @@ def _render_row(row: Dict) -> str:
         badge = '<span class="mark pass">✓ met</span>'
     elif mark == "✗":
         badge = '<span class="mark fail">✗ not met</span>'
+    elif row.get("reported"):
+        badge = ('<span class="mark unscored" title="Reported by the project in its package '
+                 'configuration; not measured, and not scored">Project-reported</span>')
     elif row.get("no_threshold"):
         badge = ('<span class="mark unscored" title="No threshold: reported for information, '
                  'not judged">∞</span>')
@@ -573,6 +597,11 @@ def _render_row(row: Dict) -> str:
     if row["overridden"]:
         parts.append(
             '<div class="override">Text set by package configuration, not measured.</div>'
+        )
+    if row.get("reported"):
+        parts.append(
+            '<div class="override">Reported by the project in its package configuration; '
+            "the framework hasn't measured or checked it.</div>"
         )
     for detail in row["details"]:
         parts.append(f'<div class="detail">{_h(detail)}</div>')

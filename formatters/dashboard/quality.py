@@ -1,6 +1,6 @@
 """Dashboard sections for the Quality dimension (CASS report 4.3)."""
 
-from typing import Optional
+from typing import List, Optional, Tuple
 
 from collectors.common import get_threshold
 from collectors.quality.reproducibility import reproducibility_rows
@@ -438,3 +438,144 @@ def format_supply_chain(ctx: Context) -> Optional[str]:
         )
     section_438_data = "\n".join(section_438_lines) if section_438_lines else None
     return section_438_data
+
+
+# --- 4.3.7 Performance and Efficiency (PDF §4.3.7 — 10 sub-metrics) ---
+PERFORMANCE_SUBMETRICS = (
+    "Performance Benchmarking Integration", "Environmental Impact Assessment",
+    "Resource Utilization Analysis", "Scalability Assessment", "Optimization Practice Evaluation",
+    "Memory Efficiency Analysis", "I/O Performance Profiling", "Algorithmic Complexity Assessment",
+    "Power Measurement Integration", "Performance Portability Assessment",
+)
+
+# Spack packages that run a program across nodes. A recipe that depends on
+# one can scale out.
+SCALE_OUT_RUNTIMES = {"mpi": "MPI", "gasnet": "GASNet", "upcxx": "UPC++", "charmpp": "Charm++"}
+
+# Packages that are such a runtime themselves. Recipes name the virtual
+# package `mpi`, never an implementation, so an MPI library has no `mpi`
+# dependency of its own.
+SCALE_OUT_PROVIDERS = {
+    "mpich": "an MPI implementation", "openmpi": "an MPI implementation",
+    "mvapich": "an MPI implementation", "mvapich2": "an MPI implementation",
+    "cray-mpich": "an MPI implementation", "intel-oneapi-mpi": "an MPI implementation",
+    "gasnet": "a communication layer for running across nodes (GASNet)",
+    "upcxx": "a PGAS library for running across nodes (UPC++)",
+    "charmpp": "a parallel runtime for running across nodes (Charm++)",
+}
+
+_CAPABILITY_NOTE = ("From the Spack recipe. This shows the package can run across nodes, "
+                    "not how well it scales.")
+
+
+def _dependency_condition(dep: dict) -> str:
+    """When a Spack dependency applies, in words: "required", or the
+    variants and versions it is conditional on. A dependency the recipe
+    declares under several conditions is recorded with one of them."""
+    parts = []
+    if dep.get("variants"):
+        parts.append("when built with " + " ".join(dep["variants"]))
+    if dep.get("versions") not in (None, [], ["all"]):
+        parts.append("some versions only")
+    return ", ".join(parts) or "required"
+
+
+def scalability_row(spack: Optional[dict]) -> str:
+    """The Scalability Assessment row: whether the Spack recipe (None when
+    Spack has none for the repository) builds the package to run across
+    nodes. Unmarked, since a dependency shows capability rather than
+    measured scaling."""
+    label = "Scalability Assessment"
+    if not spack:
+        return f'<p><strong>{label}:</strong> Not measured: Spack has no recipe for this repository</p>'
+    deps = spack.get("dependencies") or {}
+    found = [f"{shown} ({_dependency_condition(deps[name])})"
+             for name, shown in SCALE_OUT_RUNTIMES.items() if isinstance(deps.get(name), dict)]
+    provider = SCALE_OUT_PROVIDERS.get(spack.get("name"))
+    if provider:
+        value = f"Is {provider}"
+    elif found:
+        value = "Uses " + "; ".join(found)
+    else:
+        value = "No MPI or other runtime for running across nodes in the Spack recipe"
+        return (f'<p><strong>{label}:</strong> {value}</p>\n'
+                '<p class="sub-detail">From the Spack recipe. This doesn\'t rule out scaling by '
+                'other means (threads, GPUs, a runtime the recipe doesn\'t name).</p>')
+    return f'<p><strong>{label}:</strong> {value}</p>\n<p class="sub-detail">{_CAPABILITY_NOTE}</p>'
+
+
+# GPU backends and programming models a Spack dependency, or a variant
+# named in a dependency's condition, shows the package can be built with,
+# in the order the row lists them.
+# ROCm packages for running beside AMD GPUs rather than building GPU code:
+# the OpenMP runtime for AMD's compiler (a CPU tool like dyninst depends on
+# it), the management library, and the profiling and tracing interfaces.
+_AMD_SUPPORT_ONLY = ("rocm-core", "rocm-openmp-extras", "rocm-smi-lib", "rocprofiler-dev",
+                     "rocprofiler-sdk", "roctracer-dev")
+_GPU_BACKENDS = (
+    ("NVIDIA (CUDA)", lambda name: name == "cuda", ("+cuda",)),
+    ("AMD (ROCm/HIP)",
+     lambda name: name in ("hsa-rocr-dev", "llvm-amdgpu")
+     or (name.startswith(("hip", "roc")) and name not in _AMD_SUPPORT_ONLY),
+     ("+rocm", "+hip")),
+    ("Intel (SYCL/oneAPI)", lambda name: name == "oneapi-level-zero", ("+sycl",)),
+)
+_PROGRAMMING_MODELS = (
+    ("Kokkos", lambda name: name == "kokkos", ("+kokkos",)),
+    ("RAJA", lambda name: name == "raja", ("+raja",)),
+    ("OpenMP", lambda name: name == "llvm-openmp", ("+openmp",)),
+)
+
+
+def portability_backends(spack: dict) -> Tuple[List[str], List[str]]:
+    """The GPU backends and programming models the Spack recipe shows the
+    package can be built with: from dependency names (cuda, hip, kokkos)
+    and from the variants that turn a dependency on (+rocm, +sycl,
+    +openmp). A variant turned off (~openmp) isn't one."""
+    deps = [name for name, dep in (spack.get("dependencies") or {}).items() if isinstance(dep, dict)]
+    variants = {part for name in deps for cond in spack["dependencies"][name].get("variants") or ()
+                for part in str(cond).split()}
+
+    def found(table):
+        return [shown for shown, is_dep, flags in table
+                if any(is_dep(name) for name in deps) or variants.intersection(flags)]
+    return found(_GPU_BACKENDS), found(_PROGRAMMING_MODELS)
+
+
+def portability_row(spack: Optional[dict]) -> str:
+    """The Performance Portability Assessment row: which GPU backends and
+    programming models the Spack recipe (None when Spack has none for the
+    repository) can build the package with. Unmarked, since a backend shows
+    the package can be built for that hardware, not how it performs there."""
+    label = "Performance Portability Assessment"
+    if not spack:
+        return f'<p><strong>{label}:</strong> Not measured: Spack has no recipe for this repository</p>'
+    gpus, models = portability_backends(spack)
+    parts = [f"GPU backends: {', '.join(gpus)}" if gpus else "No GPU backend"]
+    if models:
+        parts.append(f"programming models: {', '.join(models)}")
+    detail = ("From the Spack recipe's dependencies and variants. This shows the hardware the package "
+              "can be built for, not how well it performs there." if gpus or models else
+              "From the Spack recipe. CPU architectures tested in CI are under "
+              "4.3.5 Architecture Compatibility Analysis.")
+    return f'<p><strong>{label}:</strong> {"; ".join(parts)}</p>\n<p class="sub-detail">{detail}</p>'
+
+
+_SPACK_ROWS = {
+    "Scalability Assessment": scalability_row,
+    "Performance Portability Assessment": portability_row,
+}
+
+
+def format_performance(ctx: Context) -> Optional[str]:
+    """4.3.7: Scalability Assessment and Performance Portability Assessment
+    from the Spack recipe, and "Not yet implemented" for the rest. None
+    when the Spack lookup was a gap. Nothing here is scored yet."""
+    if "spack" not in ctx.dependency_info:
+        return None
+    spack = ctx.dependency_info["spack"]
+    lines = [_SPACK_ROWS[label](spack) if label in _SPACK_ROWS
+             else f'<p><strong>{label}:</strong> Not yet implemented</p>'
+             for label in PERFORMANCE_SUBMETRICS]
+    lines.append('<p><strong>Score:</strong> Not collected</p>')
+    return "\n".join(lines)

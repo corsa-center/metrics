@@ -98,8 +98,20 @@ overrides:
   be re-enabled here. Boolean only.
 - **`overrides`** rewrites the displayed text of a specific sub-metric row,
   whether that row was actually collected or reads "Not yet implemented".
-  A stub section (4.1.2, 4.3.7) renders only when the package overrides at
-  least one of its rows. Keys are metric paths (`ecosystem/financial_sustainability` for
+  An overridden row's detail line is dropped with its value. 4.1.2 renders
+  only when the package overrides at least one of its rows on a run whose
+  citation collector didn't run; so does 4.3.7 on a run whose Spack lookup
+  was a gap. A project can show its own scaling study
+  this way, in place of 4.3.7's Scalability Assessment row, which reads only
+  the Spack recipe (so can a performance study, in place of Performance
+  Portability Assessment):
+
+  ```yaml
+  overrides:
+    quality/performance:
+      Scalability Assessment: "Weak scaling to 8,192 nodes (link to the study)"
+  ```
+ Keys are metric paths (`ecosystem/financial_sustainability` for
   CASS section 4.2.8; each section's path is under its heading in
   [METRICS_CATALOG.md](METRICS_CATALOG.md)); values map the exact sub-metric
   label (as it appears in the rendered output, or the canonical label listed
@@ -111,6 +123,35 @@ overrides:
   global disable; `config_exclusions` (below) records why. If you want
   a labeled "N/A — reason" instead, set it explicitly via `overrides`; you can
   do either independently of the other.
+
+A package can add indicators of its own that no collector measures -- a
+scaling study, a list of research projects that use it, papers it enabled --
+with an `indicators` list. Each is shown as a row of the section it names,
+marked as reported by the project, with a link to its source:
+
+```yaml
+indicators:
+  - section: quality/performance          # a metric path, as for overrides
+    label: Scaling study
+    value: "Weak scaling to 4,096 nodes on Frontier"
+    url: "https://doi.org/10.xxxx/scaling"  # optional, http(s) only
+  - section: impact/field_research
+    label: Downstream research codes
+    value: "Used by three climate and combustion codes"
+    url: "https://example.org/users"
+```
+
+- `section` and `label` and `value` are required; `url` is optional but
+  lets a reader check the claim. A section with no data of its own (4.1.2
+  when the citation collector didn't run, 4.3.7 when the Spack lookup was a
+  gap) renders when it has an indicator, as it does when it has an override.
+- Indicators are never scored: they don't count toward the section score,
+  the dimension score or the overall score, even if their text contains ✓.
+  `report.html` badges them "Project-reported".
+- They add rows; they don't replace one. An indicator whose label is one of
+  its section's own sub-metrics is skipped, since that's what `overrides` is
+  for. So is one naming an unknown section, missing a label or a value, or
+  with a `url` that isn't an http(s) link; each is logged.
 
 A package whose work is split across repositories can list the companions in
 `related_repositories` (`owner/repo` entries). Contributor Abandonment
@@ -149,6 +190,23 @@ Set it when the package is built from somewhere else and doesn't link back:
 ```yaml
 pypi_package: "mypackage"
 ```
+
+**`mention_context`** tells Informal Mentions (4.1.1) which papers are about
+the software, for a package whose name is also a common word, a place or
+another field's term ("caffeine", "dakota", "zfp"). A paper then counts only
+if its title or abstract contains the name **and** one of these terms, each
+matched as a whole phrase in any case. Choose words that appear beside the
+name in papers about the software and rarely elsewhere: the lab, the method,
+the field.
+
+```yaml
+mention_context: ["Sandia", "uncertainty quantification", "optimization toolkit"]
+```
+
+Without it, a name is treated as ambiguous when at least 20 papers name it
+and fewer than 30% of them mention software at all. Informal Mentions
+then reads "Not measurable" and is left out of the Citation Score, and the
+report's evidence lists the most-cited papers that matched.
 
 A package that isn't ready to be shown publicly can set `published: false`.
 Its metrics are still collected, but the dashboard hides the package from the

@@ -764,6 +764,39 @@ class GitHubForge(Forge):
             return None
         return [self._normalize_issue_like(i) for i in resp.json().get("items", [])]
 
+    async def cross_references(self, client: httpx.AsyncClient, ref: str, *, sample: int = 50):
+        """See Forge.cross_references. One GraphQL query: the
+        CrossReferencedEvents on the most recently updated issues and pull
+        requests, 20 per item. Larger pages (100 items) time out."""
+        owner, repo = ref.split("/", 1)
+        source = ("source{__typename ... on Issue{url repository{nameWithOwner isFork parent{nameWithOwner}}}"
+                  " ... on PullRequest{url repository{nameWithOwner isFork parent{nameWithOwner}}}}")
+        items = (f"(first:$k,orderBy:{{field:UPDATED_AT,direction:DESC}}){{nodes{{"
+                 f"timelineItems(itemTypes:[CROSS_REFERENCED_EVENT],first:20){{nodes{{"
+                 f"... on CrossReferencedEvent{{isCrossRepository {source}}}}}}}}}}}")
+        query = (f"query($o:String!,$n:String!,$k:Int!){{repository(owner:$o,name:$n){{"
+                 f"issues{items} pullRequests{items}}}}}")
+        data = await self._graphql(client, query, {"o": owner, "n": repo, "k": sample})
+        if data is COLLECTION_GAP or data is None:
+            return COLLECTION_GAP
+        repository = data.get("repository") or {}
+        sampled, references = 0, []
+        for kind in ("issues", "pullRequests"):
+            for node in (repository.get(kind) or {}).get("nodes") or []:
+                sampled += 1
+                for event in ((node or {}).get("timelineItems") or {}).get("nodes") or []:
+                    if not (event or {}).get("isCrossRepository"):
+                        continue
+                    src = event.get("source") or {}
+                    other = src.get("repository") or {}
+                    if not other.get("nameWithOwner"):
+                        continue
+                    parent = ((other.get("parent") or {}).get("nameWithOwner") or "").lower()
+                    references.append({
+                        "repository": other["nameWithOwner"], "url": src.get("url"),
+                        "fork": bool(other.get("isFork")) and parent == ref.lower()})
+        return {"sampled": sampled, "references": references}
+
     async def user(self, client: httpx.AsyncClient, login: str):
         """GitHub user/org profile, or None (confirmed absent) / COLLECTION_GAP.
 
