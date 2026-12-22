@@ -121,13 +121,14 @@ class TestBuildReport:
 
 
     def test_empty_sections_say_why(self, orchestrator):
-        # 4.1.2 has no collector; 4.2.9 is implemented but had no data.
+        # 4.1.2 has no collector; 4.2.9 and 4.3.7 are implemented but had
+        # no data (4.3.7 needs the Spack lookup, which _metrics() leaves out).
         metrics = _metrics()
         dashboard = DashboardFormatter().format(metrics, {})
         dashboard["impact"]["field_research"] = {"title": "Field Research Impact", "data": None}
         dashboard["ecosystem"]["institutional_support"] = {"title": "Funding", "data": None}
         page = render_package_report("owner/repo", dashboard, metrics, orchestrator._metric_weights())
-        assert page.count("Not yet implemented.") == 2  # 4.1.2 and 4.3.7
+        assert page.count("Not yet implemented.") == 1  # 4.1.2
         assert "Unavailable this run." in page
 
 
