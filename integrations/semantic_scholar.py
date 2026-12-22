@@ -7,7 +7,7 @@ Provides access to academic citation data from Semantic Scholar's API.
 import asyncio
 import logging
 import re
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional, Sequence
 import httpx
 from collectors.rate_limit import _MinuteLimiter, rate_limit_wait
 from integrations.base import BaseAPIClient
@@ -57,6 +57,17 @@ def titled(name: str, title: Optional[str]) -> bool:
     return re.match(rf"\s*{phrase}:\s", title, flags) is not None
 
 
+# Words that say a paper is about software. Used only to judge whether a
+# name is ambiguous (see CitationMetricCollector._get_informal_mentions),
+# not to filter what is counted.
+SOFTWARE_WORDS = re.compile(
+    r"\b(software|open[- ]source|library|libraries|toolkit|framework|package|solvers?|API|"
+    r"implementation|implemented|GPUs?|CUDA|parallel|HPC|high[- ]performance computing|"
+    r"exascale|supercomput\w*|MPI|compiler|source code|codebase)\b",
+    re.IGNORECASE,
+)
+
+
 class SemanticScholarClient(BaseAPIClient):
     """
     Client for Semantic Scholar Academic Graph API
@@ -70,6 +81,8 @@ class SemanticScholarClient(BaseAPIClient):
     # Bulk-search pages (up to 1,000 papers each) read for mentions.
     MENTION_PAGES = 10
     MENTION_PAGE_SIZE = 1000
+    # Most-cited matching papers kept as examples for the report.
+    MENTION_EXAMPLES = 5
 
     def __init__(self, credentials: Dict[str, Any]):
         """
@@ -198,27 +211,36 @@ class SemanticScholarClient(BaseAPIClient):
             return {"citation_count": 0, "status": "failed"}
 
     async def get_mentions(self, title: str, include_informal: bool = False) -> Optional[int]:
+        """Count papers whose title or abstract names the software, or None
+        if the search failed or the name is too common to count. See
+        find_mentions."""
+        found = await self.find_mentions(title)
+        return None if found is None else found["count"]
+
+    async def find_mentions(self, name: str, context: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
         """
-        Count papers whose title or abstract names the software.
+        Papers whose title or abstract names the software.
 
         Uses the bulk search, which supports exact-phrase queries, then keeps
         only papers whose title or abstract contains the name as a whole
-        phrase (see `names`). Reads at most MENTION_PAGES pages; a name
-        matched by more papers than that is too common to count (None).
+        phrase (see `names`) and, when `context` is given, also one of its
+        terms. Reads at most MENTION_PAGES pages; a name matched by more
+        papers than that is too common to count.
 
-        Args:
-            title: Name/title of the software
-            include_informal: Unused; kept for callers
-
-        Returns:
-            Count of papers naming the software, or None if the search failed
+        Returns None if the search failed or the name is too common, else:
+            count: papers kept
+            software_share: share of them that also use a word from
+                SOFTWARE_WORDS (None when none were kept)
+            examples: the MENTION_EXAMPLES most-cited, as {title, url, year}
         """
-        phrase = title.replace('"', " ").strip()
+        phrase = name.replace('"', " ").strip()
         if not phrase:
-            return 0
+            return {"count": 0, "software_share": None, "examples": []}
+        context = [t for t in context if isinstance(t, str) and t.strip()]
         search_url = f"{self.BASE_URL}/paper/search/bulk"
-        params = {"query": f'"{phrase}"', "fields": "title,abstract"}
-        count = 0
+        params = {"query": f'"{phrase}"', "fields": "title,abstract,citationCount,year"}
+        count = software = 0
+        kept: List[Dict[str, Any]] = []
 
         try:
             async with httpx.AsyncClient(timeout=30.0) as client:
@@ -233,20 +255,37 @@ class SemanticScholarClient(BaseAPIClient):
                     total = data.get("total")
                     if isinstance(total, int) and total > self.MENTION_PAGES * self.MENTION_PAGE_SIZE:
                         break
-                    count += sum(
-                        1 for p in data.get("data") or []
-                        if names(phrase, p.get("title")) or names(phrase, p.get("abstract"))
-                    )
+                    for paper in data.get("data") or []:
+                        text = f"{paper.get('title') or ''}\n{paper.get('abstract') or ''}"
+                        if not (names(phrase, paper.get("title")) or names(phrase, paper.get("abstract"))):
+                            continue
+                        if context and not any(names(term, text) for term in context):
+                            continue
+                        count += 1
+                        software += bool(SOFTWARE_WORDS.search(text))
+                        kept.append(paper)
+                    # Only the most cited are kept, so memory stays small.
+                    kept = sorted(kept, key=lambda p: p.get("citationCount") or 0,
+                                  reverse=True)[:self.MENTION_EXAMPLES]
                     token = data.get("token")
                     if not token:
-                        self.logger.info(f"Found {count} papers mentioning '{title}'")
-                        return count
+                        self.logger.info(f"Found {count} papers mentioning '{name}'")
+                        return {
+                            "count": count,
+                            "software_share": software / count if count else None,
+                            "examples": [
+                                {"title": p.get("title") or "", "year": p.get("year"),
+                                 "url": (f"https://www.semanticscholar.org/paper/{p['paperId']}"
+                                         if p.get("paperId") else None)}
+                                for p in kept
+                            ],
+                        }
                     params = {**params, "token": token}
                 # More papers than MENTION_PAGES pages hold: a name that
                 # common is an ordinary word (5,000+ "mentions"), so
                 # the count can't tell the software from the word. None, not
                 # a partial count that tops the scale.
-                self.logger.warning(f"Too many papers mention '{title}' to count; not collected")
+                self.logger.warning(f"Too many papers mention '{name}' to count; not collected")
                 return None
 
         except Exception as e:

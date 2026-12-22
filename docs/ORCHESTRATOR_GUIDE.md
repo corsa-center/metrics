@@ -181,7 +181,9 @@ The orchestrator creates several files:
 
 The catalog name (`package`), the package's catalog entry plus what the forge reports (`metadata`), `generated_at`,
 `config_exclusions`, the dashboard data described in
-[Dashboard Data Files](#5-dashboard-data-files), and:
+[Dashboard Data Files](#5-dashboard-data-files), `collector_version` (the
+commit of this repository that collected it, left out when the
+orchestrator doesn't run from a git checkout), and:
 
 `formatted` holds what the dashboard renders: each metric under its path,
 so `ecosystem/licensing` is `formatted["ecosystem"]["licensing"]`, with a
@@ -239,6 +241,10 @@ be linked from the package's dashboard page:
   measurement with no threshold (∞, such as 4.1.1's stars and Citation
   Score); and the evidence behind it (file links, counts, failing Scorecard
   checks)
+- under each row, how it is measured, in a sentence or two from
+  `config/explanations.yaml`; the same text is written into each section of
+  metrics.json (`explanations`, keyed by row label) for the dashboard's row
+  tooltips
 - under each row, the threshold from `config/thresholds.yaml` it was judged
   against, with any `thresholds:` overrides applied
 - under each row not met, what a maintainer can do about it, from
@@ -261,6 +267,18 @@ be linked from the package's dashboard page:
   against its threshold. A lookup that failed claims nothing.
 - a "How this is measured" link on each section to its entry in
   [METRICS_CATALOG.md](METRICS_CATALOG.md)
+- when `{output_path}` is one of metrics_data's `data/YYYYMMDD`
+  directories, an "Over time" section: the overall and dimension scores on
+  each day the package was collected in the year before, from the other
+  days' `metrics.json` beside it, with the sections whose score changed and
+  a link to the framework's changes between the first and latest day's
+  `collector_version`. Only days whose `metrics.json` records
+  `collector_version` are shown, so the history starts with the first run
+  that recorded it, and every point can be traced to the checks that
+  scored it. `score_history.since` in the orchestrator config restarts it
+  from a later day (see [CONFIGURATION.md](CONFIGURATION.md)).
+  `tools/score_history.py` builds the same history for every package as
+  one JSON file.
 
 Rows and marks are rendered from the same per-section data as
 `metrics.json`, so they always match the dashboard. The found / looked-in

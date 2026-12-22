@@ -39,6 +39,8 @@ class FakeForge(Forge):
         self.issue_list: List[Dict[str, Any]] = []
         self.pr_list: List[Dict[str, Any]] = []
         self.comments: Dict[int, List[Dict[str, Any]]] = {}
+        # Forge.cross_references's result.
+        self.cross_refs: Any = {"sampled": 0, "references": []}
         self.label_list: List[Dict[str, Any]] = []
         self.users: Dict[str, Dict[str, Any]] = {}
         self.workflows: List[Dict[str, Any]] = []
@@ -245,6 +247,9 @@ class FakeForge(Forge):
 
     async def pr_reviews(self, client, ref, number, *, per_page=1):
         return []
+
+    async def cross_references(self, client, ref, *, sample=50):
+        return self.cross_refs
 
     async def count_issues(self, client, ref, **filters):
         self.calls.append(("count_issues", filters))
