@@ -1,0 +1,99 @@
+README.md
+  s_1ba6d9d99154bd::t_bb74ab30622b56 80,82,148-150,154
+collectors/ecosystem/collaboration.py
+  s_1ba6d9d99154bd::t_aa5cdbdf9277d6 38-48,61-63,97-106,191-198,208-209,226-289,742,793
+collectors/impact/citation.py
+  s_1ba6d9d99154bd::t_31ac8b55513072 34-43,115-150,152-154,157-177,180-182,352-357,390-393,395-399,586-589,594-595,599-600,634-636,642-645,647,650-663
+config/explanations.yaml
+  s_1ba6d9d99154bd::t_1436f16457df65 1-469
+config/orchestrator.yaml
+  s_1ba6d9d99154bd::t_1c9c2a364c070c 78-85
+config/recommendations.yaml
+  s_1ba6d9d99154bd::t_ad55a53f95e81e 252-258
+config/thresholds.yaml
+  s_1ba6d9d99154bd::t_fe8af4230ecdcd 62,107-108
+docs/CONFIGURATION.md
+  s_1ba6d9d99154bd::t_36e969adb66b47 34,55,91-110,119-121
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_7ed94cdaab45b3 25-32,74,81,91,95-98,117,166-185,193-206,208-210,355,360-367,394-403,460,632-634,636-661,769-770
+docs/METRICS_ROADMAP.md
+  s_1ba6d9d99154bd::t_6f96fc0a86934b 26,33,43,107-108,110-111
+docs/ORCHESTRATOR_GUIDE.md
+  s_1ba6d9d99154bd::t_f98f0dbe042a12 184-186,244-247,270-281
+docs/PACKAGE_CONFIG.md
+  s_1ba6d9d99154bd::t_8f107e99d3fa23 101-114,127-155,194-210
+forge/github.py
+  s_1ba6d9d99154bd::t_3502f3fd5514a5 767-799
+forge/gitlab.py
+  s_1ba6d9d99154bd::t_8810df811ab906 1188-1249
+forge/interface.py
+  s_1ba6d9d99154bd::t_cd07474dfb6657 362-371
+formatters/dashboard/__init__.py
+  s_1ba6d9d99154bd::t_61ef91f9b97f68 18,22,24-25,69-70,140-141,159-160,163-164,166,180,187-189,193,200-203
+formatters/dashboard/common.py
+  s_1ba6d9d99154bd::t_ac9b69b9e54c38 2-4,7,10-12,35-38,40,58-59,63,65-67,137,139-142,146,148,166-231
+formatters/dashboard/ecosystem.py
+  s_1ba6d9d99154bd::t_db457fa744808d 513
+formatters/dashboard/explanations.py
+  s_1ba6d9d99154bd::t_eb4fa1a3b2dc3b 1-38
+formatters/dashboard/impact.py
+  s_1ba6d9d99154bd::t_c87d8fde93d6a2 26-30,96-141
+formatters/dashboard/quality.py
+  s_1ba6d9d99154bd::t_831e43bcf68e8d 3,438-578
+integrations/openalex.py
+  s_1ba6d9d99154bd::t_76c1a9654889e1 151-197
+integrations/semantic_scholar.py
+  s_1ba6d9d99154bd::t_0828c996a88a55 10,60-70,84-85,214-220,222,226-234,236,238-239,241-243,258-269,272-282,288
+integrations/zenodo.py
+  s_1ba6d9d99154bd::t_a2b9adab40c5d8 11-12,53,112,156
+orchestrator.py
+  s_1ba6d9d99154bd::t_109c07b3bbc729 20,49,58-72,91-99,642-645,649,657-658,672-673,701-707,712-713,715-719
+package_report.py
+  s_1ba6d9d99154bd::t_9a9396b5b8ddd6 14-15,29,37-38,80-83,104-107,147-149,153-154,158,161-172,176,390,427,429-433,456-459,461,500,513-514,517-518,533,540-542,552-564,615-618,657,741-743,756-760,763-764,819-981,988,998,1000
+tests/fakes.py
+  s_1ba6d9d99154bd::t_14ff17370f6b5a 41-42,250-252
+tests/test_citation.py
+  s_1ba6d9d99154bd::t_ae967a013a0251 15-19,246,385,392-393,513-585
+tests/test_cross_references.py
+  s_1ba6d9d99154bd::t_b60f6f564a129a 1-201
+tests/test_explanations.py
+  s_1ba6d9d99154bd::t_c33bc4c0d14078 1-90
+tests/test_indicators.py
+  s_1ba6d9d99154bd::t_d3d9582dfa4c0c 1-138
+tests/test_institutions.py
+  s_1ba6d9d99154bd::t_0358c718731feb 1-199
+tests/test_orchestrator_dashboard_transform.py
+  s_1ba6d9d99154bd::t_b42b80d24c55b8 349,352
+tests/test_package_report.py
+  s_1ba6d9d99154bd::t_384a3b5db60f15 58,125-127,133
+tests/test_performance_section.py
+  s_1ba6d9d99154bd::t_4f878c5796a7db 1-155
+tests/test_project_longevity.py
+  s_1ba6d9d99154bd::t_5ea4fc3069980e 223-231
+tests/test_score_history.py
+  s_1ba6d9d99154bd::t_3d53d982426223 1-245
+tests/test_semantic_scholar.py
+  s_1ba6d9d99154bd::t_74a31005bb5cc1 191-229
+tests/test_spack_dependencies.py
+  s_1ba6d9d99154bd::t_ac1c845f3d1318 13-15,127-184
+tools/score_history.py
+  s_1ba6d9d99154bd::t_e684e144ba1e6a 1-172
+tools/spack_dependencies.py
+  s_1ba6d9d99154bd::t_83c9e3aac97699 30-36,55-57,177-202,206-207,212,222-224,232-239,243-251,283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "6bd4bdbe924696d31c29ff708e8f14b57e82a704",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
