@@ -1,0 +1,47 @@
+forge/github.py
+  s_1ba6d9d99154bd::t_c66272f5c47ddd 767-799
+tests/test_cross_references.py
+  s_1ba6d9d99154bd::t_b583435cb9d494 1-184
+config/thresholds.yaml
+  s_1ba6d9d99154bd::t_0b6523c336beda 107-108
+tests/fakes.py
+  s_1ba6d9d99154bd::t_4fd60ddb597e43 41-42,250-251
+  s_1ba6d9d99154bd::t_3f9109341b8f51 252
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_4c5ebb266aae23 72,312,317-323
+  s_1ba6d9d99154bd::t_da5a3903da2a17 324
+docs/CONFIGURATION.md
+  s_1ba6d9d99154bd::t_4c5ebb266aae23 34
+collectors/ecosystem/collaboration.py
+  s_1ba6d9d99154bd::t_93fc93a5c04cbf 101,248
+  s_1ba6d9d99154bd::t_3939f5a368f6e4 274
+  s_1ba6d9d99154bd::t_0b6523c336beda 38-48,61-63,97-100,102-106,191-198,208-209,226-247,249-273,275-289,742,793
+forge/interface.py
+  s_1ba6d9d99154bd::t_c66272f5c47ddd 363-371
+  s_1ba6d9d99154bd::t_fa8fb8c15ade45 362
+forge/gitlab.py
+  s_1ba6d9d99154bd::t_09dbb5ee475b77 1203-1208
+  s_1ba6d9d99154bd::t_c66272f5c47ddd 1188-1192,1197-1200,1209,1211-1218,1227-1239
+  s_1ba6d9d99154bd::t_195cd6f89e8f01 1193-1196,1201-1202,1210
+  s_1ba6d9d99154bd::t_4fd60ddb597e43 1219-1226
+formatters/dashboard/common.py
+  s_1ba6d9d99154bd::t_93fc93a5c04cbf 51-52,56,58-60
+docs/METRICS_ROADMAP.md
+  s_1ba6d9d99154bd::t_d67072273bd636 33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1340c48d62582ef75fc7d8e0fe5fdbeb56ae474c",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
