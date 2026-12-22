@@ -9,6 +9,8 @@ adds what the dashboard leaves implicit:
   - how the dimension and overall scores were computed, and from what
   - what each row found and where it looked, for collectors that record
     it (issue #99), and a link to how each section is measured
+  - the package's scores over time, when earlier days' results are at
+    hand (tools/score_history.py)
 
 Rows, values and marks are built from the dashboard's own per-section
 HTML, not from the raw collector output, so the report can never say
@@ -22,7 +24,7 @@ markup.
 
 import html
 import re
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -70,6 +72,10 @@ COLLECTOR_LABELS = {
 # what passes. Section headings there are "### 4.2.8 Financial Sustainability".
 METRICS_CATALOG = Path(__file__).parent / "docs" / "METRICS_CATALOG.md"
 METRICS_CATALOG_URL = "https://github.com/corsa-center/metrics/blob/main/docs/METRICS_CATALOG.md"
+REPOSITORY_URL = "https://github.com/corsa-center/metrics"
+# The score history's series, in the chart's fixed colour order.
+HISTORY_SERIES = (("overall", "Overall"), ("impact", "Impact"),
+                  ("ecosystem", "Ecosystem"), ("quality", "Quality"))
 # Metrics nothing collects yet (as opposed to one with no data this run), by path.
 _UNIMPLEMENTED_SECTIONS = {sec.path for sec in SECTIONS if sec.build is None}
 
@@ -347,8 +353,13 @@ def build_report(
     metrics: Dict,
     weights: Dict[str, float],
     overrides: Optional[Dict[str, Dict[str, str]]] = None,
+    history: Optional[List[Dict]] = None,
 ) -> Dict:
-    """The report's content, independent of how it is rendered."""
+    """The report's content, independent of how it is rendered.
+
+    history is the package's daily snapshots, oldest first
+    (tools/score_history.py), or None when earlier days aren't at hand.
+    """
     overrides = overrides or {}
     dims = metrics.get("dimensions", {})
     descriptions = threshold_descriptions()
@@ -405,6 +416,7 @@ def build_report(
         "collected": _fmt_time(metrics.get("last_updated")),
         "overall": metrics.get("overall_score"),
         "dimensions": dimensions,
+        "history": history,
         "excluded": sorted({
             _collector_label(k) for keys in exclusions.values() for k in keys
         }),
@@ -417,10 +429,12 @@ def build_report(
 
 _CSS = """
 :root { --fg:#1f2328; --muted:#59636e; --bg:#fff; --line:#d1d9e0; --pass:#1a7f37;
-        --fail:#cf222e; --note:#9a6700; --chip:#f6f8fa; --link:#0969da; }
+        --fail:#cf222e; --note:#9a6700; --chip:#f6f8fa; --link:#0969da;
+        --s1:#257de0; --s2:#f47230; --s3:#00b894; --s4:#f2a600; }
 @media (prefers-color-scheme: dark) {
   :root { --fg:#e6edf3; --muted:#9198a1; --bg:#0d1117; --line:#3d444d; --pass:#3fb950;
-          --fail:#f85149; --note:#d29922; --chip:#151b23; --link:#4493f8; }
+          --fail:#f85149; --note:#d29922; --chip:#151b23; --link:#4493f8;
+          --s1:#338ced; --s2:#e76624; --s3:#00a888; --s4:#d28e05; }
 }
 * { box-sizing: border-box; }
 body { margin:0; background:var(--bg); color:var(--fg);
@@ -435,7 +449,7 @@ h3 { font-size: 1.05rem; margin: 1.75rem 0 .5rem; display:flex; gap:.75rem; alig
 .box p { margin: .25rem 0; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; padding: .3rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
-td.num { text-align: right; white-space: nowrap; }
+td.num, th.num { text-align: right; white-space: nowrap; }
 .score { font-size: .85rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
 ul.rows { list-style: none; padding: 0; margin: 0; }
 ul.rows > li { display: grid; grid-template-columns: 5.5rem 1fr; gap: .5rem;
@@ -449,6 +463,19 @@ h3 .how { font-size: .85rem; font-weight: 400; }
 .threshold { color: var(--muted); }
 .threshold b { color: var(--fg); font-weight: 600; }
 .override { color: var(--note); }
+.trend { width: 100%; height: auto; display: block; margin: .5rem 0; }
+.trend text { fill: var(--muted); font-size: 11px; }
+.trend text.end { fill: var(--fg); font-size: 12px; }
+.trend .grid { stroke: var(--line); stroke-width: 1; }
+.trend .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.trend .hit rect { fill: transparent; }
+.trend .hit line { stroke: var(--muted); stroke-width: 1; opacity: 0; }
+.trend .hit:hover line { opacity: 1; }
+.legend { display: flex; gap: 1rem; flex-wrap: wrap; font-size: .9rem; margin: .5rem 0 0; }
+.legend span::before { content: ""; display: inline-block; width: 14px; height: 2px;
+                       margin: 0 .35rem .25rem 0; background: var(--key); }
+td.up { color: var(--pass); } td.down { color: var(--fail); }
+details { margin: .75rem 0; }
 nav ol { columns: 2 16rem; padding-left: 1.25rem; margin: .5rem 0; }
 @media (max-width: 40rem) { ul.rows > li { grid-template-columns: 1fr; gap: 0; } }
 """
@@ -535,6 +562,8 @@ def render_html(report: Dict) -> str:
         )
 
     # Contents.
+    out.extend(_render_history(report))
+
     out.append("<nav><h2>Sections</h2><ol>")
     for dim in report["dimensions"]:
         for sec in dim["sections"]:
@@ -652,12 +681,176 @@ def _render_evidence(evidence: Dict, met: bool = False) -> List[str]:
     return lines
 
 
+def _num(value: Any) -> Optional[float]:
+    return value if isinstance(value, (int, float)) else None
+
+
+def _change_cell(first: Optional[float], last: Optional[float]) -> str:
+    if first is None or last is None:
+        return '<td class="num">–</td>'
+    delta = round(last - first)
+    cls = " up" if delta > 0 else " down" if delta < 0 else ""
+    return f'<td class="num{cls}">{delta:+d}</td>' if delta else '<td class="num">0</td>'
+
+
+def _short(version: Optional[str]) -> str:
+    return version[:7] if version else "not recorded"
+
+
+def _trend_svg(points: List[Dict]) -> str:
+    """Overall and dimension scores, 0–100, against date: one 2px line per
+    series, named at its end; hovering a day shows that day's values."""
+    width, height = 720, 220
+    left, right, top, bottom = 34, 116, 10, 26
+    plot_w, plot_h = width - left - right, height - top - bottom
+    days = [date.fromisoformat(p["date"]) for p in points]
+    span = max((days[-1] - days[0]).days, 1)
+
+    def x(day: date) -> float:
+        return left + plot_w * (day - days[0]).days / span
+
+    def y(value: float) -> float:
+        return top + plot_h * (1 - max(0.0, min(100.0, value)) / 100)
+
+    esc = html.escape
+    out = [f'<svg class="trend" viewBox="0 0 {width} {height}" role="img" '
+           'aria-label="Overall and dimension scores over time; the table below has the values">']
+    for tick in (0, 25, 50, 75, 100):
+        out.append(f'<line class="grid" x1="{left}" x2="{left + plot_w}" y1="{y(tick):.1f}" y2="{y(tick):.1f}"/>'
+                   f'<text x="{left - 6}" y="{y(tick) + 4:.1f}" text-anchor="end">{tick}</text>')
+    # Date labels: the first and last day, and the first of each month
+    # between them where it doesn't crowd either.
+    labels = [(days[0], "start"), (days[-1], "end")]
+    month = date(days[0].year + days[0].month // 12, days[0].month % 12 + 1, 1)
+    while month < days[-1]:
+        if x(month) - x(days[0]) > 70 and x(days[-1]) - x(month) > 70:
+            labels.append((month, "middle"))
+        month = date(month.year + month.month // 12, month.month % 12 + 1, 1)
+    for day, anchor in labels:
+        out.append(f'<text x="{x(day):.1f}" y="{height - 8}" text-anchor="{anchor}">{day.isoformat()}</text>')
+
+    ends = []
+    for i, (key, name) in enumerate(HISTORY_SERIES, 1):
+        # A day without the score breaks the line rather than bridging it.
+        segment: List[str] = []
+        segments = [segment]
+        for day, point in zip(days, points):
+            value = _num(point.get(key))
+            if value is None:
+                segment = []
+                segments.append(segment)
+            else:
+                segment.append(f"{x(day):.1f},{y(value):.1f}")
+        for seg in segments:
+            if len(seg) > 1:
+                out.append(f'<polyline class="series" stroke="var(--s{i})" points="{" ".join(seg)}"/>')
+            elif seg:
+                cx, cy = seg[0].split(",")
+                out.append(f'<circle cx="{cx}" cy="{cy}" r="3" fill="var(--s{i})"/>')
+        last = next((_num(p.get(key)) for p in reversed(points) if _num(p.get(key)) is not None), None)
+        if last is not None:
+            ends.append([y(last), f"{name} {last:.0f}"])
+    # Name each line at its end, nudged apart so labels don't overlap.
+    ends.sort()
+    for j in range(1, len(ends)):
+        ends[j][0] = max(ends[j][0], ends[j - 1][0] + 13)
+    for label_y, text in ends:
+        out.append(f'<text class="end" x="{left + plot_w + 8}" y="{label_y + 4:.1f}">{esc(text)}</text>')
+
+    # Hover targets: one band per day, as wide as the gap to its neighbours.
+    xs = [x(day) for day in days]
+    for j, (day, point) in enumerate(zip(days, points)):
+        lo = left if j == 0 else (xs[j - 1] + xs[j]) / 2
+        hi = left + plot_w if j == len(xs) - 1 else (xs[j] + xs[j + 1]) / 2
+        values = ", ".join(
+            f"{name} {_num(point.get(key)):.0f}" if _num(point.get(key)) is not None else f"{name} –"
+            for key, name in HISTORY_SERIES)
+        tip = f"{day.isoformat()}: {values} (metrics {_short(point.get('version'))})"
+        out.append(f'<g class="hit"><rect x="{lo:.1f}" y="{top}" width="{max(hi - lo, 1):.1f}" height="{plot_h}"/>'
+                   f'<line x1="{xs[j]:.1f}" x2="{xs[j]:.1f}" y1="{top}" y2="{top + plot_h}"/>'
+                   f'<title>{esc(tip)}</title></g>')
+    out.append("</svg>")
+    return "".join(out)
+
+
+def _render_history(report: Dict) -> List[str]:
+    """The "Over time" section: a chart of the overall and dimension scores,
+    what changed between the first day and the latest, and every day's
+    values. Nothing when earlier days weren't at hand."""
+    history = report.get("history")
+    if history is None:
+        return []
+    esc = html.escape
+    out = ["<h2>Over time</h2>"]
+    scored = [p for p in history if any(_num(p.get(key)) is not None for key, _ in HISTORY_SERIES)]
+    if len(scored) < 2:
+        out.append('<p class="muted">The trend appears once this package has been '
+                   "collected on two days since the history started.</p>")
+        return out
+    first, last = scored[0], scored[-1]
+    out.append(
+        f"<p>Scores on each day this package was collected, {esc(first['date'])} to "
+        f"{esc(last['date'])}. A score moves when the project changes, and also when "
+        "one of the framework's checks changes; each day records the version of the "
+        "framework that collected it.</p>"
+    )
+    out.append('<div class="legend">' + "".join(
+        f'<span style="--key:var(--s{i})">{esc(name)}</span>'
+        for i, (_, name) in enumerate(HISTORY_SERIES, 1)) + "</div>")
+    out.append(_trend_svg(scored))
+
+    out.append('<table><thead><tr><th>Score</th>'
+               f'<th class="num">{esc(first["date"])}</th><th class="num">{esc(last["date"])}</th>'
+               '<th class="num">Change</th></tr></thead><tbody>')
+    for key, name in HISTORY_SERIES:
+        a, b = _num(first.get(key)), _num(last.get(key))
+        out.append(f'<tr><td>{esc(name)}</td><td class="num">{_fmt_num(a)}</td>'
+                   f'<td class="num">{_fmt_num(b)}</td>{_change_cell(a, b)}</tr>')
+    out.append("</tbody></table>")
+
+    # A section can be missing on some days, so each is compared from its
+    # own first day.
+    titles = {sec.number: f"{sec.number} {sec.title}" for sec in SECTIONS if sec.number}
+    changed = []
+    for number, heading in titles.items():
+        days = [(p["date"], p["sections"][number]) for p in history if number in (p.get("sections") or {})]
+        if len(days) > 1 and days[0][1] != days[-1][1]:
+            changed.append((heading, days[0], days[-1]))
+    if changed:
+        out.append("<p>Sections whose score changed (rows met of rows judged):</p>")
+        out.append('<table><thead><tr><th>Section</th><th class="num">Was</th>'
+                   '<th class="num">Now</th><th class="num">Change in rows met</th></tr></thead><tbody>')
+        for heading, (day_a, (met_a, of_a)), (_, (met_b, of_b)) in changed:
+            out.append(f'<tr><td>{esc(heading)}</td><td class="num">{met_a}/{of_a} '
+                       f'<span class="muted">({esc(day_a)})</span></td>'
+                       f'<td class="num">{met_b}/{of_b}</td>{_change_cell(met_a, met_b)}</tr>')
+        out.append("</tbody></table>")
+    else:
+        out.append("<p>No section's score changed over this period.</p>")
+
+    a, b = first.get("version"), last.get("version")
+    if a and b and a != b:
+        out.append(f'<p>The framework changed over this period: <a href="{REPOSITORY_URL}/compare/'
+                   f'{esc(a)}...{esc(b)}">what changed between {esc(a[:7])} and {esc(b[:7])}</a>.</p>')
+
+    out.append("<details><summary>Every day's scores</summary><table><thead><tr><th>Date</th>"
+               + "".join(f'<th class="num">{esc(name)}</th>' for _, name in HISTORY_SERIES)
+               + "<th>Framework version</th></tr></thead><tbody>")
+    for point in reversed(scored):
+        out.append(f"<tr><td>{esc(point['date'])}</td>"
+                   + "".join(f'<td class="num">{_fmt_num(point.get(key))}</td>' for key, _ in HISTORY_SERIES)
+                   + f"<td>{esc(_short(point.get('version')))}</td></tr>")
+    out.append("</tbody></table></details>")
+    return out
+
+
 def render_package_report(
     package: str,
     dashboard: Dict,
     metrics: Dict,
     weights: Dict[str, float],
     overrides: Optional[Dict[str, Dict[str, str]]] = None,
+    history: Optional[List[Dict]] = None,
 ) -> str:
     """The full HTML report for one package.
 
@@ -667,5 +860,6 @@ def render_package_report(
         metrics: the package's collect_all_metrics output
         weights: dimension -> weight used for the overall score
         overrides: metric path -> {label: text} rows whose text came from config
+        history: the package's daily scores, oldest first (tools/score_history.py)
     """
-    return render_html(build_report(package, dashboard, metrics, weights, overrides))
+    return render_html(build_report(package, dashboard, metrics, weights, overrides, history))
