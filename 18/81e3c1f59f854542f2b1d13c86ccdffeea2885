@@ -1,0 +1,39 @@
+formatters/dashboard/explanations.py
+  s_1ba6d9d99154bd::t_5c5e632698a174 1-38
+README.md
+  s_1ba6d9d99154bd::t_42f9337d78628e 148
+formatters/dashboard/__init__.py
+  s_1ba6d9d99154bd::t_5c5e632698a174 22,191,198-201
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_42f9337d78628e 24-30
+config/explanations.yaml
+  s_1ba6d9d99154bd::t_54745265e17c5b 263-264,299,361-362,377-378,380-381
+  s_1ba6d9d99154bd::t_e990749904c56d 1-262,265-298,300-360,363-376,379,382-420
+tests/test_explanations.py
+  s_1ba6d9d99154bd::t_0485f563eb39fd 34-60,86
+  s_1ba6d9d99154bd::t_323fc34dc13103 4
+  s_1ba6d9d99154bd::t_bad2e59a2e9820 1-3,5-7,9,11-33,61-84,87
+  s_1ba6d9d99154bd::t_63ee2f785d5e5a 8,10,85,88-89
+  s_1ba6d9d99154bd::t_637c08fe04f8ec 90
+docs/ORCHESTRATOR_GUIDE.md
+  s_1ba6d9d99154bd::t_42f9337d78628e 242-245
+package_report.py
+  s_1ba6d9d99154bd::t_51b504be31ccb0 31
+  s_1ba6d9d99154bd::t_5c5e632698a174 357,430-432,579-580
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1881e3c1f59f854542f2b1d13c86ccdffeea2885",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
