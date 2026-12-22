@@ -150,6 +150,23 @@ Set it when the package is built from somewhere else and doesn't link back:
 pypi_package: "mypackage"
 ```
 
+**`mention_context`** tells Informal Mentions (4.1.1) which papers are about
+the software, for a package whose name is also a common word, a place or
+another field's term ("caffeine", "dakota", "zfp"). A paper then counts only
+if its title or abstract contains the name **and** one of these terms, each
+matched as a whole phrase in any case. Choose words that appear beside the
+name in papers about the software and rarely elsewhere: the lab, the method,
+the field.
+
+```yaml
+mention_context: ["Sandia", "uncertainty quantification", "optimization toolkit"]
+```
+
+Without it, a name is treated as ambiguous when at least 20 papers name it
+and fewer than 30% of them mention software at all. Informal Mentions
+then reads "Not measurable" and is left out of the Citation Score, and the
+report's evidence lists the most-cited papers that matched.
+
 A package that isn't ready to be shown publicly can set `published: false`.
 Its metrics are still collected, but the dashboard hides the package from the
 catalog by default and shows its metrics only to someone with the package's
