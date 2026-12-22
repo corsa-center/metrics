@@ -623,7 +623,8 @@ class MetricsOrchestrator:
             # every later package's output; write the rest, then fail the run.
             try:
                 overrides = catalog[package_name].get("overrides", {})
-                section_data = self.formatter.format(metrics, overrides)
+                section_data = self.formatter.format(
+                    metrics, overrides, catalog[package_name].get("indicators"))
                 dashboard_data = {
                     "package": package_name,
                     "metadata": catalog[package_name],
