@@ -1,0 +1,37 @@
+collectors/ecosystem/funding.py
+  s_1ba6d9d99154bd::t_0f755d9321a4bb 245-271,293,384-385,491-492,494-496,603-605,609-610,612-613,615,678-679,734-735
+config/recommendations.yaml
+  s_1ba6d9d99154bd::t_a9dd386e4f4e9d 271,275-277,291
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_5d897a4e4ad94c 359,361,384
+docs/METRIC_BLIND_SPOTS.md
+  s_1ba6d9d99154bd::t_c5459928bf614e 231
+forge/base.py
+  s_1ba6d9d99154bd::t_4d060b7ec86bd5 23-25,50
+forge/github.py
+  s_1ba6d9d99154bd::t_127e8835c66e12 81-82,240-242
+forge/gitlab.py
+  s_1ba6d9d99154bd::t_20c4d992fb2eaa 249-250,286-288
+forge/interface.py
+  s_1ba6d9d99154bd::t_4e0636c91030c4 130-135
+tests/fakes.py
+  s_1ba6d9d99154bd::t_bf7e79d4020be7 23
+tests/test_funding.py
+  s_1ba6d9d99154bd::t_5e801e29b7a90b 4,12-13,235,241-242,244-246,248-320
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "43496181c2052626bb3dded2a3215271933e5669",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
