@@ -1,12 +1,15 @@
 """Shared pieces of the dashboard formatter: the context every section
-builder reads, the row helpers, per-package overrides, stub sections for
-sub-metrics nothing collects yet, and the one scoring rule applied to
-every section."""
+builder reads, the row helpers, per-package overrides, project-reported
+indicators, stub sections for sub-metrics nothing collects yet, and the one
+scoring rule applied to every section."""
 
 import html
+import logging
 import re
 from dataclasses import dataclass, field
-from typing import Dict, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence
+
+logger = logging.getLogger(__name__)
 
 
 def escape_data(obj):
@@ -29,8 +32,12 @@ def escape_data(obj):
 @dataclass
 class Context:
     """What a section builder reads: each dimension's raw result
-    (`dims`) and, for convenience, the sub-collector results of each."""
+    (`dims`), the package's `dependency_info` (DependencyCollector's
+    result: its `spack` key is left out when the Spack lookup was a gap,
+    and None when Spack has no recipe for the repository), and, for
+    convenience, the sub-collector results of each dimension."""
     dims: Dict
+    dependency_info: Dict = field(default_factory=dict)
     eco: Dict = field(init=False)
     qual: Dict = field(init=False)
     impact_sub: Dict = field(init=False)
@@ -48,15 +55,16 @@ def sub_row(sub: Dict, key: str) -> str:
     # A sub-score the collector didn't return isn't a measured fail.
     if info.get("not_applicable") or info.get("insufficient_sample") or info.get("unmeasured"):
         # Reported, but neither a pass nor a fail -- no mark.
-        return f'<p><strong>{label}:</strong> {info.get("value", "Not applicable")}</p>'
-    if info.get("not_implemented"):
+        row = f'<p><strong>{label}:</strong> {info.get("value", "Not applicable")}</p>'
+    elif info.get("not_implemented"):
         # Nothing measures it yet; "Unavailable this run" would read as a
         # transient failure.
         return f'<p><strong>{label}:</strong> Not yet implemented</p>'
-    if not info or info.get("not_collected"):
+    elif not info or info.get("not_collected"):
         return f'<p><strong>{label}:</strong> Unavailable this run</p>'
-    mark = "✓" if info.get("passing") else "✗"
-    row = f'<p><strong>{label}:</strong> {info.get("value", "N/A")} {mark}</p>'
+    else:
+        mark = "✓" if info.get("passing") else "✗"
+        row = f'<p><strong>{label}:</strong> {info.get("value", "N/A")} {mark}</p>'
     detail = info.get("detail")
     if detail:
         # A collector may give a list (supply chain's vulnerable
@@ -126,14 +134,18 @@ def apply_section_overrides(section_html: Optional[str], section_overrides: Dict
 
     overrides = {html.escape(label): html.escape(value) for label, value in section_overrides.items()}
     new_lines = []
+    replaced = False
     for line in section_html.split('\n'):
-        matched = False
+        # A replaced row's detail lines describe the value it no longer shows.
+        if replaced and line.strip().startswith('<p class="sub-detail"'):
+            continue
+        replaced = False
         for label, value in overrides.items():
             if re.match(rf'<p(?! class)[^>]*><strong>{re.escape(label)}:</strong>', line.strip()):
                 new_lines.append(f'<p><strong>{label}:</strong> {value}</p>')
-                matched = True
+                replaced = True
                 break
-        if not matched:
+        if not replaced:
             new_lines.append(line)
 
     return rescore_section('\n'.join(new_lines))
@@ -151,3 +163,69 @@ def build_stub_section(submetrics: Sequence[str], overrides: Dict[str, str]) -> 
         lines.append(f"<p><strong>{html.escape(sm)}:</strong> {value}</p>")
     lines.append(f"<p><strong>Score:</strong> 0/{total}</p>")
     return "\n".join(lines)
+
+
+# A project-reported row's class. rescore_section and apply_section_overrides
+# only read <p> rows without a class, so such a row is never scored and never
+# replaced by an override, whatever its text says.
+REPORTED_CLASS = "reported"
+
+
+# Pass and fail marks, taken out of project-reported values.
+_MARKS = re.compile(r"\s*[✓✗✔✘]\s*")
+
+
+def section_indicators(indicators: Any, labels_by_path: Dict[str, Sequence[str]]) -> Dict[str, List[Dict]]:
+    """A package config's `indicators:` list, checked and grouped by metric
+    path. Each entry needs `section` (a metric path in labels_by_path),
+    `label` and `value`; `url`, if given, must be an http(s) link. An entry
+    that fails any of that, or whose label is one of its section's own
+    rows (replace those with `overrides`), is logged and dropped."""
+    grouped: Dict[str, List[Dict]] = {}
+    for i, entry in enumerate(indicators if isinstance(indicators, list) else []):
+        if not isinstance(entry, dict):
+            logger.warning(f"indicators[{i}] is not a mapping; skipped")
+            continue
+        path, label, value, url = (entry.get(k) for k in ("section", "label", "value", "url"))
+        if isinstance(value, str):
+            # A reported value can't carry a pass or fail mark: only measured
+            # rows are judged.
+            value = _MARKS.sub(" ", value).strip()
+        problem = None
+        if not isinstance(path, str) or path not in labels_by_path:
+            problem = f"unknown section {path!r}"
+        elif not (isinstance(label, str) and label.strip()) or not (
+                isinstance(value, (str, int, float)) and not isinstance(value, bool) and str(value).strip()):
+            problem = "needs a label and a value"
+        elif label.strip().casefold() in {own.casefold() for own in labels_by_path[path]}:
+            problem = f"{label!r} is one of {path}'s own rows; use overrides to replace it"
+        elif url is not None and not (isinstance(url, str)
+                                      and url.lower().startswith(("https://", "http://"))):
+            problem = f"url {url!r} is not an http(s) link"
+        if problem:
+            logger.warning(f"indicators[{i}]: {problem}; skipped")
+            continue
+        grouped.setdefault(path, []).append(
+            {"label": label.strip(), "value": str(value).strip(), "url": url})
+    return grouped
+
+
+def indicator_row(indicator: Dict) -> str:
+    """One project-reported row: the label, the value, a link to its source
+    if given, and a note that it was reported rather than measured."""
+    source = (f' <a href="{html.escape(indicator["url"])}">source</a>' if indicator.get("url") else "")
+    return (f'<p class="{REPORTED_CLASS}"><strong>{html.escape(indicator["label"])}:</strong> '
+            f'{html.escape(indicator["value"])}{source} <em>(reported by the project)</em></p>')
+
+
+def apply_indicators(section_html: Optional[str], indicators: List[Dict]) -> Optional[str]:
+    """A section's HTML with its project-reported rows added after its own
+    rows, before the Score line. A section with no HTML -- unavailable this
+    run -- stays empty."""
+    if not section_html or not indicators:
+        return section_html
+    rows = "\n".join(indicator_row(i) for i in indicators)
+    match = _SCORE_LINE.search(section_html)
+    if match:
+        return section_html[:match.start()] + rows + "\n" + section_html[match.start():]
+    return section_html + "\n" + rows

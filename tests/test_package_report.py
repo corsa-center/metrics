@@ -55,6 +55,7 @@ class TestParseSection:
             "value": [("CodeQL enabled", "https://x/codeql.yml")],
             "mark": "✓",
             "details": [[("Practice indicators, not audited", None)]],
+            "reported": False,
         }]
 
     def test_detail_on_the_same_line_as_its_row(self):
@@ -121,14 +122,15 @@ class TestBuildReport:
 
 
     def test_empty_sections_say_why(self, orchestrator):
-        # 4.3.7 has no collector; 4.1.2 and 4.2.9 are implemented but had
-        # no data (_metrics()'s citation result has no citing_institutions).
+        # 4.1.2, 4.2.9 and 4.3.7 are implemented but had no data (_metrics()'s
+        # citation result has no citing_institutions, and it leaves out the
+        # Spack lookup 4.3.7 needs).
         metrics = _metrics()
         dashboard = DashboardFormatter().format(metrics, {})
         dashboard["impact"]["field_research"] = {"title": "Field Research Impact", "data": None}
         dashboard["ecosystem"]["institutional_support"] = {"title": "Funding", "data": None}
         page = render_package_report("owner/repo", dashboard, metrics, orchestrator._metric_weights())
-        assert page.count("Not yet implemented.") == 1  # 4.3.7
+        assert "Not yet implemented." not in page
         assert "Unavailable this run." in page
 
 

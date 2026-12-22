@@ -188,3 +188,42 @@ class TestCommonWordNames:
             "data": [{"title": "ACRONYM"}], "token": "t"}))
         assert asyncio.run(client.get_mentions("ACRONYM")) is None
         assert len(seen) == SemanticScholarClient.MENTION_PAGES
+
+
+class TestFindMentions:
+    def _papers(self):
+        return {"total": 4, "data": [
+            {"paperId": "a", "title": "Dakota: an optimization toolkit", "abstract": "Sandia software.",
+             "citationCount": 50, "year": 2010},
+            {"paperId": "b", "title": "Climate of North Dakota", "abstract": "Rainfall.", "citationCount": 900},
+            {"paperId": "c", "title": "UQ with Dakota", "abstract": "uncertainty quantification at Sandia",
+             "citationCount": 5},
+            {"paperId": "d", "title": "Nothing here", "abstract": None, "citationCount": 1000},
+        ]}
+
+    def test_share_about_software_and_most_cited_examples(self, monkeypatch):
+        monkeypatch.setattr(SemanticScholarClient, "MENTION_EXAMPLES", 2)
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(200, json=self._papers()))
+        found = asyncio.run(client.find_mentions("Dakota"))
+        assert found["count"] == 3
+        assert found["software_share"] == pytest.approx(1 / 3)  # only the toolkit paper names software
+        assert [e["title"] for e in found["examples"]] == ["Climate of North Dakota", "Dakota: an optimization toolkit"]
+        assert found["examples"][1] == {"title": "Dakota: an optimization toolkit", "year": 2010,
+                                        "url": "https://www.semanticscholar.org/paper/a"}
+
+    def test_context_keeps_only_papers_with_a_term(self, monkeypatch):
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(200, json=self._papers()))
+        found = asyncio.run(client.find_mentions("Dakota", ["Sandia", "  "]))
+        assert found["count"] == 2
+        assert {e["title"] for e in found["examples"]} == {"Dakota: an optimization toolkit", "UQ with Dakota"}
+
+    def test_pages_are_added_up(self, monkeypatch):
+        pages = [{**self._papers(), "token": "t"}, self._papers()]
+        client, seen = _client(monkeypatch, lambda r: httpx.Response(200, json=pages[len(seen) - 1]))
+        found = asyncio.run(client.find_mentions("Dakota"))
+        assert (len(seen), found["count"]) == (2, 6)
+
+    def test_no_matches(self, monkeypatch):
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(200, json={"data": []}))
+        assert asyncio.run(client.find_mentions("Dakota")) == {
+            "count": 0, "software_share": None, "examples": []}

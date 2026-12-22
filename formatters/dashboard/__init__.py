@@ -15,12 +15,13 @@ quality/maintainability on Active Maintenance).
 """
 
 from dataclasses import dataclass
-from typing import Callable, Dict, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple
 
 from formatters.base import Formatter
 from formatters.dashboard import ecosystem, impact, quality
 from formatters.dashboard.common import (
-    Context, apply_section_overrides, build_stub_section, escape_data, rescore_section,
+    Context, apply_indicators, apply_section_overrides, build_stub_section, escape_data,
+    rescore_section, section_indicators,
 )
 
 
@@ -135,11 +136,8 @@ SECTIONS: Tuple[Section, ...] = (
             quality.format_maintainability, "4.3.6",
             ("Advanced Complexity Analysis", "Code Quality Assessment", "Documentation Quality Evaluation",
              "Knowledge Distribution Analysis", "Refactoring and Evolution Tracking")),
-    Section("quality/performance", "Performance and Efficiency", None, "4.3.7",
-            ("Performance Benchmarking Integration", "Environmental Impact Assessment",
-             "Resource Utilization Analysis", "Scalability Assessment", "Optimization Practice Evaluation",
-             "Memory Efficiency Analysis", "I/O Performance Profiling", "Algorithmic Complexity Assessment",
-             "Power Measurement Integration", "Performance Portability Assessment"), stub=True),
+    Section("quality/performance", "Performance and Efficiency", quality.format_performance, "4.3.7",
+            quality.PERFORMANCE_SUBMETRICS, stub=True),
     Section("quality/supply_chain", "Software Supply Chain Integrity",
             quality.format_supply_chain, "4.3.8",
             ("SBOM Detection", "Build Provenance", "Dependency Vulnerability Posture", "Dependency Freshness"),
@@ -157,12 +155,14 @@ class DashboardFormatter(Formatter):
     (result["ecosystem"]["licensing"] is ecosystem/licensing), each with a
     ``title``, ``path``, ``number`` (its CASS report section, or None) and
     ``data`` (an HTML string or None), plus ``config_exclusions``.
-    `overrides` is keyed by metric path.
+    `overrides` is keyed by metric path. `indicators` is the package config's
+    list of project-reported rows (see section_indicators).
     """
 
-    def format(self, metrics: Dict, overrides: Dict[str, Dict[str, str]]) -> Dict:
+    def format(self, metrics: Dict, overrides: Dict[str, Dict[str, str]],
+               indicators: Optional[List[Dict]] = None) -> Dict:
         dims = escape_data(metrics.get("dimensions", {}))
-        ctx = Context(dims)
+        ctx = Context(dims, escape_data(metrics.get("dependency_info") or {}))
         result: Dict = {
             # Sub-collector keys turned off by package_config/ or the
             # project's own file (not by the operator's global config) --
@@ -176,16 +176,20 @@ class DashboardFormatter(Formatter):
         }
         for dim in DIMENSIONS:
             result[dim] = {}
+        reported = section_indicators(indicators, {s.path: s.submetrics for s in SECTIONS})
         for section in SECTIONS:
             section_overrides = overrides.get(section.path, {})
             data = None
             if section.build is not None:
                 data = apply_section_overrides(section.build(ctx), section_overrides)
             if not data and section.stub:
-                if section.path in overrides:
+                # A stub renders when the package fills it in, by override
+                # or by reporting an indicator of its own.
+                if section.path in overrides or section.path in reported:
                     data = build_stub_section(section.submetrics, section_overrides)
                 else:
                     data = None
+            data = apply_indicators(data, reported.get(section.path, []))
             result[section.dimension][section.key] = {
                 "title": section.title,
                 "path": section.path,
