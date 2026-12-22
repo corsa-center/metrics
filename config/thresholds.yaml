@@ -59,7 +59,7 @@ ecosystem/licensing:
 
 ecosystem/active_maintenance:
   Activity Trend Monitoring:
-    # 52-week commit trend must be one of these to meet the threshold.
+    # 13-week commit trend (last 13 weeks vs the 13 before) must be one of these.
     - stable
     - increasing
   Release Pattern Assessment: 1              # releases in the last year, minimum

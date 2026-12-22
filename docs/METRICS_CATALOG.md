@@ -25,8 +25,9 @@ Each row also carries a sentence or two on how it is measured, from
 [`../config/explanations.yaml`](../config/explanations.yaml): shown on the
 row in `report.html` and in the dashboard's row tooltip. That text is the
 short form of the tables below; a change to how a row is measured changes
-both. A test requires an explanation for every sub-metric and for every row
-a builder names itself.
+both. Tests require an explanation for every sub-metric, for each row
+4.1.1 renders and for 4.2.1's two OpenSSF rows, and check that every
+explanation names a row the code renders.
 
 **Legend:** ✅ collected · 🔲 rendered as "Not yet implemented" · ⬜ whole section
 is a stub.
@@ -403,7 +404,7 @@ already fetched for 4.2.3. Costs **zero additional API calls**.
 | Comprehensive Activity Analysis | ✅ | ≥2 of 3 dimensions active: >0 commits in 52w, ≥1 release/yr, active in ≥26 of the last 52 weeks | commits, releases and sustained activity |
 | Contributor Viability Assessment | ✅ | bus factor ≥3 (same threshold as 4.3.6's Knowledge Distribution Analysis, so the same number can't read healthy in one section and at-risk in another; 4.2.3 shows it unscored) | |
 | Maintenance Mode Detection | ✅ | no warnings: not archived, no maintenance-mode keywords, pushed within the last 365 days | archived flag, description keywords, days since last push |
-| Community Health Trends | ✅ | 52-week commit trend is stable or increasing | |
+| Community Health Trends | ✅ | last 13 weeks' commit volume is stable or increasing vs. the previous 13 (the same trend as 4.2.3's Activity Trend Monitoring; inactive when both are zero) | |
 | Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Dormant (under 5 yrs, no release in the year and no commit in 6 months), Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
 
 On GitLab the weekly commit counts are built by paging the last two years of
