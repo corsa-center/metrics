@@ -1,0 +1,38 @@
+tests/test_package_report.py
+  s_1ba6d9d99154bd::t_2c688c73e833d0 58
+package_report.py
+  s_1ba6d9d99154bd::t_2c688c73e833d0 31,85-88,127-129,133-134,138,141-149,153,320,370-371,373,493-496,579-581,593-596
+  s_1ba6d9d99154bd::t_771222b9212aad 597
+formatters/dashboard/__init__.py
+  s_1ba6d9d99154bd::t_dd0c62bafacb9f 18,23-24,162-163,166-167,183,190-192,196
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_55440dde6c3b60 86-89
+formatters/dashboard/common.py
+  s_1ba6d9d99154bd::t_e623c20dd523a9 2-4,7,10-12,157-213
+tests/test_orchestrator_dashboard_transform.py
+  s_1ba6d9d99154bd::t_5959e4918c22f4 349,352
+docs/PACKAGE_CONFIG.md
+  s_1ba6d9d99154bd::t_55440dde6c3b60 115-127,129-142
+  s_1ba6d9d99154bd::t_5f5d1717f08783 128
+tests/test_indicators.py
+  s_1ba6d9d99154bd::t_52c783b36f0fc7 1-95,97-114
+  s_1ba6d9d99154bd::t_31abad41abac2c 96
+orchestrator.py
+  s_1ba6d9d99154bd::t_dd0c62bafacb9f 626-627
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "73aedb2fd57c1218098e562037f5cea3091279bf",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
