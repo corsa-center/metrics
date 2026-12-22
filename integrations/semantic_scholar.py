@@ -30,6 +30,14 @@ async def _backoff(seconds: float) -> None:
     await asyncio.sleep(seconds)
 
 
+def _failure(response: httpx.Response) -> str:
+    """A failed response's status and the start of its body, for the log:
+    Semantic Scholar's 429s carry no Retry-After, and the body is the only
+    hint of which limit was hit."""
+    body = " ".join((response.text or "").split())[:200]
+    return f"{response.status_code} {body!r}" if body else str(response.status_code)
+
+
 def names(name: str, text: Optional[str]) -> bool:
     """Whether `text` contains `name` as a whole phrase, case ignored, with
     any run of spaces, hyphens or underscores between its words. Semantic
@@ -168,7 +176,7 @@ class SemanticScholarClient(BaseAPIClient):
                     else:
                         failed = True
                         self.logger.warning(
-                            f"Semantic Scholar API error: {response.status_code}"
+                            f"Semantic Scholar DOI lookup failed for {doi}: {_failure(response)}"
                         )
 
                 # Fallback to title search: the first of the top results
@@ -200,6 +208,8 @@ class SemanticScholarClient(BaseAPIClient):
                             }
                     else:
                         failed = True
+                        self.logger.warning(
+                            f"Semantic Scholar title search failed for '{title}': {_failure(response)}")
 
                 return {"citation_count": 0, "status": "failed" if failed else "not_found"}
 
@@ -227,7 +237,10 @@ class SemanticScholarClient(BaseAPIClient):
         terms. Reads at most MENTION_PAGES pages; a name matched by more
         papers than that is too common to count.
 
-        Returns None if the search failed or the name is too common, else:
+        Returns None if the search failed. A name too common to count gives
+        {"count": None, "too_common": True, "total": the papers matching it
+        (None when Semantic Scholar didn't say), "software_share": None,
+        "examples": []}; this happens on every run, so it isn't a gap. Else:
             count: papers kept
             software_share: share of them that also use a word from
                 SOFTWARE_WORDS (None when none were kept)
@@ -249,11 +262,13 @@ class SemanticScholarClient(BaseAPIClient):
                     response = await self._get(client, search_url, params)
                     if response.status_code != 200:
                         # None, not 0: no answer isn't "no mentions".
-                        self.logger.warning(f"Search failed: {response.status_code}")
+                        self.logger.warning(f"Mention search for '{name}' failed: {_failure(response)}")
                         return None
                     data = response.json()
                     total = data.get("total")
-                    if isinstance(total, int) and total > self.MENTION_PAGES * self.MENTION_PAGE_SIZE:
+                    if isinstance(total, bool) or not isinstance(total, int):
+                        total = None
+                    if total is not None and total > self.MENTION_PAGES * self.MENTION_PAGE_SIZE:
                         break
                     for paper in data.get("data") or []:
                         text = f"{paper.get('title') or ''}\n{paper.get('abstract') or ''}"
@@ -282,11 +297,12 @@ class SemanticScholarClient(BaseAPIClient):
                         }
                     params = {**params, "token": token}
                 # More papers than MENTION_PAGES pages hold: a name that
-                # common is an ordinary word (5,000+ "mentions"), so
-                # the count can't tell the software from the word. None, not
-                # a partial count that tops the scale.
-                self.logger.warning(f"Too many papers mention '{name}' to count; not collected")
-                return None
+                # common is an ordinary word (5,000+ "mentions"), so the
+                # count can't tell the software from the word. Not a partial
+                # count that tops the scale, and not a gap: the same every run.
+                self.logger.info(f"Too many papers mention '{name}' to count; not measurable")
+                return {"count": None, "too_common": True, "total": total,
+                        "software_share": None, "examples": []}
 
         except Exception as e:
             self.logger.error(f"Error searching for mentions: {e}")

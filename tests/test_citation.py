@@ -474,6 +474,42 @@ class TestScoredInputs:
         assert ImpactDimensionCollector({}).credit_dependents(placeholder, ecosystem) is placeholder
 
 
+class TestTooCommonNames:
+    """A name more papers contain than can be read is not measurable, the
+    same every run: not a gap shown as "Unavailable this run"."""
+
+    TOO_COMMON = {"count": None, "too_common": True, "total": 250000, "software_share": None,
+                  "examples": []}
+
+    def test_left_out_of_the_score_as_not_measurable(self, collector):
+        result = _collect(collector, mentions=self.TOO_COMMON)
+        mentions = result["sub_metrics"]["informal_mentions"]
+        assert mentions["not_measurable"] == "too_common"
+        assert "not_collected" not in mentions and mentions["normalized_score"] is None
+        assert result["score"] == round(collector._normalize_citations(50), 2)
+
+    def test_evidence_says_how_many_papers(self, collector):
+        evidence = _collect(collector, mentions=self.TOO_COMMON)["row_evidence"]["informal_mentions"]
+        missing = evidence["evidence"]["missing"][0]
+        assert "250,000 papers contain \"p\"" in missing["text"]
+        assert missing["url"] == "https://www.semanticscholar.org/search?q=%22p%22"
+        unknown = _collect(collector, mentions={**self.TOO_COMMON, "total": None})
+        assert "more than 10,000 papers" in \
+            unknown["row_evidence"]["informal_mentions"]["evidence"]["missing"][0]["text"]
+
+    def test_row(self):
+        metrics = {"dimensions": {
+            "impact": {"sub_results": {"score": 10.0, "sub_metrics": {
+                "formal_citations": {"raw_value": 1},
+                "informal_mentions": {"raw_value": None, "normalized_score": None,
+                                      "not_measurable": "too_common"}}}},
+            "ecosystem": {"sub_results": {}}, "quality": {"sub_results": {}}}}
+        data = DashboardFormatter().format(metrics, {})["impact"]["citation_and_adoption"]["data"]
+        assert ("Informal Mentions:</strong> Not measurable: over 10,000 papers contain the name, "
+                "too many to count</p>") in data
+        assert "Unavailable this run" not in data
+
+
 class TestImpactRows:
     def _data(self, sub_metrics, collaboration):
         metrics = {"dimensions": {

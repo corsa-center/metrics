@@ -26,8 +26,8 @@ impact/citation_and_adoption:
     Papers in Semantic Scholar whose title or abstract names the software,
     and one of the package's context terms when it sets them. Blog posts and
     documentation aren't searched. A name matched by more than 10,000 papers
-    is too common to count, so it isn't collected; one whose matches rarely
-    mention software reads "Not measurable" and isn't scored. 20% of the
+    is too common to count, and one whose matches rarely mention software is
+    ambiguous: either reads "Not measurable" and isn't scored. 20% of the
     Citation Score.
   DOI Resolutions: >-
     Downloads plus views of the software's Zenodo record. Without a Zenodo

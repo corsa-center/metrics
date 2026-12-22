@@ -189,6 +189,52 @@ class TestCommonWordNames:
         assert asyncio.run(client.get_mentions("ACRONYM")) is None
         assert len(seen) == SemanticScholarClient.MENTION_PAGES
 
+    def test_too_common_is_its_own_result_not_a_failure(self, monkeypatch):
+        # The same every run, so the collector doesn't count it as a gap.
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(200, json={
+            "total": 250000, "data": [], "token": "t"}))
+        assert asyncio.run(client.find_mentions("ACRONYM")) == {
+            "count": None, "too_common": True, "total": 250000, "software_share": None, "examples": []}
+
+    def test_too_common_without_a_total(self, monkeypatch):
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(200, json={
+            "data": [{"title": "ACRONYM"}], "token": "t"}))
+        assert asyncio.run(client.find_mentions("ACRONYM"))["total"] is None
+
+    def test_a_failed_search_is_still_none(self, monkeypatch):
+        async def no_wait(_):
+            pass
+        monkeypatch.setattr(s2, "_backoff", no_wait)
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(429))
+        assert asyncio.run(client.find_mentions("ACRONYM")) is None
+
+
+class TestFailureLog:
+    """The 429s carry no Retry-After; the body is the only hint which limit was hit."""
+
+    @pytest.fixture(autouse=True)
+    def _no_wait(self, monkeypatch):
+        async def no_wait(_):
+            pass
+        monkeypatch.setattr(s2, "_backoff", no_wait)
+
+    def test_mention_search_logs_status_and_body(self, monkeypatch, caplog):
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(
+            429, json={"message": "Too Many Requests.", "code": "429"}))
+        asyncio.run(client.find_mentions("HDF5"))
+        assert "Mention search for 'HDF5' failed: 429" in caplog.text
+        assert "Too Many Requests." in caplog.text
+
+    def test_citation_lookups_log_status_and_body(self, monkeypatch, caplog):
+        client, _ = _client(monkeypatch, lambda r: httpx.Response(503, text="  upstream\n down " + "x" * 500))
+        assert asyncio.run(client.get_citations("10.1/a", "Tool"))["status"] == "failed"
+        assert "DOI lookup failed for 10.1/a: 503 'upstream down xxx" in caplog.text
+        assert "title search failed for 'Tool': 503" in caplog.text
+        assert "x" * 300 not in caplog.text  # cut short
+
+    def test_empty_body_is_just_the_status(self):
+        assert s2._failure(httpx.Response(429)) == "429"
+
 
 class TestFindMentions:
     def _papers(self):

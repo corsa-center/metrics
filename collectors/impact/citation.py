@@ -156,6 +156,13 @@ def _mentions_evidence(mentions: Optional[Dict[str, Any]]) -> Dict[str, List[Dic
         return {}
     search = {"path": "Semantic Scholar",
               "url": "https://www.semanticscholar.org/search?q=" + quote(mentions["query"])}
+    if mentions.get("too_common"):
+        total = mentions.get("total")
+        cap = SemanticScholarClient.MENTION_PAGES * SemanticScholarClient.MENTION_PAGE_SIZE
+        many = f"{total:,}" if isinstance(total, int) else f"more than {cap:,}"
+        return {"missing": [{"text": "a count of papers about the software: "
+                                     f"{many} papers contain {mentions['query']}, too many to read "
+                                     "and tell the software's apart from the word's", **search}]}
     examples = [{"path": e["title"] + (f" ({e['year']})" if e.get("year") else ""), "url": e.get("url")}
                 for e in mentions.get("examples") or [] if e.get("title")]
     if mentions.get("ambiguous"):
@@ -352,9 +359,12 @@ class CitationMetricCollector:
         # Ambiguous: searched, but the count would be mostly unrelated
         # papers. Left out of the score like a gap, but every day, so it
         # doesn't make the score swing.
-        if (citation_trace.get("mentions") or {}).get("ambiguous"):
-            sub_metrics["informal_mentions"].pop("not_collected", None)
-            sub_metrics["informal_mentions"]["not_measurable"] = "ambiguous_name"
+        # Too common: more papers name it than can be read. Likewise.
+        mentions_trace = citation_trace.get("mentions") or {}
+        for flag, reason in (("ambiguous", "ambiguous_name"), ("too_common", "too_common")):
+            if mentions_trace.get(flag):
+                sub_metrics["informal_mentions"].pop("not_collected", None)
+                sub_metrics["informal_mentions"]["not_measurable"] = reason
         # No DOI, or one with no Zenodo record: nothing to measure, so the
         # input is left out of the score like a gap, but isn't shown as one.
         if (citation_trace.get("zenodo") or {}).get("status") in ("no_doi", "not_found"):
@@ -632,8 +642,9 @@ class CitationMetricCollector:
     ) -> Optional[int]:
         """Papers in Semantic Scholar whose title or abstract names the
         software (and, if the package sets `mention_context`, one of those
-        terms), or None if the search failed or the name is too ambiguous
-        to count -- `trace["mentions"]["ambiguous"]` tells the two apart."""
+        terms), or None if the search failed or the name is too common or
+        too ambiguous to count -- `trace["mentions"]`'s "too_common" and
+        "ambiguous" tell those apart."""
         name = package.get("name")
 
         if not name:
@@ -649,6 +660,11 @@ class CitationMetricCollector:
             self.logger.warning(f"Error fetching informal mentions: {e}")
             found = None
         if found is None:
+            return None
+        if found.get("too_common"):
+            if trace is not None:
+                trace["mentions"] = {"query": f'"{name}"', "context": context, **found,
+                                     "ambiguous": False}
             return None
         ambiguous = (not context and found["count"] >= AMBIGUOUS_MIN_MATCHES
                      and (found["software_share"] or 0) < AMBIGUOUS_SOFTWARE_SHARE)
