@@ -102,7 +102,8 @@ overrides:
   only when the package overrides at least one of its rows; so does 4.3.7 on
   a run whose Spack lookup was a gap. A project can show its own scaling study
   this way, in place of 4.3.7's Scalability Assessment row, which reads only
-  the Spack recipe:
+  the Spack recipe (so can a performance study, in place of Performance
+  Portability Assessment):
 
   ```yaml
   overrides:

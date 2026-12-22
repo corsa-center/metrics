@@ -79,7 +79,7 @@ up yet.
 | 4.3.4 | Usability | 2/5 |
 | 4.3.5 | Accessibility | 5/5 |
 | 4.3.6 | Maintainability and Understandability | 5/5 |
-| 4.3.7 | Performance and Efficiency | 0/10 (1 row shown, unscored) |
+| 4.3.7 | Performance and Efficiency | 0/10 (2 rows shown, unscored) |
 | 4.3.8 | Software Supply Chain Integrity | 4/5 |
 
 A stub section renders nothing unless the package's `package_config/` file
@@ -588,31 +588,34 @@ threshold is indistinguishable from noise.
 
 ### 4.3.7 Performance and Efficiency
 **Path:** `quality/performance`
-**Collector:** none; one row from the Spack data
+**Collector:** none; two rows from the Spack data
 [`../collectors/dependencies.py`](../collectors/dependencies.py) already
 gathers ([`../formatters/dashboard/quality.py`](../formatters/dashboard/quality.py))
 
 | Sub-metric | Status | Shows | Source |
 |---|---|---|---|
 | Scalability Assessment | ◐ unscored | whether the package uses MPI or another runtime for running across nodes (GASNet, UPC++, Charm++), and whether the recipe requires it or uses it only when built with a variant (`+mpi`) or for some versions; an MPI implementation or such a runtime itself says so | the package's Spack recipe dependencies |
+| Performance Portability Assessment | ◐ unscored | the GPU backends (NVIDIA CUDA, AMD ROCm/HIP, Intel SYCL/oneAPI) and programming models (Kokkos, RAJA, OpenMP) the package can be built with | the package's Spack recipe: dependency names (`cuda`; `hip`, `hsa-rocr-dev`, `llvm-amdgpu` and the `roc*`/`hip*` libraries; `oneapi-level-zero`; `kokkos`, `raja`, `llvm-openmp`) and the variants in their conditions (`+cuda`, `+rocm`, `+hip`, `+sycl`, `+kokkos`, `+raja`, `+openmp`; never a `~` variant) |
 
-The row shows capability, not measured scaling, so it carries no ✓ or ✗ and
-the section's score reads "Not collected". A recipe without such a dependency
-doesn't rule out scaling by other means (threads, GPUs, a runtime the recipe
-doesn't name). A package with no Spack recipe reads "Not measured"; when the
-Spack lookup was a gap, the section is left out for the run. The recipe data
-records one condition per dependency: a recipe that declares `mpi` under
-several conditions shows one of them.
+Both rows show capability, not measured scaling or performance, so they carry
+no ✓ or ✗ and the section's score reads "Not collected". A recipe without an
+MPI-like dependency doesn't rule out scaling by other means (threads, GPUs, a
+runtime the recipe doesn't name). A recipe without a GPU backend may still run
+on CPUs other than x86-64; the CPU architectures CI tests are under 4.3.5
+Architecture Compatibility Analysis. A package with no Spack recipe reads "Not
+measured"; when the Spack lookup was a gap, the section is left out for the
+run. The recipe data records one condition per dependency: a recipe that
+declares `mpi` under several conditions shows one of them. A backend Spack
+builds without a dependency or variant (LLVM's AMD GPU target, say) isn't seen.
 
-A project with a scaling study can show it in place of the row by overriding
-`Scalability Assessment` in its package config
-([PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)).
+A project with a scaling or performance study can show it in place of either
+row by overriding it in its package config ([PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)).
 
-The other nine (Performance Benchmarking Integration · Environmental Impact
+The other eight (Performance Benchmarking Integration · Environmental Impact
 Assessment · Resource Utilization Analysis · Optimization Practice Evaluation
 · Memory Efficiency Analysis · I/O Performance Profiling · Algorithmic
-Complexity Assessment · Power Measurement Integration · Performance
-Portability Assessment) read "Not yet implemented". They require running
+Complexity Assessment · Power Measurement Integration) read "Not yet
+implemented". They require running
 benchmarks on target hardware, profiling (Valgrind/Darshan/RAPL/NVML), or
 domain expertise to interpret.
 
