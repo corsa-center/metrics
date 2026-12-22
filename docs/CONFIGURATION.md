@@ -31,7 +31,7 @@ api_credentials:
 | Variable | Needed? | Why |
 |---|---|---|
 | `GITHUB_TOKEN` | In practice, yes | The catalog is read from the GitHub API, one request per package file, and every GitHub-hosted package uses it. Unauthenticated requests are limited to 60 an hour. A token for public repositories needs no scopes. |
-| `GITLAB_TOKEN`, `GITLAB_KITWARE_TOKEN` | No | Public GitLab projects work without one, at a lower rate limit. Listing a host here also makes a self-hosted instance count as GitLab for a package with no `repo_type`. |
+| `GITLAB_TOKEN`, `GITLAB_KITWARE_TOKEN` | No | Public GitLab projects work without one, at a lower rate limit, except 4.2.7 Cross-project Reference Detection: GitLab serves issue notes only with a token, so without one that row reads "Unavailable this run". Listing a host here also makes a self-hosted instance count as GitLab for a package with no `repo_type`. |
 | `SEMANTIC_SCHOLAR_KEY` | No | A key raises the client's own pacing from 100 to 5,000 requests per window. |
 | `OPENALEX_EMAIL` | No | Puts requests in OpenAlex's polite pool. |
 

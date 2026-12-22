@@ -69,7 +69,7 @@ up yet.
 | 4.2.4 | Engagement | 7/7 |
 | 4.2.5 | Outreach | 5/8 |
 | 4.2.6 | Welcomeness | 1/7 |
-| 4.2.7 | Collaboration | 2/5 |
+| 4.2.7 | Collaboration | 3/5 |
 | 4.2.8 | Financial Sustainability | 4/5 |
 | 4.2.9 | Institutional & Organizational Support | 1/5 |
 | 4.2.10 | Project Longevity and Community Health | 5/5 |
@@ -331,10 +331,18 @@ ADIOS2 53%, zfp 93%.
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
 | Advanced Dependency Analysis | ✅ | ≥2 distinct package ecosystems carrying the software | ecosyste.ms by repository URL; Spack via the orchestrator's Spack match; conda-forge looked up by name on anaconda.org, and PyPI by name on ecosyste.ms, each counted only when its metadata links back to the repository; a PyPI package is also counted when a `pyproject.toml` or `setup.py` in the project's own code declares its name (`bindings/python/pyproject.toml`), or the catalog names it as `pypi_package`. A lookup that gets no answer leaves the row unavailable rather than failed |
-| Cross-project Reference Detection | 🔲 | — | the report specifies AI analysis of issues and PRs |
+| Cross-project Reference Detection | ✅ (credit only) | ≥2 other projects referenced the 50 most recently updated issues and 50 most recently updated pull requests (GitLab: 25 of each) | GitHub `CrossReferencedEvent`s (one GraphQL query); GitLab "mentioned in issue" and "mentioned in merge request" system notes, one request per issue or merge request and one per referring project to tell a fork, which GitLab serves only with a token. Commit mentions aren't counted on either forge. Not counted, but listed in the report: forks of the project, the project's own organization (top-level owner), and packaging or link-list repositories (Spack, conda-forge feedstocks, NixOS, EasyBuild, MSYS2, Yggdrasil, EESSI, Homebrew and other distributions, `*-packages`, `awesome-*`). A count short of the threshold is shown unmarked and left out of the score: recent issues show only part of a project's use |
 | Interoperability Assessment | 🔲 | — | needs domain-specific standards knowledge |
 | Collaboration Network Analysis | ✅ | ≥10 dependent packages **or** ≥50 dependent repositories | registry dependents (ecosyste.ms, Spack, conda-forge), plus source-level dependents from the project's [dependency-audit](https://github.com/corsa-center/dependent-audit) graph in `corsa-center/project-dependent-tracking` (high/medium-confidence `DEPENDS_ON` edges from other organizations; vendored copies and mirrors excluded). The larger repository count stands. Without an audit graph, a registry shortfall is *not collected* — registries can't see code consumed from source — while a registry count that already clears the bar still passes |
 | Standards Compliance Tracking | 🔲 | — | needs domain-specific standards knowledge |
+
+Cross-project Reference Detection reads who links to the project's issues and
+pull requests: another project doing so is usually reporting or tracking its
+own use of the software (zfp's come from numcodecs, zarr, Blosc and
+hdf5plugin; superlu_dist's from FEniCS, Palace and MOOSE). On the 2026-12-21
+catalog, 22 of the 74 GitHub repositories reached two such projects. HDF5,
+among the most used, had none in its sample: its references came from forks,
+which is why a shortfall isn't scored as a miss.
 
 Data comes from the free, unauthenticated **ecosyste.ms** APIs, looked up by
 **repository URL** rather than by guessing a package name — HDF5's PyPI
