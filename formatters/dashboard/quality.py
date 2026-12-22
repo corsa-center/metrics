@@ -507,10 +507,16 @@ def scalability_row(spack: Optional[dict]) -> str:
 # GPU backends and programming models a Spack dependency, or a variant
 # named in a dependency's condition, shows the package can be built with,
 # in the order the row lists them.
+# ROCm packages for running beside AMD GPUs rather than building GPU code:
+# the OpenMP runtime for AMD's compiler (a CPU tool like dyninst depends on
+# it), the management library, and the profiling and tracing interfaces.
+_AMD_SUPPORT_ONLY = ("rocm-core", "rocm-openmp-extras", "rocm-smi-lib", "rocprofiler-dev",
+                     "rocprofiler-sdk", "roctracer-dev")
 _GPU_BACKENDS = (
     ("NVIDIA (CUDA)", lambda name: name == "cuda", ("+cuda",)),
     ("AMD (ROCm/HIP)",
-     lambda name: name in ("hsa-rocr-dev", "llvm-amdgpu") or name.startswith(("hip", "roc")),
+     lambda name: name in ("hsa-rocr-dev", "llvm-amdgpu")
+     or (name.startswith(("hip", "roc")) and name not in _AMD_SUPPORT_ONLY),
      ("+rocm", "+hip")),
     ("Intel (SYCL/oneAPI)", lambda name: name == "oneapi-level-zero", ("+sycl",)),
 )

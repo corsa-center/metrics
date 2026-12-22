@@ -3,6 +3,7 @@ the package can run across nodes) and Performance Portability Assessment
 (the GPU backends and programming models it can be built with). Both are
 shown unscored: a dependency is capability, not measured performance."""
 
+import pytest
 from formatters.dashboard import DashboardFormatter
 from formatters.dashboard.common import rescore_section
 from formatters.dashboard.quality import PERFORMANCE_SUBMETRICS, portability_row, scalability_row
@@ -73,6 +74,12 @@ class TestPortabilityRow:
 
     def test_rocm_libraries_count_as_amd(self):
         assert _value(portability_row(_spack(rocblas=_dep(["+rocblas"])))) == "GPU backends: AMD (ROCm/HIP)"
+
+    @pytest.mark.parametrize("name", ["rocm-openmp-extras", "rocm-smi-lib", "rocprofiler-sdk", "roctracer-dev"])
+    def test_rocm_support_libraries_do_not_count(self, name):
+        # dyninst, a CPU tool, depends on rocm-openmp-extras for AMD's
+        # OpenMP runtime.
+        assert _value(portability_row(_spack(**{name: _dep()}))) == "No GPU backend"
 
     def test_variants_in_conditions_count(self):
         # A +sycl or +openmp variant only appears in the conditions of the
