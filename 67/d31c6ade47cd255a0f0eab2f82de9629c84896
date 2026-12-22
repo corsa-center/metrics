@@ -1,0 +1,49 @@
+formatters/dashboard/__init__.py
+  s_1ba6d9d99154bd::t_54141137fd613f 139-140
+  s_1ba6d9d99154bd::t_9036877eae0892 163
+formatters/dashboard/quality.py
+  s_1ba6d9d99154bd::t_9036877eae0892 483-487,489-490,568
+  s_1ba6d9d99154bd::t_d8b68d525268d2 452,467,498
+  s_1ba6d9d99154bd::t_54141137fd613f 441-451,453-466,468-482,488,491-497,499-506,564,569,572-575
+  s_1ba6d9d99154bd::t_0563d5c56be723 3,507-512,515-517,524-530,532-536,541,547-555
+  s_1ba6d9d99154bd::t_b7a0ef222177fb 513-514,518-523,531,537-540,542-546,556-563,565-567,570-571
+tests/test_performance_section.py
+  s_1ba6d9d99154bd::t_54dc004e437cce 20-22,24-25,60,63,135-139,141-143
+  s_1ba6d9d99154bd::t_4ce24a4c6b51c3 5-7,9-19,23,26-29,31-59,61-62,64-67,105-109,111-116,122-125,127-133,140,144-148
+  s_1ba6d9d99154bd::t_bac43a64c751d5 1-133,135-148
+  s_1ba6d9d99154bd::t_e7a77c41e43b69 134
+tests/test_project_longevity.py
+  s_1ba6d9d99154bd::t_998c406984336d 223-231
+tests/test_package_report.py
+  s_1ba6d9d99154bd::t_54dc004e437cce 124-125,131
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_8151534c8782af 572-573,575-577,595-596,599-600,708-709
+  s_1ba6d9d99154bd::t_6b3427f2ffb040 82,571,578-594,597-598
+docs/METRICS_ROADMAP.md
+  s_1ba6d9d99154bd::t_8151534c8782af 109
+  s_1ba6d9d99154bd::t_6b3427f2ffb040 43,110-113
+formatters/dashboard/common.py
+  s_1ba6d9d99154bd::t_9ce0fa677c0584 133,135-138,142,144
+  s_1ba6d9d99154bd::t_9036877eae0892 32-35,37
+docs/PACKAGE_CONFIG.md
+  s_1ba6d9d99154bd::t_8151534c8782af 101-104,107-113
+  s_1ba6d9d99154bd::t_6b3427f2ffb040 105-106
+README.md
+  s_1ba6d9d99154bd::t_6b3427f2ffb040 82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "67d31c6ade47cd255a0f0eab2f82de9629c84896",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
