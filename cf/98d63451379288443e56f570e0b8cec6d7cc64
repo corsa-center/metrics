@@ -1,0 +1,73 @@
+README.md
+  s_1ba6d9d99154bd::t_a9716579eda11a 82
+collectors/ecosystem/collaboration.py
+  s_1ba6d9d99154bd::t_40a0829c1d0cdf 38-48,61-63,97-106,191-198,208-209,226-289,742,793
+collectors/impact/citation.py
+  s_1ba6d9d99154bd::t_9895fa4fdc9759 34-43,146-150,152-154,157-177,180-182,352-357,634-636,642-645,647,650-663
+config/thresholds.yaml
+  s_1ba6d9d99154bd::t_ba0df428972c19 107-108
+docs/CONFIGURATION.md
+  s_1ba6d9d99154bd::t_cd66da9e406ec0 34
+docs/METRICS_CATALOG.md
+  s_1ba6d9d99154bd::t_9ad8376eb5fd3b 72,82,86-89,108,157-176,346,351-358,613-615,617-642,750-751
+docs/METRICS_ROADMAP.md
+  s_1ba6d9d99154bd::t_05f6ceb0181d1a 33,43,107-108,110-111
+docs/PACKAGE_CONFIG.md
+  s_1ba6d9d99154bd::t_3ecb51c93afc42 101-115,127-155,194-210
+forge/github.py
+  s_1ba6d9d99154bd::t_6a681e2846197c 767-799
+forge/gitlab.py
+  s_1ba6d9d99154bd::t_8559538b3a6b44 1188-1249
+forge/interface.py
+  s_1ba6d9d99154bd::t_74af97c699d213 362-371
+formatters/dashboard/__init__.py
+  s_1ba6d9d99154bd::t_f1e9ea73e6008c 18,23-24,139-140,158-159,162-163,165,179,186-188,192
+formatters/dashboard/common.py
+  s_1ba6d9d99154bd::t_2a8d3243336e3a 2-4,7,10-12,35-38,40,58-59,63,65-67,137,139-142,146,148,166-231
+formatters/dashboard/impact.py
+  s_1ba6d9d99154bd::t_d6f3c37abbe6cb 26-30
+formatters/dashboard/quality.py
+  s_1ba6d9d99154bd::t_8507a35c227931 3,441-581
+integrations/semantic_scholar.py
+  s_1ba6d9d99154bd::t_e943fe7de2d57b 10,60-70,84-85,214-220,222,226-234,236,238-239,241-243,258-269,272-282,288
+integrations/zenodo.py
+  s_1ba6d9d99154bd::t_bf3c7e01f86789 11-12,53,112,156
+orchestrator.py
+  s_1ba6d9d99154bd::t_19c28a02284a9e 626-627
+package_report.py
+  s_1ba6d9d99154bd::t_66f17d06198001 31,85-88,127-129,133-134,138,141-152,156,323,373-374,376,496-499,582-584,596-600
+tests/fakes.py
+  s_1ba6d9d99154bd::t_bb9d6482ec0e92 41-42,250-252
+tests/test_citation.py
+  s_1ba6d9d99154bd::t_48b08a65bf3e34 246,385,392-393,513-585
+tests/test_cross_references.py
+  s_1ba6d9d99154bd::t_861d360452ac15 1-201
+tests/test_indicators.py
+  s_1ba6d9d99154bd::t_5603b820876b8b 1-138
+tests/test_orchestrator_dashboard_transform.py
+  s_1ba6d9d99154bd::t_1391e5eb9c4e6e 349,352
+tests/test_package_report.py
+  s_1ba6d9d99154bd::t_a5656177a9f3c7 58,125-127,133
+tests/test_performance_section.py
+  s_1ba6d9d99154bd::t_2e1a1be2dc1a6a 1-155
+tests/test_project_longevity.py
+  s_1ba6d9d99154bd::t_f1c50c7fd4fae5 223-231
+tests/test_semantic_scholar.py
+  s_1ba6d9d99154bd::t_fb367862ba950c 191-229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "cf98d63451379288443e56f570e0b8cec6d7cc64",
+  "prompts": {},
+  "sessions": {
+    "s_1ba6d9d99154bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f2cb0974-4a4d-47af-8711-167a2144d263",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "M. Scot Breitenfeld <brtnfld@hdfgroup.org>"
+    }
+  }
+}
