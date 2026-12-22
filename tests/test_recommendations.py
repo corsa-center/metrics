@@ -112,3 +112,23 @@ class TestReport:
         dashboard = {"impact": {}, "ecosystem": {}, "quality": {}}
         page = render_package_report("owner/repo", dashboard, metrics, orchestrator._metric_weights())
         assert "What to improve" not in page
+
+    @pytest.mark.parametrize("value", [
+        "N/A", "None", "Not measured: no lockfile", "Not measurable: 4 recent authors",
+        "Not collected", "Unavailable this run",
+    ])
+    def test_rows_not_measured_get_no_advice(self, orchestrator, value):
+        metrics = _metrics()
+        dashboard = {"quality": {"supply_chain": {
+            "title": "Software Supply Chain Integrity", "path": "quality/supply_chain",
+            "number": "4.3.8",
+            "data": (f"<p><strong>SBOM Detection:</strong> {value} ✗</p>\n"
+                     "<p><strong>Build Provenance:</strong> No attestation found ✗</p>"),
+        }}}
+        report = build_report("owner/repo", dashboard, metrics, orchestrator._metric_weights())
+        sec = next(s for d in report["dimensions"] for s in d["sections"] if s["number"] == "4.3.8")
+        rows = {r["label"]: r for r in sec["rows"]}
+        assert rows["SBOM Detection"]["mark"] == "✗"
+        assert rows["SBOM Detection"]["recommendation"] is None
+        assert rows["Build Provenance"]["recommendation"]["kind"] == "quick"
+        assert [i["row"]["label"] for i in report["improvements"]] == ["Build Provenance"]

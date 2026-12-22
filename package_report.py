@@ -99,7 +99,8 @@ _LINK = re.compile(r'<a href="([^"]*)">(.*?)</a>', re.S)
 _TAG = re.compile(r'<[^>]+>')
 _MARKS = ("✓", "✗")
 # Values that say a row wasn't measured, rather than giving a measurement.
-_NOT_MEASURED = ("Unavailable", "Not yet implemented", "Not applicable", "Not measurable", "N/A")
+_NOT_MEASURED = ("Unavailable", "Not yet implemented", "Not applicable", "Not measurable",
+                 "Not measured", "Not collected", "N/A")
 
 # Text with links: a list of (text, url-or-None) segments.
 Segments = List[Tuple[str, Optional[str]]]
@@ -363,8 +364,18 @@ def _no_threshold(row: Dict) -> bool:
     data for a threshold they do have."""
     if row["mark"] or row["thresholds"] or row.get("overridden"):
         return False
-    value = "".join(text for text, _ in row["value"]).strip()
-    return bool(value) and not value.startswith(_NOT_MEASURED)
+    value = _value_text(row)
+    return bool(value) and not _not_measured(value)
+
+
+def _value_text(row: Dict) -> str:
+    return "".join(text for text, _ in row["value"]).strip()
+
+
+def _not_measured(value: str) -> bool:
+    """Whether a row's value says it wasn't measured. A value of None,
+    printed as is, is a collector that returned nothing."""
+    return value.startswith(_NOT_MEASURED) or value == "None"
 
 
 def _fmt_time(iso: Optional[str]) -> str:
@@ -419,10 +430,12 @@ def build_report(
                     cross_section.get((path, row["label"])) or evidence.get(row["label"]))
                 row["details"] = _uncovered_details(row)
                 row["no_threshold"] = _no_threshold(row)
-                # Config-set text can carry a ✗, but there's nothing to fix.
+                # Config-set text can carry a ✗, but there's nothing to fix;
+                # nor is there when the row says it wasn't measured.
                 row["recommendation"] = (
                     recommendations.get((path, row["label"]))
-                    if row["mark"] == "✗" and not row["overridden"] else None)
+                    if row["mark"] == "✗" and not row["overridden"]
+                    and not _not_measured(_value_text(row)) else None)
             sections.append({
                 "path": path,
                 "number": number,

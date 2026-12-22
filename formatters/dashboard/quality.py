@@ -4,7 +4,7 @@ from typing import Optional
 
 from collectors.common import get_threshold
 from collectors.quality.reproducibility import reproducibility_rows
-from formatters.dashboard.common import Context, sub_row
+from formatters.dashboard.common import Context, score_line, sub_row
 
 
 def format_reliability(ctx: Context) -> Optional[str]:
@@ -432,9 +432,6 @@ def format_supply_chain(ctx: Context) -> Optional[str]:
                 f'— practices this section does not measure directly</p>'
             )
 
-        sc_score = supply_chain.get("overall_score", {})
-        section_438_lines.append(
-            f'<p><strong>Score:</strong> {sc_score.get("score", 0)}/{sc_score.get("max_score", 0)}</p>'
-        )
+        section_438_lines.append(score_line(supply_chain.get("overall_score", {})))
     section_438_data = "\n".join(section_438_lines) if section_438_lines else None
     return section_438_data

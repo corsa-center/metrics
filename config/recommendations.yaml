@@ -107,15 +107,17 @@ ecosystem/active_maintenance:
   Commit Activity Pattern Analysis:
     kind: ongoing
     text: >-
-      There were no commits in the last year. If the project is still
-      maintained, routine updates (dependency bumps, CI fixes) show it; if it
-      is finished, say so in the README.
+      The repository is archived, or had no commits in the last six months.
+      If the project is still maintained, unarchive it and commit routine
+      updates (dependency bumps, CI fixes); if it is finished, say so in the
+      README.
   Maintenance Mode Indicator Detection:
     kind: quick
     text: >-
-      The repository is archived, or its description says it is in
-      maintenance mode. If it is still maintained, unarchive it or update the
-      description.
+      The repository is archived, describes itself as in maintenance mode,
+      deprecated or unmaintained, or had no push in a year. If it is still
+      maintained, unarchive it, update the description, and push routine
+      updates.
   Activity Trend Monitoring:
     kind: context
     text: >-
@@ -126,15 +128,17 @@ ecosystem/active_maintenance:
     kind: ongoing
     text: >-
       Publish at least one release a year, as a GitHub release or a version
-      tag. A release with small changes still tells users the project is
+      tag; drafts, pre-releases, release candidates and dated snapshots don't
+      count. A release with small changes still tells users the project is
       maintained.
   Multi-Channel Communication Activity:
     kind: quick
     text: >-
       Give users at least two places to ask questions: enable GitHub
-      Discussions, or link a mailing list, forum, chat or help desk from the
-      README. The issue tracker counts once at least five issues a year come
-      from outside the maintainers.
+      Discussions, or name the project's own mailing list, forum, chat or help
+      desk in the README. A link counts only if its address names the project
+      (or is a chat invite). The issue tracker counts once at least five
+      issues or pull requests a year come from outside the maintainers.
   Contributor Abandonment Forecasting:
     kind: context
     text: >-
@@ -148,8 +152,9 @@ ecosystem/engagement:
   Response Time Tracking:
     kind: ongoing
     text: >-
-      Reply to new issues within a week, even if only to acknowledge or label
-      them. A rotating triage duty helps.
+      Comment on new issues within a week, even if only to acknowledge them;
+      a label, or a comment by the issue's author, isn't a response. A
+      rotating triage duty helps.
   Issue Resolution Analysis:
     kind: ongoing
     text: >-
@@ -206,8 +211,8 @@ ecosystem/outreach:
   Good First Issue Effectiveness:
     kind: quick
     text: >-
-      Keep at least one open issue labelled "good first issue" or "help
-      wanted".
+      Keep at least one open issue labelled "good first issue" (or another
+      newcomer label, such as "beginner"). "help wanted" doesn't count.
     url: https://docs.github.com/en/communities/setting-up-your-project-for-healthy-contributions/encouraging-helpful-contributions-to-your-project-with-labels
   Onboarding Infrastructure Assessment:
     kind: quick
@@ -302,8 +307,9 @@ ecosystem/project_longevity:
   Project Lifecycle Assessment:
     kind: context
     text: >-
-      A project under two years old can't meet this yet. An older project
-      meets it with a release or commit in the last year.
+      A project under two years old can't meet this yet. From two to five
+      years old it meets it with a release in the last year or a commit in
+      the last six months; older, with a release or commit in the last year.
 
 quality/reliability:
   Advanced Static Analysis:
@@ -340,9 +346,10 @@ quality/development_practices:
   CI/CD Effectiveness Assessment:
     kind: ongoing
     text: >-
-      None of the six CI/CD checks is met. Keep CI fast and passing: fix or
-      retire failing workflows, split jobs that run over an hour, and release
-      at least once a year.
+      No CI configuration was found, or none of the CI/CD checks is met. Add
+      a CI workflow (.github/workflows/ or .gitlab-ci.yml) if there is none;
+      then keep CI fast and passing: fix or retire failing workflows, split
+      jobs that run over an hour, and release at least once a year.
   Testing Framework Excellence:
     kind: quick
     text: >-
@@ -432,7 +439,8 @@ quality/accessibility:
     kind: quick
     text: >-
       Name the supported platforms (Linux, macOS, Windows, HPC systems) in the
-      README or install guide. Two are needed.
+      README or install guide, in prose rather than only in code blocks. Two
+      are needed.
   Deployment Environment Testing:
     kind: quick
     text: >-

@@ -28,9 +28,16 @@ class TestEmptyResult:
         assert result["package_name"] == "MyPkg"
         assert result["has_sbom"] is False
         assert result["has_build_provenance"] is False
-        assert result["overall_score"]["max_score"] == 2
-        assert result["sub_metrics"]["dependency_vulnerability_posture"]["not_collected"] is True
-        assert result["sub_metrics"]["dependency_freshness"]["not_collected"] is True
+        assert result["overall_score"] == {"score": None, "max_score": 0, "percentage": None}
+        for sub in result["sub_metrics"].values():
+            assert sub["not_collected"] is True
+
+    def test_rows_read_unavailable_not_failed(self, collector):
+        sub = collector._empty_result("MyPkg")["sub_metrics"]
+        for key in ("sbom_detection", "build_provenance"):
+            row = sub_row(sub, key)
+            assert "Unavailable this run" in row
+            assert "✗" not in row
 
 
 class TestCollectInvalidUrl:
