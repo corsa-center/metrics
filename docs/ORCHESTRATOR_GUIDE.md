@@ -241,6 +241,10 @@ be linked from the package's dashboard page:
   measurement with no threshold (∞, such as 4.1.1's stars and Citation
   Score); and the evidence behind it (file links, counts, failing Scorecard
   checks)
+- under each row, how it is measured, in a sentence or two from
+  `config/explanations.yaml`; the same text is written into each section of
+  metrics.json (`explanations`, keyed by row label) for the dashboard's row
+  tooltips
 - under each row, the threshold from `config/thresholds.yaml` it was judged
   against, with any `thresholds:` overrides applied
 - rows whose text was set by `overrides` in the package's metrics_packages file or the

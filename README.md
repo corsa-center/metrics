@@ -145,6 +145,7 @@ metrics/
 │
 ├── config/
 │   ├── orchestrator.yaml          # Run configuration
+│   ├── explanations.yaml          # How each row is measured, in plain words
 │   └── thresholds.yaml            # Every "meets threshold when" value
 │
 ├── tools/

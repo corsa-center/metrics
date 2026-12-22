@@ -19,6 +19,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from formatters.base import Formatter
 from formatters.dashboard import ecosystem, impact, quality
+from formatters.dashboard.explanations import section_explanations
 from formatters.dashboard.common import (
     Context, apply_indicators, apply_section_overrides, build_stub_section, escape_data,
     rescore_section, section_indicators,
@@ -189,13 +190,16 @@ class DashboardFormatter(Formatter):
                     data = build_stub_section(section.submetrics, section_overrides)
                 else:
                     data = None
-            data = apply_indicators(data, reported.get(section.path, []))
+            data = rescore_section(apply_indicators(data, reported.get(section.path, [])))
             result[section.dimension][section.key] = {
                 "title": section.title,
                 "path": section.path,
                 "number": section.number,
                 # One scoring rule for every section, instead of each
                 # builder's own denominator -- see rescore_section.
-                "data": rescore_section(data),
+                "data": data,
+                # How each row is measured (config/explanations.yaml), for
+                # the dashboard's row tooltips.
+                "explanations": section_explanations(section.path, data, section.submetrics),
             }
         return result

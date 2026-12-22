@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from collectors.common import _THRESHOLDS_PATH, get_section_thresholds
 from formatters.dashboard import SECTIONS
 from formatters.dashboard.common import REPORTED_CLASS
+from formatters.dashboard.explanations import explanation
 
 DIMENSIONS = [
     ("impact", "Impact"),
@@ -381,6 +382,8 @@ def build_report(
             thresholds = section_thresholds(path, descriptions)
             overridden = overrides.get(path, {})
             for row in rows:
+                row["explanation"] = (explanation(path, row["label"])
+                                      if row["label"] and not row["reported"] else None)
                 row["thresholds"] = [] if row["reported"] else thresholds.pop(row["label"], [])
                 row["overridden"] = row["label"] in overridden and not row["reported"]
                 # Config-set text wasn't measured, so nothing backs it.
@@ -456,7 +459,9 @@ ul.rows > li { display: grid; grid-template-columns: 5.5rem 1fr; gap: .5rem;
                padding: .45rem 0; border-bottom: 1px solid var(--line); }
 .mark { font-size: .8rem; font-weight: 600; padding-top: .15rem; }
 .pass { color: var(--pass); } .fail { color: var(--fail); } .unscored { color: var(--muted); }
-.detail, .evidence, .threshold, .override { margin: .15rem 0 0; font-size: .9rem; }
+.detail, .evidence, .threshold, .override, .explain { margin: .15rem 0 0; font-size: .9rem; }
+.explain { color: var(--muted); }
+.explain b { color: var(--fg); font-weight: 600; }
 .detail, .evidence { color: var(--muted); }
 .evidence b { color: var(--fg); font-weight: 600; }
 h3 .how { font-size: .85rem; font-weight: 400; }
@@ -629,6 +634,8 @@ def _render_row(row: Dict) -> str:
         )
     for detail in row["details"]:
         parts.append(f'<div class="detail">{_h(detail)}</div>')
+    if row.get("explanation"):
+        parts.append(f'<div class="explain"><b>How it\'s measured:</b> {esc(row["explanation"])}</div>')
     parts.extend(_render_evidence(row.get("evidence") or {}, met=row["mark"] == "✓"))
     for i, line in enumerate(row["thresholds"]):
         prefix = "<b>Threshold:</b> " if i == 0 else ""
