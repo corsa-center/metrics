@@ -23,7 +23,11 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
                 f'<p><strong>Formal Citations:</strong> {formal["raw_value"]:,}</p>'
             )
         informal = sub_metrics.get("informal_mentions", {})
-        if informal.get("not_collected"):
+        if informal.get("not_measurable") == "ambiguous_name":
+            citation_lines.append(
+                '<p><strong>Informal Mentions:</strong> Not measurable: the name matches '
+                'mostly papers about something else</p>')
+        elif informal.get("not_collected"):
             citation_lines.append('<p><strong>Informal Mentions:</strong> Unavailable this run</p>')
         elif (informal.get("raw_value") or 0) > 0:
             citation_lines.append(

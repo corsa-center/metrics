@@ -103,7 +103,7 @@ shown only when it is above zero.
 | Rendered metric | Source | In the Citation Score? |
 |---|---|---|
 | Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count for the first DOI | Yes, 40% |
-| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched). Not collected when over 10,000 papers match the name: a name that common is an ordinary word | Yes, 20% |
+| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched), and one of the package's `mention_context` terms when it sets them. Not collected when over 10,000 papers match the name: a name that common is an ordinary word. "Not measurable" for an ambiguous name, see below | Yes, 20% |
 | DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record; no row, and not scored, when it has none | Yes, 10% |
 | GitHub (or GitLab) Stars | Forge API | No, context only |
 | GitHub (or GitLab) Forks | Forge API | No, context only |
@@ -151,6 +151,18 @@ Dependent Packages + 0.20 × Informal Mentions + 0.10 × DOI Resolutions, on a
 still refusing after its retries, say), or that doesn't apply (no Zenodo record
 for DOI Resolutions), is left out and the remaining weights are rescaled to add
 up to 1, so a gap isn't scored as zero.
+
+**Ambiguous names.** A name that is also a common word, a place or another
+field's term matches mostly unrelated papers: "dakota" matched 5,707 papers,
+mostly about the Dakotas, and "zfp" matched zinc finger proteins. Since 50
+mentions already score the maximum, such a name always scored 100. Without
+`mention_context` in the package config (see
+[PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)), a name is treated as ambiguous when at
+least 20 papers name it and fewer than 30% of them use a word about software
+(software, library, toolkit, solver, GPU, parallel, HPC, …). Its Informal
+Mentions row then reads "Not measurable", is left out of the Citation Score,
+and its evidence lists the most-cited matches. Across the portfolio the share
+was 3–25% for ambiguous names and 35% or more for distinctive ones.
 
 Because a missing input moves the score, the lookups are retried rather than
 given up on. Semantic Scholar requests are spaced at least 1.2 seconds apart
