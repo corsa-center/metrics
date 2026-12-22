@@ -1,0 +1,420 @@
+# How each dashboard row is measured, in plain words: what is counted and
+# where it comes from. Shown on each row of report.html and, through
+# metrics.json's `formatted` sections, in the dashboard's "?" tooltips.
+#
+# Keyed by metric path, then by the row's label as the dashboard renders it.
+# A label shown with the forge's name ("GitHub Stars", "GitLab Stars") is
+# keyed without it ("Stars").
+#
+# Thresholds are left out: they live in config/thresholds.yaml, can be set
+# per package, and report.html shows each row's beside it.
+# docs/METRICS_CATALOG.md has the full method for every row.
+#
+# tests/test_explanations.py checks that every CASS sub-metric has one and
+# that every key names a row the code renders.
+
+impact/citation_and_adoption:
+  # The rows this section renders.
+  Formal Citations: >-
+    The larger of two counts: works in OpenAlex citing any of the DOIs the
+    project asks to be cited by (its CITATION.cff or citation file), each
+    work counted once, and Semantic Scholar's citation count for the first
+    DOI, or for a title search on the name when there is no DOI.
+    40% of the Citation Score.
+  Informal Mentions: >-
+    Papers in Semantic Scholar whose title or abstract names the software.
+    Blog posts and documentation aren't searched. 20% of the Citation Score.
+  DOI Resolutions: >-
+    Downloads plus views of the software's Zenodo record. 10% of the
+    Citation Score.
+  Stars: >-
+    The repository's star count from the forge. Context only: not part of
+    the Citation Score.
+  Forks: >-
+    The repository's fork count from the forge. GitHub and GitLab have no
+    "used by" count, so forks stand in for dependent packages: 30% of the
+    Citation Score.
+  Reverse-Dependency Analysis: >-
+    Packages and repositories that declare this software as a dependency,
+    from package registries (ecosyste.ms, Spack, conda-forge): the largest
+    counts, from 4.2.7's lookup. Context only.
+  Package-Manager Downloads: >-
+    Downloads from the registries that distribute the software. Shows
+    distribution rather than use, and registries count over different
+    periods. Context only.
+  Citation Score: >-
+    0-100: Formal Citations 40%, forks 30%, Informal Mentions 20% and DOI
+    Resolutions 10%, each scaled to 0-100 (citations, forks and DOI
+    resolutions on a log scale). An input that couldn't be collected is
+    left out and the other weights rescaled.
+  # The report's five sub-metric names, shown only before data arrives.
+  Enhanced Citations and Mentions: >-
+    Measured as Formal Citations and Informal Mentions (OpenAlex and
+    Semantic Scholar).
+  Improved DOI Tracking: >-
+    Measured as DOI Resolutions (Zenodo). Software Heritage and DataCite
+    aren't checked yet.
+  Comprehensive Citation Metadata: >-
+    The DOIs in the project's CITATION.cff or citation file are what
+    Formal Citations looks up; the file itself is assessed under 4.2.2.
+  Advanced Dependency Analysis: >-
+    Measured as Reverse-Dependency Analysis, from the package registries
+    4.2.7 searches.
+  AI-Enhanced Training Detection: >-
+    Not measured yet: it needs a search of course and tutorial material.
+
+impact/field_research:
+  AI-Enhanced Publication Analysis: >-
+    Not measured yet: it needs a language model to read the citing papers.
+  Comprehensive Institutional Tracking: >-
+    Not measured yet. Planned: the institutions of the authors of the works
+    citing the software, from OpenAlex.
+  Impact Narrative Extraction: >-
+    Not measured yet: it needs a language model to read the citing papers.
+
+ecosystem/governance:
+  Enhanced Document Detection: >-
+    Looks for a code of conduct, a governance document and contributor
+    guidelines: at the root, in .github/ or docs/, deeper in the project's
+    own documentation tree, or in the owner's governance and .github
+    repositories. A README "Contributing" section counts when it describes
+    a process.
+  Governance Keyword Analysis: >-
+    Reads those documents for four concepts: how decisions are made,
+    defined roles, how people join or leave, and how conflicts are
+    resolved. Keyword matching, not language analysis.
+  OpenSSF Badge Integration: >-
+    Shown as OpenSSF Scorecard when the project has one; otherwise as
+    OpenSSF Best Practices Badge.
+  OpenSSF Scorecard: >-
+    The project's OpenSSF Scorecard score out of 10 (api.securityscorecards.dev),
+    with the checks that scored low listed.
+  OpenSSF Best Practices Badge: >-
+    The project's OpenSSF Best Practices badge progress (bestpractices.dev),
+    shown when it has no Scorecard.
+  CHAOSS Governance Metrics: >-
+    A 0-100 health score from forge data, after CHAOSS: popularity 15%,
+    documentation 20%, time to close 15%, issue age 10%, pull request
+    closure ratio 15%, release frequency 15%, issue inclusivity 10%. A part
+    that couldn't be measured is left out.
+  Governance Effectiveness Assessment: >-
+    A CODEOWNERS file, and a governance or contributing document changed
+    recently: someone owns the code and the rules are kept up.
+
+ecosystem/licensing:
+  Enhanced License Detection: >-
+    The license the forge identifies; when it can't name one, the license
+    named in the license text, then its standard wording, then the license
+    in CITATION.cff.
+  Automated FAIR4RS Assessment: >-
+    Four checks, one per FAIR principle: Findable (a DOI in CITATION.cff or
+    .zenodo.json), Accessible (a license), Interoperable (CITATION.cff or
+    codemeta.json), Reusable (a license and a release or version tag).
+    No FAIR-assessment service is called.
+  OSI License Validation: >-
+    Whether the license is one of the 12 common OSI-approved licenses the
+    framework knows (MIT, Apache-2.0, the GPL, LGPL and BSD licenses,
+    MPL-2.0, AGPL-3.0, Unlicense, ISC).
+  License Exception Handling: >-
+    Whether a license family could be identified even where the forge
+    couldn't name it; exceptions and extra terms are listed.
+  FAIR Metadata Assessment: >-
+    How many of six citation fields the project gives (title, authors,
+    version, license, repository, DOI): from CITATION.cff, or BibTeX in a
+    citation file or the README's citation section.
+
+ecosystem/active_maintenance:
+  Commit Activity Pattern Analysis: >-
+    Commits in the last 52 weeks, from the forge's weekly commit counts.
+  Maintenance Mode Indicator Detection: >-
+    Whether the repository is archived or its description says it is in
+    maintenance mode or deprecated.
+  Activity Trend Monitoring: >-
+    The last 13 weeks' commits against the 13 before: stable, increasing or
+    declining.
+  Release Pattern Assessment: >-
+    Releases in the last year, counting version tags without a release
+    entry; release candidates and betas aren't counted.
+  Multi-Channel Communication Activity: >-
+    How many ways there are to reach the project: Discussions, a wiki with
+    pages, an issue tracker used by people outside the team, or a mailing
+    list, chat, forum or help desk linked from the README.
+  Contributor Abandonment Forecasting: >-
+    The share of last year's committers who made no commits this year. Not
+    a forecast: a departure rate.
+
+ecosystem/engagement:
+  Response Time Tracking: >-
+    Median time to the first response on recent issues, bots left out.
+  Issue Resolution Analysis: >-
+    Median time to close, over up to 100 of the newest issues opened
+    between a year and 30 days ago; issues still open count as unresolved.
+  Pull Request Flow Assessment: >-
+    The share of recently closed pull requests that were merged.
+  Support Request Closure Analysis: >-
+    Issues opened per issue closed between a year and 30 days ago: whether
+    the backlog is growing.
+  Engagement Quality Metrics: >-
+    Median comments per issue, on issues that invite discussion (the
+    team's own uncommented notes left out). A count, not a judgement of
+    the replies.
+  Communication Pattern Analysis: >-
+    The share of those issues answered within a week.
+  Community Participation Assessment: >-
+    The share of issues and pull requests opened by people outside the
+    project's maintainers.
+
+ecosystem/outreach:
+  New Contributor Tracking: >-
+    People whose first commit was in the last year. No mark when the
+    forge's contributor list is too incomplete to tell.
+  Contributor Retention Analysis: >-
+    The share of those newcomers who made two or more commits. No mark
+    with fewer than three newcomers.
+  Contributor Lifecycle Mapping: >-
+    Contributors sorted by commit count: one-time (1), casual (2-4) and
+    repeat (5 or more).
+  Contribution Type Diversity: >-
+    Not measured yet: non-code contributions aren't recorded in the
+    repository.
+  Good First Issue Effectiveness: >-
+    Open issues carrying a newcomer label (good first issue, help wanted,
+    beginner, easy and the like, as the project names them).
+  External Event Participation: >-
+    Not measured yet: it needs conference and workshop programmes.
+  Training Material Integration: >-
+    Not measured yet: it needs a search of course and tutorial material.
+  Onboarding Infrastructure Assessment: >-
+    Four pieces of onboarding: a contributing guide, an issue template, a
+    pull request template and a getting-started guide.
+
+ecosystem/welcomeness:
+  CHAOSS Community Experience Metrics: >-
+    Not measured yet.
+  Response Quality and Tone Analysis: >-
+    Not measured yet: it needs language analysis of conversations.
+  Communication Sentiment Analysis: >-
+    Not measured yet: it needs language analysis of conversations.
+  Contributor Journey Mapping: >-
+    Not measured yet.
+  Language and Communication Review: >-
+    Not measured yet: it needs language analysis of the documentation.
+  Leadership Role Representation: >-
+    Not measured: it would need maintainers' demographics, which aren't
+    inferred from names or profiles.
+  Decision-Making Visibility: >-
+    Places decisions can be seen: Discussions, a wiki with pages, a
+    website, a mailing list, forum or chat linked from the README, a
+    roadmap, meeting notes, decision records or a governance document.
+
+ecosystem/collaboration:
+  Advanced Dependency Analysis: >-
+    The package ecosystems that carry the software (PyPI, conda-forge,
+    Spack and others), found by repository URL in ecosyste.ms, or by name
+    where the package's metadata links back to the repository.
+  Cross-project Reference Detection: >-
+    Not measured yet. Planned: other repositories referring to the
+    project's issues and pull requests.
+  Interoperability Assessment: >-
+    Not measured yet: it needs knowledge of the field's standards.
+  Collaboration Network Analysis: >-
+    Packages and repositories that depend on the software: from package
+    registries (including Spack's dependents), and from the project's
+    source-level dependency audit when it has one.
+  Standards Compliance Tracking: >-
+    Not measured yet: it needs knowledge of the field's standards.
+
+ecosystem/financial_sustainability:
+  Enhanced Funding Documentation Analysis: >-
+    A funding file (FUNDING.yml, funding.json), award numbers in the
+    README, notice and acknowledgment files or documentation pages, or
+    funders named in an acknowledgments or funding section. Pattern
+    matching, not language analysis.
+  Institutional Affiliation Tracking: >-
+    Distinct organizations in the profile "company" field of the top 25
+    contributors, as their profiles read today.
+  NIH R50 Award Tracking: >-
+    Not measured yet. Planned: NIH RePORTER.
+  Corporate Sponsorship Detection: >-
+    A funding platform the project declares (GitHub Sponsors, Open
+    Collective and the like), or a repository owned by an organization.
+  Funding Portfolio Analysis: >-
+    Distinct funding sources: funding platforms, award references, and
+    funders acknowledged without an award number.
+
+ecosystem/institutional_support:
+  RSE Position Detection: >-
+    Not measured: job titles aren't visible from the repository.
+  Institutional Support Tracking: >-
+    Distinct organizations backing the top contributors: the same data as
+    4.2.8's Institutional Affiliation Tracking.
+  Career Development Indicators: >-
+    Not measured: not visible from the repository.
+  NIH R50 Award Integration: >-
+    Not measured yet. Planned: NIH RePORTER.
+  Institutional Policy Analysis: >-
+    Not measured: not visible from the repository.
+
+ecosystem/project_longevity:
+  Comprehensive Activity Analysis: >-
+    Three kinds of activity: commits in the last year, a release in the
+    last year, and commits in at least half the year's weeks.
+  Contributor Viability Assessment: >-
+    The bus factor: the fewest contributors who together made more than
+    half the commits.
+  Maintenance Mode Detection: >-
+    Warning signs: the repository is archived, its description says it is
+    in maintenance mode, or nothing was pushed for a year.
+  Community Health Trends: >-
+    The year's commit trend: stable, increasing or declining.
+  Project Lifecycle Assessment: >-
+    The project's stage, from its age (the longer of its first commit and
+    the repository's creation) and whether it still releases or commits:
+    Emerging, Growing, Mature, Legacy or Retired.
+
+quality/reliability:
+  Advanced Static Analysis: >-
+    Defect-finding tools the project runs: configuration files or CI
+    workflows for tools such as clang-tidy, cppcheck, Coverity, Semgrep,
+    sanitizers, mypy or Bandit, or a badge for a hosted service. Style
+    linters don't count.
+  Enhanced Security Analysis: >-
+    Whether CodeQL runs (a workflow, or GitHub's default setup); on GitLab,
+    whether the SAST template is included.
+  CERT Guidelines Compliance: >-
+    Hardening in the build: warnings as errors, fortify source, stack
+    protector, sanitizers, or a CERT or MISRA reference. Not applicable to
+    languages CERT has no standard for (Python, R, Julia and others).
+  Test Coverage Excellence: >-
+    Line coverage from the project's Codecov page. Without Codecov the row
+    is unavailable rather than failed.
+  Reliability Trend Analysis: >-
+    Defect reports filed in the last year against the year before, by
+    issue type or label: increasing only when the rise is both large and
+    unlikely to be chance.
+
+quality/development_practices:
+  CI/CD Effectiveness Assessment: >-
+    Six checks on CI and delivery: average run time, run success rate,
+    deployments, releases, how long failed runs take, and pull request
+    cycle time.
+  Testing Framework Excellence: >-
+    Four signs of a test setup: a test directory, a build-system test
+    target (CTest, make check, fpm test), pytest, and a unit-test
+    framework.
+  Code Review Quality Analysis: >-
+    The share of recently merged pull requests that had at least one
+    review.
+  Development Tool Integration: >-
+    Four tools: pre-commit hooks, a formatter configuration, a linter
+    configuration, and Dependabot or Renovate.
+  Community Contribution Facilitation: >-
+    The project's OpenSSF Best Practices badge: whether it has reached the
+    passing level. A stand-in, since the report's own measure needs data
+    there is no source for.
+
+quality/reproducibility:
+  FAIR4RS Compliance Assessment: >-
+    Machine-readable citation metadata: CITATION.cff, codemeta.json or
+    .zenodo.json.
+  Containerization Excellence: >-
+    A container recipe in the repository: a Dockerfile, Containerfile,
+    docker-compose file, or Singularity/Apptainer definition.
+  Version Control Best Practices: >-
+    Whether recent releases (or tags) follow a versioning scheme: semantic,
+    calendar, major.minor or a date.
+  Environment Management: >-
+    Pinned or constrained dependencies (lockfiles, requirements files,
+    version constraints), Dependabot for the software's own dependencies,
+    or an environment specification (Spack, conda, Nix, devcontainer).
+  Reproducibility Documentation: >-
+    An install or build guide, release notes, or an environment
+    specification.
+
+quality/usability:
+  User Experience Assessment: >-
+    Not measured: the report's instrument (UEQ) is a user survey.
+  Documentation Completeness Analysis: >-
+    Which of four topics the README covers (installation, usage, examples,
+    support), with example directories and a documentation tree and
+    published site also counting.
+  Accessibility Feature Detection: >-
+    Not measured yet.
+  Installation Success Tracking: >-
+    Package managers that give an install command for the software, from
+    4.2.7's registry search. Installs aren't run.
+  Usage Analytics Integration: >-
+    Not measured yet.
+
+quality/accessibility:
+  Portable Build System Detection: >-
+    A portable build: CMake, Autoconf, a Makefile, Meson, the Fortran
+    Package Manager, a Spack or Conda recipe, an install script, or a
+    pip-installable Python package.
+  Container Availability Assessment: >-
+    A container recipe in the repository, or the project's Spack recipe in
+    the E4S container images.
+  Architecture Compatibility Analysis: >-
+    Non-x86 CPUs (ARM64, POWER, RISC-V) or GPU targets (CUDA, ROCm/HIP,
+    SYCL) in the project's CI configuration.
+  Platform Documentation Evaluation: >-
+    Platform families (Linux, Windows, macOS, HPC systems) named in the
+    README and the install and getting-started guides.
+  Deployment Environment Testing: >-
+    Operating-system families the project's CI runs on. No mark when some
+    CI runs on runners whose operating system isn't stated.
+
+quality/maintainability:
+  Advanced Complexity Analysis: >-
+    Two proxies from the file tree: the share of very large source files,
+    and how deep the source directories go. Not code complexity.
+  Code Quality Assessment: >-
+    Test files per source file.
+  Documentation Quality Evaluation: >-
+    A documentation generator (Doxygen, Sphinx, MkDocs), or documentation
+    files per source file.
+  Knowledge Distribution Analysis: >-
+    The bus factor: the fewest contributors who together made more than
+    half the commits.
+  Refactoring and Evolution Tracking: >-
+    The share of 300 recent commits whose message says they refactor,
+    clean up, simplify, rework, modernize or remove dead code.
+
+quality/performance:
+  Performance Benchmarking Integration: >-
+    Not measured yet: it needs benchmark runs.
+  Environmental Impact Assessment: >-
+    Not measured: it needs energy measurement on real hardware.
+  Resource Utilization Analysis: >-
+    Not measured: it needs runs on real hardware.
+  Scalability Assessment: >-
+    Not measured yet. Planned: whether the Spack recipe uses MPI or another
+    way of running across nodes.
+  Optimization Practice Evaluation: >-
+    Not measured yet.
+  Memory Efficiency Analysis: >-
+    Not measured yet.
+  I/O Performance Profiling: >-
+    Not measured: it needs runs on real hardware.
+  Algorithmic Complexity Assessment: >-
+    Not measured: it needs expert analysis.
+  Power Measurement Integration: >-
+    Not measured: it needs power measurement on real hardware.
+  Performance Portability Assessment: >-
+    Not measured yet. Planned: the GPU backends and programming models the
+    Spack recipe builds with.
+
+quality/supply_chain:
+  SBOM Detection: >-
+    A file named as an SPDX or CycloneDX software bill of materials at the
+    root or among the last five releases' files. Its contents aren't
+    checked.
+  Build Provenance: >-
+    A file named as a SLSA or in-toto attestation among the last five
+    releases' files. Its contents aren't checked.
+  Dependency Vulnerability Posture: >-
+    Known vulnerabilities (OSV.dev) in the exact versions pinned in the
+    project's lockfiles (Python, Rust, Go). Passes with no lockfile to
+    check.
+  Dependency Freshness: >-
+    Not measured yet.

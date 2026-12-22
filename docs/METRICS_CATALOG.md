@@ -21,6 +21,13 @@ is measured"). For a project's own results, that report also shows, for rows
 whose collector records it, what was found and in which file, and where the
 collector looked when it found nothing.
 
+Each row also carries a sentence or two on how it is measured, from
+[`../config/explanations.yaml`](../config/explanations.yaml): shown on the
+row in `report.html` and in the dashboard's row tooltip. That text is the
+short form of the tables below; a change to how a row is measured changes
+both. A test requires an explanation for every sub-metric and for every row
+a builder names itself.
+
 **Legend:** ✅ collected · 🔲 rendered as "Not yet implemented" · ⬜ whole section
 is a stub.
 
