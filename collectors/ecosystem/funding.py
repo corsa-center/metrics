@@ -242,6 +242,33 @@ _ORG_ALIAS_KEY = {key: keys[0] for keys in _ORG_ALIASES.values() for key in keys
 _ORG_ALIAS = {keys[0]: name for name, keys in _ORG_ALIASES.items()}
 
 
+def _affiliation_unmeasured(forge_name: str) -> Dict[str, Any]:
+    """Row fields for an affiliation row the forge can't measure: shown
+    with its reason, unmarked, and left out of the score."""
+    return {
+        "value": f"Not measured: {forge_name} lists contributors by commit-author "
+                 "name, with no profile giving an organization",
+        "detail": None, "passing": False, "not_collected": True, "unmeasured": True,
+    }
+
+
+def _funding_json_channels(data: Dict) -> List[str]:
+    """The funding channels a funding.json (fundingjson.org) declares, by
+    their guid. Its top-level keys (version, entity, projects, funding)
+    are the format's structure, not funding platforms."""
+    funding = data.get("funding")
+    channels = funding.get("channels") if isinstance(funding, dict) else None
+    if not isinstance(channels, list):
+        return []
+    names = []
+    for channel in channels:
+        if isinstance(channel, dict):
+            name = channel.get("guid") or channel.get("type")
+            if isinstance(name, str) and name.strip():
+                names.append(name.strip())
+    return names
+
+
 class FundingCollector:
     """Collects funding and institutional-affiliation signals (4.2.8 and 4.2.9)."""
 
@@ -255,7 +282,6 @@ class FundingCollector:
             logger.error(f"Could not extract a repo reference from {package.get('repo_url')}")
             return self._empty_result(repo_name)
 
-        owner = ref.split("/", 1)[0]
         logger.info(f"Collecting funding and institutional metrics for {repo_name}")
 
         async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
@@ -264,7 +290,7 @@ class FundingCollector:
                 self._find_funding_files(client, ref, tree),
                 self._find_grant_references(client, ref, tree),
                 self._get_affiliations(client, ref),
-                self._get_owner_type(client, owner),
+                self._get_owner_type(client, ref),
                 return_exceptions=True,
             )
 
@@ -355,6 +381,8 @@ class FundingCollector:
             return [], False
         if not isinstance(parsed, dict):
             return [], False
+        if path.lower().endswith(".json"):
+            return _funding_json_channels(parsed), False
         # Keys with a falsy value are commented-out placeholders, not real sponsors.
         return [k for k, v in parsed.items() if v], False
 
@@ -460,7 +488,12 @@ class FundingCollector:
 
         Bots and AI coding agents are left out of the sample: their profile's
         company is the vendor's, not an institution backing the project.
+        A forge whose contributors carry no profile affiliation (GitLab)
+        gives an "unmeasured" result instead.
         """
+        if not self.forge.PROFILE_AFFILIATION:
+            return {"organizations": [], "sampled": 0, "with_affiliation": 0,
+                    "gap": False, "unmeasured": True}
         contributors = await self.forge.contributors(
             client, ref, per_page=_AFFILIATION_SAMPLE + _BOT_HEADROOM)
         if contributors is COLLECTION_GAP:
@@ -567,17 +600,19 @@ class FundingCollector:
         key = "".join(words)
         return _ORG_ALIAS_KEY.get(key, key)
 
-    async def _get_owner_type(self, client: httpx.AsyncClient, owner: str) -> tuple:
-        """Whether the repository sits under an Organization or a User account.
+    async def _get_owner_type(self, client: httpx.AsyncClient, ref: str) -> tuple:
+        """Whether the repository sits under an organization (a GitLab
+        group) or a personal account: "Organization", "User" or None.
 
         Returns (type_or_None, saw_gap).
         """
-        data = await self.forge.user(client, owner)
-        if data is COLLECTION_GAP:
+        info = await self.forge.repo_info(client, ref)
+        if info is COLLECTION_GAP:
             return None, True
-        if data is None:
+        org = (info or {}).get("owner_is_organization")
+        if org is None:
             return None, False
-        return data.get("type"), False
+        return ("Organization" if org else "User"), False
 
     # ---------------------------------------------------------------- scoring
 
@@ -640,6 +675,8 @@ class FundingCollector:
                         "employers counts for the new one"}]}
         if not affil_passing and affil_gap:
             affil_entry["not_collected"] = True
+        if affiliations.get("unmeasured"):
+            affil_entry.update(_affiliation_unmeasured(self.forge.display_name))
         sub["institutional_affiliation"] = affil_entry
 
         platforms = funding_files.get("platforms", [])
@@ -694,6 +731,8 @@ class FundingCollector:
         }
         if not affil_passing and affil_gap:
             support_entry["not_collected"] = True
+        if affiliations.get("unmeasured"):
+            support_entry.update(_affiliation_unmeasured(self.forge.display_name))
         sub["institutional_support"] = support_entry
 
         # Score only the 4.2.8 rows here; the dashboard formatter scores 4.2.9 separately.

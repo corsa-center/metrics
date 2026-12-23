@@ -20,6 +20,7 @@ class FakeForge(Forge):
     platform = "github"
     host = "github.com"
     display_name = "GitHub"
+    PROFILE_AFFILIATION = True
 
     def __init__(self, **kwargs: Any):
         self.ref = "o/r"

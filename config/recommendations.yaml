@@ -275,14 +275,13 @@ ecosystem/financial_sustainability:
     text: >-
       Fewer than three organizations were found among the top contributors.
       The count reads the company field of contributors' GitHub profiles, so
-      contributors who leave it blank aren't counted. GitLab profiles aren't
-      read yet, so a project on GitLab finds none.
+      contributors who leave it blank aren't counted.
   Corporate Sponsorship Detection:
     kind: quick
     text: >-
-      Declare a funding platform in .github/FUNDING.yml, or move the
-      repository into an organization account. Both are GitHub features:
-      projects on GitLab aren't checked for either yet.
+      Declare a funding platform in .github/FUNDING.yml or funding.json, or
+      move the repository into an organization account (a group, on
+      GitLab).
   Funding Portfolio Analysis:
     kind: quick
     text: >-
@@ -296,8 +295,7 @@ ecosystem/institutional_support:
     text: >-
       Fewer than three organizations were found among the top contributors.
       The count reads the company field of contributors' GitHub profiles, so
-      contributors who leave it blank aren't counted. GitLab profiles aren't
-      read yet, so a project on GitLab finds none.
+      contributors who leave it blank aren't counted.
 
 ecosystem/project_longevity:
   Comprehensive Activity Analysis:
