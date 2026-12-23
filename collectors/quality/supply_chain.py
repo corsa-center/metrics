@@ -686,9 +686,14 @@ class SupplyChainCollector:
         }
 
     def _empty_result(self, repo_name: str) -> Dict[str, Any]:
+        """Nothing could be looked up: every row is a gap, not a fail."""
         sub_metrics = {
-            "sbom_detection": {"label": "SBOM Detection", "value": None, "passing": False},
-            "build_provenance": {"label": "Build Provenance", "value": None, "passing": False},
+            "sbom_detection": {
+                "label": "SBOM Detection", "value": None, "passing": False, "not_collected": True,
+            },
+            "build_provenance": {
+                "label": "Build Provenance", "value": None, "passing": False, "not_collected": True,
+            },
             "dependency_vulnerability_posture": {
                 "label": "Dependency Vulnerability Posture",
                 "value": None, "passing": False, "not_collected": True,
@@ -705,5 +710,5 @@ class SupplyChainCollector:
             "has_sbom": False,
             "has_build_provenance": False,
             "sub_metrics": sub_metrics,
-            "overall_score": {"score": 0, "max_score": 2, "percentage": 0.0},
+            "overall_score": {"score": None, "max_score": 0, "percentage": None},
         }

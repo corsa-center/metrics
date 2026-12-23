@@ -108,6 +108,20 @@ score_history:
 
 ---
 
+## Recommendations
+
+[`config/recommendations.yaml`](../config/recommendations.yaml) holds the
+advice `report.html` shows under each row that isn't met, keyed the same way
+as `thresholds.yaml`. Each entry has a `kind` (`quick`, `ongoing` or
+`context`), which orders the report's "What to improve" list, the advice
+`text`, an optional `url` (a "How" link) and an optional `guides` (a
+"Guides" link, usually to a section of
+[corsa-center/oss-documents](https://github.com/corsa-center/oss-documents)).
+The tests require an entry for every row that has a threshold, and reject one
+that names no row. When a row's check changes, change its advice with it.
+
+---
+
 ## Rate limits
 
 | Service | Limit |
