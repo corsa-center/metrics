@@ -36,6 +36,10 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
             citation_lines.append(
                 '<p><strong>Informal Mentions:</strong> Not measurable: the name matches '
                 'mostly papers about something else</p>')
+        elif informal.get("not_measurable") == "too_common":
+            citation_lines.append(
+                '<p><strong>Informal Mentions:</strong> Not measurable: over 10,000 papers '
+                'contain the name, too many to count</p>')
         elif informal.get("not_collected"):
             citation_lines.append('<p><strong>Informal Mentions:</strong> Unavailable this run</p>')
         elif (informal.get("raw_value") or 0) > 0:
