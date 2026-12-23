@@ -34,7 +34,8 @@ def test_the_docs_and_the_checker_list_the_same_keys():
 def repo(tmp_path, monkeypatch):
     """A metrics_packages checkout: run from its root, as the workflows do."""
     monkeypatch.chdir(tmp_path)
-    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    # Plain messages, not Actions annotations, even when the tests run on Actions.
+    monkeypatch.setattr(check, "IN_ACTIONS", False)
     (tmp_path / "package_config").mkdir()
 
     def write(name, text):
