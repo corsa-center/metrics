@@ -53,6 +53,7 @@ api_credentials:
 | `spack.timeout` | 1800 | Seconds allowed for the one `spack python` run per batch (only when Spack is on `PATH`) |
 | `thresholds` | `{}` | Overrides for values in `config/thresholds.yaml` (below) |
 | `score_history.since` | `0` (none) | First day `report.html`'s score history shows, as `2027-01-15` (below) |
+| `carry_forward.max_age_days` | 7 | Days back a citation input this run couldn't collect is taken from; `0` turns it off (below) |
 
 These keys are in the shipped config but nothing reads them, so changing them
 has no effect: `filters.*`, `output.*`, `rate_limiting.api_retry_attempts`,
@@ -105,6 +106,27 @@ score_history:
 ```
 
 `0` shows every day that records its version. A value that isn't a date stops the run at startup.
+
+## Carrying citation inputs forward
+
+When Formal Citations, Informal Mentions or DOI Resolutions can't be
+collected (Semantic Scholar rate-limiting the run, say), the collector takes
+that input from the package's `metrics.json` on the most recent of the last
+`max_age_days` days that collected it, so one failed lookup doesn't move the
+score. The row reads "730 (last collected 2026-12-20; unavailable this run)"
+and `metrics.json` marks the input `carried_from`. See
+[METRICS_CATALOG.md](METRICS_CATALOG.md#how-the-citation-score-is-calculated).
+
+```yaml
+carry_forward:
+  max_age_days: 7
+```
+
+The earlier days are read from the `data/YYYYMMDD` directories beside
+`output_path`, so this applies only when the run writes to one, as
+metrics_data's collect workflow does. `0` turns it off: the input is then left
+out of the score for the day. A value that isn't a whole number of days stops
+the run at startup.
 
 ---
 

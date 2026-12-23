@@ -19,7 +19,7 @@ import logging
 import os
 import subprocess
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 from urllib.parse import urlparse
@@ -97,7 +97,17 @@ class MetricsOrchestrator:
             raise ValueError(
                 f"score_history.since in {config_path} is not a date: "
                 f"{self.config['score_history']['since']!r}") from None
-        self.catalog = Catalog(self.config.get("catalog_url", ""), self.config.get("api_credentials", {}))
+        # How many days back a citation input this run couldn't collect is
+        # taken from (see _earlier_citations); 0 turns carrying off.
+        carry = (self.config.get("carry_forward") or {}).get("max_age_days", 7)
+        if isinstance(carry, bool) or not isinstance(carry, int) or carry < 0:
+            raise ValueError(
+                f"carry_forward.max_age_days in {config_path} is not a whole number of days: {carry!r}")
+        self.carry_forward_days = carry
+        # The data/YYYYMMDD directory this run writes to (main() sets it);
+        # earlier days' metrics.json are read from beside it.
+        self.output_path: Optional[Path] = None
+        self.catalog =Catalog(self.config.get("catalog_url", ""), self.config.get("api_credentials", {}))
         # One collector per dimension (collectors/<dimension>/dimension.py),
         # each reading its own on/off and per-sub-collector toggles.
         self.dimensions = {
@@ -414,6 +424,8 @@ class MetricsOrchestrator:
             # which the Ecosystem dimension collected alongside it.
             results["impact"] = self.dimensions["impact"].credit_dependents(
                 results["impact"], results["ecosystem"])
+            results["impact"] = self.dimensions["impact"].carry_forward(
+                results["impact"], self._earlier_citations(package))
         else:
             # Loud on purpose: a repository that has been renamed or deleted
             # out from under the catalog is the F13 symptom this preflight
@@ -433,6 +445,30 @@ class MetricsOrchestrator:
             "dependency_info": dependency_info,
             "last_updated": datetime.now(timezone.utc).isoformat(),
         }
+
+    def _earlier_citations(self, package: Dict) -> List[Tuple[str, Dict]]:
+        """(YYYY-MM-DD, citation sub_metrics) from the package's metrics.json
+        on each of the last carry_forward_days days up to this run's, newest
+        first. Empty unless this run writes to a data/YYYYMMDD directory. An
+        earlier run today counts: its file is about to be replaced."""
+        if not self.carry_forward_days or self.output_path is None or not is_date_dir(self.output_path):
+            return []
+        try:
+            today = datetime.strptime(self.output_path.name, "%Y%m%d")
+        except ValueError:
+            return []
+        dir_name = self._output_dir_name(package.get("name", ""), package)
+        earlier = []
+        for back in range(self.carry_forward_days + 1):
+            day = (today - timedelta(days=back)).strftime("%Y%m%d")
+            metrics_file = self.output_path.parent / day / f"{dir_name}-metrics" / "metrics.json"
+            try:
+                subs = json.loads(metrics_file.read_text())["metrics"]["impact"]["citation"]["sub_metrics"]
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+            if isinstance(subs, dict):
+                earlier.append((f"{day[:4]}-{day[4:6]}-{day[6:]}", subs))
+        return earlier
 
     def _metric_weights(self) -> Dict[str, float]:
         """Dimension weights for the overall score, from config or defaults."""
@@ -809,6 +845,7 @@ async def main():
         output_path = Path(
             args.output_path or orchestrator.config.get("output_path") or "./output"
         )
+        orchestrator.output_path = output_path
 
         if not args.dry_run:
             output_path.mkdir(parents=True, exist_ok=True)
