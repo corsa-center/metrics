@@ -165,6 +165,14 @@ class TestFetchPackageConfig:
         yaml_text = "schema: 1\nname: x\nrepo_type: github\n"
         assert self._fetch(_mock_response(content_b64=_b64(yaml_text))) == {}
 
+    def test_keys_the_checker_does_not_accept_are_dropped(self, caplog):
+        # A collector can't come to rely on a key metrics_packages rejects
+        # (tools/check_package_config.py, #171).
+        yaml_text = _HDF5_YAML + "repo_branch: develop\nmy_new_key: 1\n"
+        package = self._fetch(_mock_response(content_b64=_b64(yaml_text)))
+        assert package["repo_branch"] == "develop" and "my_new_key" not in package
+        assert "ignoring key(s) not in tools/check_package_config.py: ['my_new_key']" in caplog.text
+
 
 class TestLoadSoftwareCatalog:
     def _load(self, entries, packages):

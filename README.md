@@ -150,6 +150,7 @@ metrics/
 │   └── thresholds.yaml            # Every "meets threshold when" value
 │
 ├── tools/
+│   ├── check_package_config.py    # Checks metrics_packages' package files; run by its workflows
 │   ├── dashboard_data.py          # Builds the dashboard's files from metrics.json
 │   ├── score_history.py           # Each package's scores over time, from the daily metrics.json
 │   ├── spack_dependencies.py      # Run under `spack python` by collectors/dependencies.py

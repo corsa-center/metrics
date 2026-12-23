@@ -9,6 +9,12 @@ collectors and metrics output. The contents of the file are included as metadata
 file that is consumed by the dashboard. This allows the dashboard to annotate the package entry with
 required user interface elements, etc.
 
+metrics_packages checks every package file with
+[`tools/check_package_config.py`](../tools/check_package_config.py), run from
+its own workflows, and the collector ignores any key that checker doesn't
+accept, so the keys below are all a file can use. A new key has to be added
+there, and documented here, before a collector can read it.
+
 Files must end in `.yaml` or `.yml`. A file that doesn't parse, or lacks a
 required field, is logged and skipped; so is a second file using a `name`
 another file already has.
@@ -50,6 +56,7 @@ dois:                         # papers to credit; placeholders
 repo_branch: develop
 cdash: "https://my.cdash.org/index.php?project=HDF5"
 documentation: "https://support.hdfgroup.org/documentation/"
+primary_language: C
 ```
 
 - `description`, `homepage` and `default_branch` are replaced by the
@@ -69,6 +76,9 @@ documentation: "https://support.hdfgroup.org/documentation/"
 - `repo_branch` -- the branch 4.3.2's CI/CD check reads runs for, instead of the
   default branch.
 - `documentation` -- copied into the metadata only; no collector reads it.
+- `primary_language` -- filled in by the dashboard's Add a Package form from
+  the repository's languages, and copied into the metadata only: the
+  collectors use the language the forge reports.
 
 For a package with a `cdash` URL, collection also asks that CDash instance (its GraphQL API, for the
 project named in `?project=`) whether any of the project's 200 most recent builds has a file attached,

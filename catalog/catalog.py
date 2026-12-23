@@ -12,12 +12,14 @@ import httpx
 import yaml
 
 from collectors.rate_limit import MAX_RATE_LIMIT_WAIT, rate_limit_wait as _rate_limit_wait
+from tools.check_package_config import KNOWN_KEYS, REQUIRED, SCHEMA_VERSION
 
 logger = logging.getLogger(__name__)
 
 
-# Catalog package schema
-PACKAGE_CONFIG_SCHEMA_VERSION = 1
+# The package-file schema is the checker's, which metrics_packages runs on
+# every package file (tools/check_package_config.py).
+PACKAGE_CONFIG_SCHEMA_VERSION = SCHEMA_VERSION
 
 async def _wait_limit_get(client: httpx.AsyncClient, url: str, headers: Dict[str, str]) -> httpx.Response:
     """GET, waiting out a GitHub rate limit once if it resets within
@@ -210,10 +212,17 @@ class Catalog:
                 f"unsupported schema {package.get('schema')!r}"
             )
             return {}
-        missing = [k for k in ("name", "repo_type", "repo_url") if not package.get(k)]
+        missing = [k for k in REQUIRED if not package.get(k)]
         if missing:
             logger.warning(f"Ignoring {package_url}: missing required field(s) {missing}")
             return {}
+        # Only the keys the checker accepts reach the collectors, so a
+        # collector can't come to rely on a key metrics_packages rejects:
+        # it gets nothing until the key is added to the checker.
+        unknown = sorted(str(k) for k in package if k not in KNOWN_KEYS)
+        if unknown:
+            logger.warning(f"{package_url}: ignoring key(s) not in tools/check_package_config.py: {unknown}")
+            package = {k: v for k, v in package.items() if k in KNOWN_KEYS}
         return _sanitize_package_config(package)
 
     def _github_headers(self, url: str, accept: str) -> Dict[str, str]:
