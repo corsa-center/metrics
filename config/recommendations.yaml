@@ -482,13 +482,6 @@ quality/maintainability:
     text: >-
       Configure a documentation generator such as a Doxyfile, Sphinx's conf.py
       or mkdocs.yml.
-  Knowledge Distribution Analysis:
-    kind: ongoing
-    text: >-
-      The project has fewer than three key people who are responsible for
-      most of the commits (the same measure as 4.2.10's Contributor Viability
-      Assessment). Spread knowledge by sharing reviews, documenting the
-      design, and giving commit rights to regular contributors.
   Refactoring and Evolution Tracking:
     kind: ongoing
     text: >-
