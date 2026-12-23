@@ -9,6 +9,8 @@ adds what the dashboard leaves implicit:
   - how the dimension and overall scores were computed, and from what
   - what each row found and where it looked, for collectors that record
     it (issue #99), and a link to how each section is measured
+  - what a maintainer can do about each row that isn't met
+    (config/recommendations.yaml)
   - the package's scores over time, when earlier days' results are at
     hand (tools/score_history.py)
 
@@ -27,6 +29,8 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+import yaml
 
 from collectors.common import _THRESHOLDS_PATH, get_section_thresholds
 from formatters.dashboard import SECTIONS
@@ -80,6 +84,14 @@ HISTORY_SERIES = (("overall", "Overall"), ("impact", "Impact"),
 # Metrics nothing collects yet (as opposed to one with no data this run), by path.
 _UNIMPLEMENTED_SECTIONS = {sec.path for sec in SECTIONS if sec.build is None}
 
+RECOMMENDATIONS = Path(__file__).parent / "config" / "recommendations.yaml"
+# Order of the report's "What to improve" groups, and their headings.
+RECOMMENDATION_KINDS = {
+    "quick": "Quick fixes: a file to add or a setting to change",
+    "ongoing": "Practices that take longer to show",
+    "context": "Mostly circumstance, for information",
+}
+
 _CATALOG_HEADING = re.compile(r"^### (\d+\.\d+\.\d+) (.+?)\s*$", re.M)
 
 # Rows whose dashboard label differs from their thresholds.yaml key.
@@ -98,7 +110,8 @@ _LINK = re.compile(r'<a href="([^"]*)">(.*?)</a>', re.S)
 _TAG = re.compile(r'<[^>]+>')
 _MARKS = ("✓", "✗")
 # Values that say a row wasn't measured, rather than giving a measurement.
-_NOT_MEASURED = ("Unavailable", "Not yet implemented", "Not applicable", "Not measurable", "N/A")
+_NOT_MEASURED = ("Unavailable", "Not yet implemented", "Not applicable", "Not measurable",
+                 "Not measured", "Not collected", "N/A")
 
 # Text with links: a list of (text, url-or-None) segments.
 Segments = List[Tuple[str, Optional[str]]]
@@ -225,6 +238,53 @@ def methodology_links(path: Path = METRICS_CATALOG) -> Dict[str, str]:
     return links
 
 
+def load_recommendations(path: Path = RECOMMENDATIONS) -> Dict[Tuple[str, str], Dict]:
+    """(metric path, row label) -> {kind, text, url, guides} from
+    config/recommendations.yaml. A missing file yields none."""
+    try:
+        data = yaml.safe_load(path.read_text()) or {}
+    except OSError:
+        return {}
+    recommendations: Dict[Tuple[str, str], Dict] = {}
+    for metric_path, rows in data.items():
+        for label, entry in (rows or {}).items():
+            if entry.get("kind") not in RECOMMENDATION_KINDS:
+                raise ValueError(f"{path}: {metric_path} / {label}: unknown kind {entry.get('kind')!r}")
+            recommendations[(metric_path, label)] = {
+                "kind": entry["kind"],
+                "text": " ".join(str(entry["text"]).split()),
+                "url": entry.get("url"),
+                "guides": entry.get("guides"),
+            }
+    return recommendations
+
+
+def _score_fraction(score: Optional[str]) -> float:
+    """A section's "X/Y" score as a fraction; 1.0 when it isn't one."""
+    m = re.match(r"\s*(\d+)\s*/\s*(\d+)", score or "")
+    return int(m.group(1)) / int(m.group(2)) if m and int(m.group(2)) else 1.0
+
+
+def improvements(dimensions: List[Dict]) -> List[Dict]:
+    """Every row not met that has a recommendation, grouped by kind (quick
+    fixes first), and within a kind the sections meeting the fewest of
+    their rows first."""
+    items = []
+    for dim in dimensions:
+        for sec in dim["sections"]:
+            for row in sec["rows"]:
+                if row.get("recommendation"):
+                    items.append({
+                        "section": sec,
+                        "row": row,
+                        "kind": row["recommendation"]["kind"],
+                        "fraction": _score_fraction(sec["score"]),
+                    })
+    kinds = list(RECOMMENDATION_KINDS)
+    # sorted() is stable, so rows keep the report's order within a section.
+    return sorted(items, key=lambda i: (kinds.index(i["kind"]), i["fraction"]))
+
+
 def evidence_index(sub_results: Any) -> Dict[str, Dict]:
     """Row label -> the evidence a collector recorded for it.
 
@@ -329,8 +389,18 @@ def _no_threshold(row: Dict) -> bool:
     data for a threshold they do have."""
     if row["mark"] or row["thresholds"] or row.get("overridden") or row.get("reported"):
         return False
-    value = "".join(text for text, _ in row["value"]).strip()
-    return bool(value) and not value.startswith(_NOT_MEASURED)
+    value = _value_text(row)
+    return bool(value) and not _not_measured(value)
+
+
+def _value_text(row: Dict) -> str:
+    return "".join(text for text, _ in row["value"]).strip()
+
+
+def _not_measured(value: str) -> bool:
+    """Whether a row's value says it wasn't measured. A value of None,
+    printed as is, is a collector that returned nothing."""
+    return value.startswith(_NOT_MEASURED) or value == "None"
 
 
 def _fmt_time(iso: Optional[str]) -> str:
@@ -365,6 +435,7 @@ def build_report(
     dims = metrics.get("dimensions", {})
     descriptions = threshold_descriptions()
     methodology = methodology_links()
+    recommendations = load_recommendations()
     cross_section = sectioned_evidence(dims)
 
     dimensions = []
@@ -391,6 +462,12 @@ def build_report(
                     cross_section.get((path, row["label"])) or evidence.get(row["label"]))
                 row["details"] = _uncovered_details(row)
                 row["no_threshold"] = _no_threshold(row)
+                # Config-set text can carry a ✗, but there's nothing to fix;
+                # nor is there when the row says it wasn't measured.
+                row["recommendation"] = (
+                    recommendations.get((path, row["label"]))
+                    if row["mark"] == "✗" and not row["overridden"]
+                    and not _not_measured(_value_text(row)) else None)
             sections.append({
                 "path": path,
                 "number": number,
@@ -419,6 +496,7 @@ def build_report(
         "collected": _fmt_time(metrics.get("last_updated")),
         "overall": metrics.get("overall_score"),
         "dimensions": dimensions,
+        "improvements": improvements(dimensions),
         "history": history,
         "excluded": sorted({
             _collector_label(k) for keys in exclusions.values() for k in keys
@@ -468,6 +546,9 @@ h3 .how { font-size: .85rem; font-weight: 400; }
 .threshold { color: var(--muted); }
 .threshold b { color: var(--fg); font-weight: 600; }
 .override { color: var(--note); }
+.advice { margin: .15rem 0 0; font-size: .9rem; }
+ul.improve { padding-left: 1.25rem; }
+ul.improve li { margin: .35rem 0; }
 .trend { width: 100%; height: auto; display: block; margin: .5rem 0; }
 .trend text { fill: var(--muted); font-size: 11px; }
 .trend text.end { fill: var(--fg); font-size: 12px; }
@@ -499,6 +580,12 @@ def _anchor(path: str) -> str:
     """A metric's id in the report: its path with "/" as "-"
     (ecosystem/licensing -> #ecosystem-licensing)."""
     return path.replace("/", "-")
+
+
+def _row_anchor(path: str, label: str) -> str:
+    """A row's id in the report: its metric's anchor and its label, slugged
+    (#quality-reliability-enhanced-security-analysis)."""
+    return f"{_anchor(path)}-" + re.sub(r"[^a-z0-9]+", "-", label.lower()).strip("-")
 
 
 def _heading(sec: Dict) -> str:
@@ -566,9 +653,10 @@ def render_html(report: Dict) -> str:
             "collected: " + esc(", ".join(report["excluded"])) + "</p>"
         )
 
-    # Contents.
+    out.extend(_render_improvements(report.get("improvements") or []))
     out.extend(_render_history(report))
 
+    # Contents.
     out.append("<nav><h2>Sections</h2><ol>")
     for dim in report["dimensions"]:
         for sec in dim["sections"]:
@@ -593,7 +681,7 @@ def render_html(report: Dict) -> str:
             else:
                 out.append('<ul class="rows">')
                 for row in sec["rows"]:
-                    out.append(_render_row(row))
+                    out.append(_render_row(row, sec["path"]))
                 out.append("</ul>")
             if sec["other_thresholds"]:
                 out.append('<p class="threshold">Other thresholds in this section, for '
@@ -606,7 +694,44 @@ def render_html(report: Dict) -> str:
     return "\n".join(out) + "\n"
 
 
-def _render_row(row: Dict) -> str:
+def _advice(rec: Dict) -> str:
+    """A recommendation's text, and its links when it has them."""
+    links = [(rec.get(key), text) for key, text in (("url", "How"), ("guides", "Guides"))]
+    more = "".join(f' <a href="{html.escape(url)}">{text}</a>'
+                   for url, text in links if _is_web_url(url))
+    return html.escape(rec["text"]) + more
+
+
+def _render_improvements(items: List[Dict]) -> List[str]:
+    """The "What to improve" section: each row not met, with its advice."""
+    if not items:
+        return []
+    esc = html.escape
+    out = [
+        "<h2>What to improve</h2>",
+        "<p>Rows below their threshold, with what would meet it. Each links to the row "
+        "and its evidence further down. Within each group, the sections meeting the "
+        "fewest of their rows come first.</p>",
+    ]
+    kind = None
+    for item in items:
+        if item["kind"] != kind:
+            if kind is not None:
+                out.append("</ul>")
+            kind = item["kind"]
+            out.append(f"<h3>{esc(RECOMMENDATION_KINDS[kind])}</h3>")
+            out.append('<ul class="improve">')
+        sec, row = item["section"], item["row"]
+        out.append(
+            f'<li><a href="#{_row_anchor(sec["path"], row["label"])}">'
+            f'{esc(row["label"])}</a> <span class="muted">({esc(_heading(sec))})</span>: '
+            f'{_advice(row["recommendation"])}</li>'
+        )
+    out.append("</ul>")
+    return out
+
+
+def _render_row(row: Dict, path: str = "") -> str:
     esc = html.escape
     mark = row["mark"]
     if mark == "✓":
@@ -622,7 +747,8 @@ def _render_row(row: Dict) -> str:
     else:
         badge = '<span class="mark unscored">Not scored</span>'
     label = f'<b>{esc(row["label"])}:</b> ' if row["label"] else ""
-    parts = [f"<li>{badge}<div>{label}{_h(row['value'])}"]
+    anchor = f' id="{_row_anchor(path, row["label"])}"' if path and row["label"] else ""
+    parts = [f"<li{anchor}>{badge}<div>{label}{_h(row['value'])}"]
     if row["overridden"]:
         parts.append(
             '<div class="override">Text set by package configuration, not measured.</div>'
@@ -640,6 +766,8 @@ def _render_row(row: Dict) -> str:
     for i, line in enumerate(row["thresholds"]):
         prefix = "<b>Threshold:</b> " if i == 0 else ""
         parts.append(f'<div class="threshold">{prefix}{esc(line)}</div>')
+    if row.get("recommendation"):
+        parts.append(f'<div class="advice"><b>To improve:</b> {_advice(row["recommendation"])}</div>')
     parts.append("</div></li>")
     return "".join(parts)
 
