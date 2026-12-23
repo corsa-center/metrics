@@ -87,7 +87,7 @@ up yet.
 | 4.3.3 | Reproducibility | 5/5 |
 | 4.3.4 | Usability | 2/5 |
 | 4.3.5 | Accessibility | 5/5 |
-| 4.3.6 | Maintainability and Understandability | 5/5 |
+| 4.3.6 | Maintainability and Understandability | 4/5 (1 row shown, unscored) |
 | 4.3.7 | Performance and Efficiency | 0/10 (2 rows shown, unscored) |
 | 4.3.8 | Software Supply Chain Integrity | 4/5 |
 
@@ -455,7 +455,7 @@ already fetched for 4.2.3. Costs **zero additional API calls**.
 | Sub-metric | Status | Meets threshold when | Derivation |
 |---|---|---|---|
 | Comprehensive Activity Analysis | ✅ | ≥2 of 3 dimensions active: >0 commits in 52w, ≥1 release/yr, active in ≥26 of the last 52 weeks | commits, releases and sustained activity |
-| Contributor Viability Assessment | ✅ | bus factor ≥3 (same threshold as 4.3.6's Knowledge Distribution Analysis, so the same number can't read healthy in one section and at-risk in another; 4.2.3 shows it unscored) | |
+| Contributor Viability Assessment | ✅ | bus factor ≥3 (4.3.6's Knowledge Distribution Analysis shows the same number unscored, so it is scored once; 4.2.3 shows it unscored) | |
 | Maintenance Mode Detection | ✅ | no warnings: not archived, no maintenance-mode keywords, pushed within the last 365 days | archived flag, description keywords, days since last push |
 | Community Health Trends | ✅ | last 13 weeks' commit volume is stable or increasing vs. the previous 13 (the same trend as 4.2.3's Activity Trend Monitoring; inactive when both are zero) | |
 | Project Lifecycle Assessment | ✅ | lifecycle stage is Growing (2–5 yrs) or Mature (≥5 yrs with a release or commit in the last year) — Emerging, Dormant (under 5 yrs, no release in the year and no commit in 6 months), Legacy and Retired don't meet it | project age (longer of first-commit and repo-creation dates) × current release activity |
@@ -605,7 +605,7 @@ plus the bus factor reused from `active_maintenance.py`.
 | Advanced Complexity Analysis | ✅ | <5% of source files over 100 KB, **and** directory depth ≤10 | source-file size distribution; depth over non-test source files, so test-data fixtures don't set it. GitLab's tree listing has no file sizes, so on GitLab the row shows the file count and depth, says sizes were not collected, and is not scored |
 | Code Quality Assessment | ✅ | test-file-to-source-file ratio ≥0.20 | tests by directory or file name with test(s) as a word, splitting on `_`, `-`, `.` and camelCase (`tests/`, `testing/`, `unit_test/`, `FortranTests/`; `test_io.py`, `io_test.c`, `testParser.cpp`, `Map_UnitTests.cpp`); a name merely ending in "test" (`coretest_main.cpp`) counts only beside a file already counted |
 | Documentation Quality Evaluation | ✅ | a doc generator (Doxygen / Sphinx / MkDocs) is configured, **or** doc-file-to-source-file ratio ≥5% | |
-| Knowledge Distribution Analysis | ✅ | bus factor ≥3 (same threshold as 4.2.3 and 4.2.10) | top-contributor share shown as context, not scored separately |
+| Knowledge Distribution Analysis | ◐ unscored | the bus factor, shown for information: 4.2.10's Contributor Viability Assessment scores the same number (≥3), so it counts once (#166) | top-contributor share shown as context |
 | Refactoring and Evolution Tracking | ✅ | ≥2% of a 300-commit sample are refactor-intent commits | |
 
 The whole section comes from the recursive git tree, the language breakdown,
