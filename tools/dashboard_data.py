@@ -74,7 +74,7 @@ _COUNT_KEYS = ("stars", "forks", "pull_requests", "issues", "mentionable_users",
 _COLLECTED_KEYS = ("dependencies", "spack")
 
 
-def load_packages(data_dir: Path, max_age_days: int = 7, today: Optional[datetime] = None) -> Dict[str, Dict]:
+def load_packages(data_dir: Path, max_age_days: int = 30, today: Optional[datetime] = None) -> Dict[str, Dict]:
     """Newest data per package, keyed by the repository name its
     <repo>-metrics directory is named after.
 
@@ -275,8 +275,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                         help="metrics_data's data/ directory (holds the YYYYMMDD directories)")
     parser.add_argument("--output", type=Path, required=True,
                         help="directory to write the dashboard files into")
-    parser.add_argument("--max-age-days", type=int, default=7,
-                        help="ignore metrics older than this many days (default: 7)")
+    parser.add_argument("--max-age-days", type=int, default=30,
+                        help="ignore metrics older than this many days (default: 30)")
     args = parser.parse_args(argv)
 
     packages = load_packages(args.data_dir, args.max_age_days)

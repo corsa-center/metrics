@@ -89,7 +89,7 @@ score_history:
 # carried forward, so a failed lookup doesn't move the score (#155). Read
 # from the earlier data/YYYYMMDD directories beside output_path.
 carry_forward:
-  max_age_days: 7          # 0: don't carry; leave the input out of the score
+  max_age_days: 30         # 0: don't carry; leave the input out of the score
 
 # Rate limiting
 rate_limiting:

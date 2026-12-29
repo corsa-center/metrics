@@ -160,7 +160,7 @@ class TestEarlierDays:
         from orchestrator import MetricsOrchestrator
         config = tmp_path / "orchestrator.yaml"
         config.write_text(open("config/orchestrator.yaml").read().replace(
-            "max_age_days: 7 ", f"max_age_days: {json.dumps(value)} "))
+            "max_age_days: 30 ", f"max_age_days: {json.dumps(value)} "))
         with pytest.raises(ValueError, match="carry_forward.max_age_days"):
             MetricsOrchestrator(str(config))
 

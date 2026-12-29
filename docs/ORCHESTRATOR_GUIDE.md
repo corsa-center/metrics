@@ -345,7 +345,7 @@ those into the dashboard's `intReposInfo.json`, `intRepos_Topics.json`,
 `intRepos_Dependencies.json`, `dependencyInfo.json`,
 `spackPackageDependencies.json` and `spackPackageDependents.json`, beside the
 day's metrics in `data/YYYYMMDD/`. No API calls; it uses each package's
-newest `metrics.json` from the last 7 days, and all the dashboard-specific
+newest `metrics.json` from the last 30 days, and all the dashboard-specific
 shaping lives in this one script:
 
 ```bash
@@ -363,10 +363,11 @@ Collection and generation run in the
 [metrics_data](https://github.com/corsa-center/metrics_data) repository,
 each checking out this repository's `main`:
 
-- **Collect Metrics** (`collect-and-sync.yml`, every 4 hours) runs the
-  orchestrator with `--use-summary-as-filter --max-packages 20`, so each day's
-  first runs cover every package once, and commits the results to
-  `data/YYYYMMDD/`.
+- **Collect Metrics** (`collect-and-sync.yml`, once a day) runs the
+  orchestrator with `--least-recent --use-summary-as-filter --max-packages 20`
+  and commits the results to `data/YYYYMMDD/`. That collects each package about
+  every 4 days. New packages, and those whose `published` or `preview_key`
+  changed, go first.
 - **Generate Dashboard Data** (`generate-dashboard-data.yml`, daily at 12:30
   UTC) writes the dashboard files beside them (see
   [Dashboard Data Files](#5-dashboard-data-files)).
@@ -537,8 +538,12 @@ python orchestrator.py --software HDF5
 # The catalog in four round-robin slices; this is the first
 python orchestrator.py --group 0 --group-count 4
 
-# Or 20 packages not yet in the summary, as the scheduled collection does
+# Or 20 packages not yet in the summary
 python orchestrator.py --use-summary-as-filter --max-packages 20
+
+# Or the 20 collected longest ago, as the scheduled collection does
+python orchestrator.py --output-path data/$(date -u +%Y%m%d) \
+  --least-recent --use-summary-as-filter --max-packages 20
 ```
 
 ## Troubleshooting
