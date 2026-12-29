@@ -23,11 +23,12 @@ impact/citation_and_adoption:
     section), plus papers titled "<name>: ..." that an OpenAlex title search
     finds. 40% of the Citation Score.
   Informal Mentions: >-
-    Papers in Semantic Scholar whose title or abstract names the software,
+    Papers in OpenAlex whose title or abstract names the software,
     and one of the package's context terms when it sets them. Blog posts and
-    documentation aren't searched. A name matched by more than 10,000 papers
-    is too common to count, and one whose matches rarely mention software is
-    ambiguous: either reads "Not measurable" and isn't scored. 20% of the
+    documentation aren't searched. Without such terms, a name in more than
+    10,000 papers is too common to count, and one whose papers mostly don't
+    mention software is ambiguous: either reads "Not measurable" and isn't
+    scored. 20% of the
     Citation Score.
   DOI Resolutions: >-
     Downloads plus views of the software's Zenodo record. Without a Zenodo

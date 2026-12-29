@@ -35,6 +35,7 @@ export GITHUB_TOKEN="ghp_xxxxxxxxxxxx"
 # Optional
 export GITLAB_TOKEN="..."            # gitlab.com projects
 export SEMANTIC_SCHOLAR_KEY="..."    # higher citation-lookup rate limits
+export OPENALEX_API_KEY="..."        # free; ten times the daily request budget
 export OPENALEX_EMAIL="you@example.com"
 ```
 

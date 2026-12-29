@@ -114,7 +114,7 @@ shown only when it is above zero.
 | Rendered metric | Source | In the Citation Score? |
 |---|---|---|
 | Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count for the first DOI | Yes, 40% |
-| Informal Mentions | Papers in Semantic Scholar whose title or abstract names the software (blog posts and documentation aren't searched), and one of the package's `mention_context` terms when it sets them. "Not measurable" when over 10,000 papers match the name (a name that common is an ordinary word), or for an ambiguous name, see below. Neither is a failed lookup: each gives the same result every run | Yes, 20% |
+| Informal Mentions | Papers in OpenAlex whose title or abstract names the software (by its catalog name, or the package's `mention_names` when it sets them; blog posts and documentation aren't searched), and one of the package's `mention_context` terms when it sets them. "Not measurable" when over 10,000 papers match the name (a name that common is an ordinary word), or for an ambiguous name, see below. Neither is a failed lookup: each gives the same result every run | Yes, 20% |
 | DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record; no row, and not scored, when it has none | Yes, 10% |
 | GitHub (or GitLab) Stars | Forge API | No, context only |
 | GitHub (or GitLab) Forks | Forge API | No, context only |
@@ -178,22 +178,25 @@ show the gap. An input that doesn't apply (no Zenodo record, an ambiguous name)
 isn't a gap and isn't carried.
 
 **Ambiguous names.** A name that is also a common word, a place or another
-field's term matches mostly unrelated papers: "dakota" matched 5,707 papers,
-mostly about the Dakotas, and "zfp" matched zinc finger proteins. Since 50
-mentions already score the maximum, such a name always scored 100. Without
-`mention_context` in the package config (see
-[PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)), a name is treated as ambiguous when at
-least 20 papers name it and fewer than 30% of them use a word about software
-(software, library, toolkit, solver, GPU, parallel, HPC, …). Its Informal
-Mentions row then reads "Not measurable", is left out of the Citation Score,
-and its evidence lists the most-cited matches. Across the portfolio the share
-was 3–25% for ambiguous names and 35% or more for distinctive ones.
+field's term matches mostly unrelated papers: "dakota" is mostly the Dakotas,
+and "zfp" is also zinc finger proteins. Since 50 mentions already score the
+maximum, such a name would always score 100. Without `mention_context` in the
+package config (see [PACKAGE_CONFIG.md](PACKAGE_CONFIG.md)), a name is treated
+as ambiguous when at least 20 papers name it and fewer than 40% of them use a
+word about software (software, library, toolkit, solver, GPU, parallel, HPC,
+…). Its Informal Mentions row then reads "Not measurable", is left out of the
+Citation Score, and its evidence lists the most-cited matches. Measured on 18
+names, the share was 6–30% for ambiguous names and 46% or more for distinctive
+ones. A name in more than 10,000 papers is taken to be an ordinary word without
+that check. With `mention_context`, the terms are part of the search, so
+neither rule applies.
 
 Because a missing input moves the score, the lookups are retried rather than
 given up on. Semantic Scholar requests are spaced at least 1.2 seconds apart
 (3 seconds without an API key), and a throttled or failed one is tried up to
 five times, waiting 2, 4, 8 and 16 seconds, or as long as a `Retry-After`
-header asks, up to a minute. OpenAlex and Zenodo requests that are rate limited
+header asks, up to a minute. OpenAlex's mention searches are also spaced
+1.2 seconds apart. OpenAlex and Zenodo requests that are rate limited
 or fail with a server error are retried once, as the forge requests are; a
 network error is not retried.
 
@@ -868,8 +871,8 @@ package recipes to `spack/spack-packages`).
 |---|---|---|
 | GitHub REST and GraphQL APIs | token | GitHub-hosted packages, most sections; the package catalog itself |
 | GitLab REST API | optional token per host | GitLab-hosted packages, most sections |
-| Semantic Scholar | optional key | 4.1.1 citations, mentions |
-| OpenAlex | polite-pool email | 4.1.1 citations |
+| Semantic Scholar | optional key | 4.1.1 citations |
+| OpenAlex | optional key (free; recommended) | 4.1.1 citations and mentions, 4.1.2 institutions |
 | Zenodo | none (optional token) | 4.1.1 DOI resolutions |
 | OpenSSF Scorecard | none | 4.2.1, and the 4.3.8 context line |
 | OpenSSF Best Practices | none | 4.2.1, 4.3.2, and the 4.3.8 context line |

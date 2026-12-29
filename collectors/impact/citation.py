@@ -36,10 +36,10 @@ _MAX_DECLARED_DOIS = 10
 # papers naming it, fewer than AMBIGUOUS_SOFTWARE_SHARE also use a word
 # about software. Its count is then mostly unrelated papers, so Informal
 # Mentions isn't scored unless the package sets `mention_context`. Measured
-# on the whole portfolio (#157, PR #158): ambiguous names 3-25%, distinctive
-# names 35% and up (tau2 35%, mfem 36%, VTK 54%, HDF5 67%, petsc 83%).
-AMBIGUOUS_SOFTWARE_SHARE = 0.30
-AMBIGUOUS_MIN_MATCHES = 20
+# in OpenAlex on 18 names: ambiguous names 6-30% (StFT, also "STFT", 30%),
+# distinctive names 46% and up (gasnet 46%, mfem 53%, HDF5 75%, petsc 95%).
+AMBIGUOUS_SOFTWARE_SHARE = 0.40
+AMBIGUOUS_MIN_MATCHES = OpenAlexClient.MENTION_SHARE_MIN
 
 
 def _citation_evidence(declared: Dict[str, Any], trace: Dict[str, Any],
@@ -143,6 +143,13 @@ def _institutions_evidence(trace: Dict[str, Any]) -> Dict[str, List[Dict[str, An
     return {"found": found, "missing": missing, "notes": notes}
 
 
+_CONTEXT_NOTE = {"text": "Set mention_context in the package's metrics_packages config to "
+                         "words that appear beside the name in papers about the software "
+                         "(a lab, a method, a field); only papers that also contain one are "
+                         "then counted. If papers call the software something else, set "
+                         "mention_names to what they call it."}
+
+
 def _mention_query(mentions: Dict[str, Any]) -> str:
     context = mentions.get("context") or []
     return mentions["query"] + (f" and one of {', '.join(context)}" if context else "")
@@ -154,15 +161,13 @@ def _mentions_evidence(mentions: Optional[Dict[str, Any]]) -> Dict[str, List[Dic
     too ambiguous to count wasn't."""
     if not mentions:
         return {}
-    search = {"path": "Semantic Scholar",
-              "url": "https://www.semanticscholar.org/search?q=" + quote(mentions["query"])}
+    search = {"path": "OpenAlex", "url": "https://openalex.org/works?filter=" + quote(
+        OpenAlexClient.mention_filter(mentions.get("names") or mentions["query"], mentions.get("context") or []))}
     if mentions.get("too_common"):
-        total = mentions.get("total")
-        cap = SemanticScholarClient.MENTION_PAGES * SemanticScholarClient.MENTION_PAGE_SIZE
-        many = f"{total:,}" if isinstance(total, int) else f"more than {cap:,}"
         return {"missing": [{"text": "a count of papers about the software: "
-                                     f"{many} papers contain {mentions['query']}, too many to read "
-                                     "and tell the software's apart from the word's", **search}]}
+                                     f"{mentions['total']:,} papers contain {mentions['query']}, too many "
+                                     "for most to be about the software", **search}],
+                "notes": [_CONTEXT_NOTE]}
     examples = [{"path": e["title"] + (f" ({e['year']})" if e.get("year") else ""), "url": e.get("url")}
                 for e in mentions.get("examples") or [] if e.get("title")]
     if mentions.get("ambiguous"):
@@ -171,21 +176,14 @@ def _mentions_evidence(mentions: Optional[Dict[str, Any]]) -> Dict[str, List[Dic
             "missing": [{"text": "a count of papers about the software: of the "
                                  f"{mentions['count']:,} papers whose title or abstract contains "
                                  f"{mentions['query']}, only {share:.0%} mention software, so most "
-                                 "are about something else"}],
-            "notes": [{"text": "Set mention_context in the package's metrics_packages config to "
-                               "words that appear beside the name in papers about the software "
-                               "(a lab, a method, a field); only papers that also contain one are "
-                               "then counted."}],
+                                 "are about something else", **search}],
+            "notes": [_CONTEXT_NOTE],
             "searched": [{"text": "Most-cited papers naming it", "paths": examples}] if examples else [],
         }
-    notes = [{"text": "A paper can name the software without using it."}]
-    if mentions.get("context"):
-        notes.append({"text": "The Semantic Scholar link searches the name alone; only the papers "
-                              "that also contain one of the terms were counted."})
     return {
         "found": [{"text": f"{mentions['count']:,} papers whose title or abstract contains "
                            f"{_mention_query(mentions)}", **search}],
-        "notes": notes,
+        "notes": [{"text": "A paper can name the software without using it."}],
         "searched": [{"text": "Most-cited of them", "paths": examples}] if examples else [],
     }
 
@@ -303,7 +301,7 @@ class CitationMetricCollector:
 
     Sub-metrics:
     - Formal citations (OpenAlex and Semantic Scholar citing works)
-    - Informal mentions (Semantic Scholar papers whose title or abstract
+    - Informal mentions (OpenAlex papers whose title or abstract
       names the software)
     - Dependent packages (registry dependents, from 4.2.7's data; see
       credit_dependents)
@@ -691,22 +689,25 @@ class CitationMetricCollector:
     async def _get_informal_mentions(
         self, package: Dict[str, Any], trace: Optional[Dict[str, Any]] = None
     ) -> Optional[int]:
-        """Papers in Semantic Scholar whose title or abstract names the
-        software (and, if the package sets `mention_context`, one of those
+        """Papers in OpenAlex whose title or abstract names the
+        software, by its name or the package's `mention_names` if it sets
+        them (and, if the package sets `mention_context`, one of those
         terms), or None if the search failed or the name is too common or
         too ambiguous to count -- `trace["mentions"]`'s "too_common" and
         "ambiguous" tell those apart."""
-        name = package.get("name")
+        def terms(key: str) -> List[str]:
+            value = package.get(key) or []
+            return [t.strip() for t in ([value] if isinstance(value, str) else value)
+                    if isinstance(t, str) and t.strip()]
 
-        if not name:
+        names = terms("mention_names") or terms("name")
+        if not names:
             return 0
-
-        context = package.get("mention_context") or []
-        if isinstance(context, str):
-            context = [context]
-        context = [t.strip() for t in context if isinstance(t, str) and t.strip()]
+        name = " or ".join(names)
+        query = " or ".join(f'"{n}"' for n in names)
+        context = terms("mention_context")
         try:
-            found = await self.semantic_scholar.find_mentions(name, context)
+            found = await self.openalex.find_mentions(names, context)
         except Exception as e:
             self.logger.warning(f"Error fetching informal mentions: {e}")
             found = None
@@ -714,13 +715,13 @@ class CitationMetricCollector:
             return None
         if found.get("too_common"):
             if trace is not None:
-                trace["mentions"] = {"query": f'"{name}"', "context": context, **found,
+                trace["mentions"] = {"query": query, "names": names, "context": context, **found,
                                      "ambiguous": False}
             return None
         ambiguous = (not context and found["count"] >= AMBIGUOUS_MIN_MATCHES
                      and (found["software_share"] or 0) < AMBIGUOUS_SOFTWARE_SHARE)
         if trace is not None:
-            trace["mentions"] = {"query": f'"{name}"', "context": context, **found,
+            trace["mentions"] = {"query": query, "names": names, "context": context, **found,
                                  "ambiguous": ambiguous}
         if ambiguous:
             self.logger.info(

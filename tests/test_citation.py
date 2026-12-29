@@ -243,7 +243,7 @@ def test_semantic_scholar_without_the_paper_says_so():
 
 class TestMentionsAndDoiResolutions:
     def test_failed_mentions_search_is_not_collected(self, collector):
-        collector.semantic_scholar.find_mentions = AsyncMock(return_value=None)
+        collector.openalex.find_mentions = AsyncMock(return_value=None)
         assert asyncio.run(collector._get_informal_mentions({"name": "x"})) is None
 
     def test_failed_zenodo_lookup_is_not_collected(self, collector):
@@ -254,7 +254,8 @@ class TestMentionsAndDoiResolutions:
         from collectors.impact.citation import _mentions_evidence
         ev = _mentions_evidence({"query": '"AMReX"', "count": 42})
         assert ev["found"][0]["text"] == '42 papers whose title or abstract contains "AMReX"'
-        assert ev["found"][0]["url"] == "https://www.semanticscholar.org/search?q=%22AMReX%22"
+        assert ev["found"][0]["url"].startswith(
+            "https://openalex.org/works?filter=title_and_abstract.search.exact%3A%22AMReX%22%2Ctype")
 
     def test_zenodo_evidence_names_the_record_or_its_absence(self):
         from collectors.impact.citation import _zenodo_evidence
@@ -389,7 +390,7 @@ def _collect(collector, zenodo=None, mentions=None):
         "count": 50, "work_ids": ["W1"], "unresolved": [], "failed": False})
     collector.semantic_scholar.get_citations = AsyncMock(return_value={"citation_count": 0,
                                                                        "status": "not_found"})
-    collector.semantic_scholar.find_mentions = AsyncMock(
+    collector.openalex.find_mentions = AsyncMock(
         return_value=mentions or {"count": 10, "software_share": 0.9, "examples": []})
     collector.zenodo.get_doi_stats = AsyncMock(return_value=zenodo or {"status": "not_found"})
     collector.forge.repo_info_data = {"stars": 5, "forks": 900}
@@ -492,10 +493,8 @@ class TestTooCommonNames:
         evidence = _collect(collector, mentions=self.TOO_COMMON)["row_evidence"]["informal_mentions"]
         missing = evidence["evidence"]["missing"][0]
         assert "250,000 papers contain \"p\"" in missing["text"]
-        assert missing["url"] == "https://www.semanticscholar.org/search?q=%22p%22"
-        unknown = _collect(collector, mentions={**self.TOO_COMMON, "total": None})
-        assert "more than 10,000 papers" in \
-            unknown["row_evidence"]["informal_mentions"]["evidence"]["missing"][0]["text"]
+        assert missing["url"] == "https://openalex.org/works?filter=title_and_abstract.search.exact%3A%22p%22%2Ctype%3Aarticle%7Cpreprint%7Cbook-chapter%7Cdissertation%7Creview%7Creport"
+        assert "mention_context" in evidence["evidence"]["notes"][0]["text"]
 
     def test_row(self):
         metrics = {"dimensions": {
@@ -557,40 +556,51 @@ class TestAmbiguousNames:
     unless the package says how to tell its papers apart (#157)."""
 
     def test_an_ambiguous_name_is_not_scored(self, collector):
-        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(5707, 0.04))
+        collector.openalex.find_mentions = AsyncMock(return_value=_found(5707, 0.04))
         trace = {}
         assert asyncio.run(collector._get_informal_mentions({"name": "dakota"}, trace)) is None
         assert trace["mentions"]["ambiguous"] is True
 
     def test_a_distinctive_name_is_counted(self, collector):
-        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(439, 0.79))
+        collector.openalex.find_mentions = AsyncMock(return_value=_found(439, 0.79))
         trace = {}
         assert asyncio.run(collector._get_informal_mentions({"name": "kokkos"}, trace)) == 439
         assert trace["mentions"]["ambiguous"] is False
 
-    @pytest.mark.parametrize("share,ambiguous", [(0.25, True), (0.29, True), (0.30, False), (0.35, False)])
-    def test_the_boundary_is_30_percent(self, collector, share, ambiguous):
-        # StFT measured 25% (its name also matches "STFT"); tau2 35%.
-        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(500, share))
+    @pytest.mark.parametrize("share,ambiguous", [(0.30, True), (0.39, True), (0.40, False), (0.46, False)])
+    def test_the_boundary_is_40_percent(self, collector, share, ambiguous):
+        # StFT measured 30% (its name also matches "STFT"); gasnet 46%.
+        collector.openalex.find_mentions = AsyncMock(return_value=_found(500, share))
         trace = {}
         asyncio.run(collector._get_informal_mentions({"name": "x"}, trace))
         assert trace["mentions"]["ambiguous"] is ambiguous
 
     def test_a_few_matches_are_too_few_to_judge(self, collector):
-        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(12, 0.0))
+        collector.openalex.find_mentions = AsyncMock(return_value=_found(12, 0.0))
         assert asyncio.run(collector._get_informal_mentions({"name": "ytopt"})) == 12
 
     def test_context_is_passed_and_always_counted(self, collector):
-        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(38, 0.1))
+        collector.openalex.find_mentions = AsyncMock(return_value=_found(38, 0.1))
         package = {"name": "dakota", "mention_context": ["Sandia", " ", 7, "uncertainty quantification"]}
         assert asyncio.run(collector._get_informal_mentions(package)) == 38
-        collector.semantic_scholar.find_mentions.assert_awaited_once_with(
-            "dakota", ["Sandia", "uncertainty quantification"])
+        collector.openalex.find_mentions.assert_awaited_once_with(
+            ["dakota"], ["Sandia", "uncertainty quantification"])
 
     def test_a_single_context_string_is_accepted(self, collector):
-        collector.semantic_scholar.find_mentions = AsyncMock(return_value=_found(5, 1.0))
+        collector.openalex.find_mentions = AsyncMock(return_value=_found(5, 1.0))
         asyncio.run(collector._get_informal_mentions({"name": "legion", "mention_context": "Regent"}))
-        collector.semantic_scholar.find_mentions.assert_awaited_once_with("legion", ["Regent"])
+        collector.openalex.find_mentions.assert_awaited_once_with(["legion"], ["Regent"])
+
+    def test_mention_names_replace_the_catalog_name(self, collector):
+        from collectors.impact.citation import _mentions_evidence
+        collector.openalex.find_mentions = AsyncMock(return_value=_found(900, 0.9))
+        trace = {}
+        package = {"name": "ompi", "mention_names": ["Open MPI", " ", "OpenMPI"]}
+        assert asyncio.run(collector._get_informal_mentions(package, trace)) == 900
+        collector.openalex.find_mentions.assert_awaited_once_with(["Open MPI", "OpenMPI"], [])
+        found = _mentions_evidence(trace["mentions"])["found"][0]
+        assert found["text"].endswith('contains "Open MPI" or "OpenMPI"')
+        assert "%28%22Open%20MPI%22%20OR%20%22OpenMPI%22%29" in found["url"]
 
     def test_collect_marks_it_not_measurable_and_leaves_it_out(self, collector):
         result = _collect(collector, mentions=_found(5707, 0.04))
@@ -611,7 +621,7 @@ class TestAmbiguousNames:
         from collectors.impact.citation import _mentions_evidence
         ev = _mentions_evidence({"query": '"dakota"', "count": 38, "context": ["Sandia", "UQ"]})
         assert ev["found"][0]["text"] == '38 papers whose title or abstract contains "dakota" and one of Sandia, UQ'
-        assert any("searches the name alone" in n["text"] for n in ev["notes"])
+        assert "Sandia" in ev["found"][0]["url"]  # the link runs the same search
 
     def test_the_row_says_not_measurable(self):
         metrics = {"dimensions": {"impact": {"sub_results": {"sub_metrics": {

@@ -18,6 +18,10 @@ def _unpaced_search_limiter(monkeypatch):
         monkeypatch.setattr(limiter, "_interval", 0)
         monkeypatch.setattr(limiter, "_times", [])
 
+    from integrations import openalex
+    monkeypatch.setattr(openalex._mention_limiter, "_interval", 0)
+    monkeypatch.setattr(openalex._mention_limiter, "_times", [])
+
     async def no_wait(seconds):
         pass
     monkeypatch.setattr(semantic_scholar, "_backoff", no_wait)

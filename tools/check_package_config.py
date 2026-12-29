@@ -56,7 +56,8 @@ KNOWN_KEYS = {
     "repo_type", "repo_url", "default_branch", "repo_branch", "cdash", "documentation",
     "homepage", "primary_language", "spack_repo", "spack_package",
     "overrides", "collectors", "preview_key", "doi", "dois",
-    "pypi_package", "related_repositories", "mention_context", "indicators",
+    "pypi_package", "related_repositories", "mention_context", "mention_names",
+    "indicators",
 }
 # An owner/repo pair, as related_repositories lists them.
 OWNER_REPO = re.compile(r"[\w.-]+/[\w.-]+")
@@ -258,12 +259,12 @@ def check_fields(path, data, report, strict=False):
         ):
             report.error(path, 'overrides must map metric paths to {sub-metric label: "N/A" or a string}')
 
-    if "mention_context" in data:
-        terms = data["mention_context"]
-        if not isinstance(terms, list) or not terms or not all(
+    for key, what in (("mention_context", "terms"), ("mention_names", "names")):
+        terms = data.get(key)
+        if key in data and (not isinstance(terms, list) or not terms or not all(
             isinstance(t, str) and t.strip() for t in terms
-        ):
-            report.error(path, "mention_context must be a list of terms (strings)")
+        )):
+            report.error(path, f"{key} must be a list of {what} (strings)")
 
     if "related_repositories" in data:
         related = data["related_repositories"]

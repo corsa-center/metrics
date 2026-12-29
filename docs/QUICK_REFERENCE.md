@@ -50,7 +50,8 @@ Read through `${VAR}` placeholders in `config/orchestrator.yaml`.
 | `GITLAB_TOKEN` | gitlab.com projects | Optional |
 | `GITLAB_KITWARE_TOKEN` | gitlab.kitware.com projects | Optional |
 | `SEMANTIC_SCHOLAR_KEY` | Higher rate limits for citation lookups | Optional |
-| `OPENALEX_EMAIL` | Polite-pool access for OpenAlex | Optional |
+| `OPENALEX_API_KEY` | Ten times OpenAlex's daily request budget (free key) | Recommended |
+| `OPENALEX_EMAIL` | Contact address sent to OpenAlex | Optional |
 
 ---
 

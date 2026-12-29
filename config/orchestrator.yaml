@@ -64,7 +64,8 @@ api_credentials:
   semantic_scholar:
     api_key: ${SEMANTIC_SCHOLAR_KEY}  # Optional, improves rate limits
   openalex:
-    email: ${OPENALEX_EMAIL}  # Polite pool access
+    api_key: ${OPENALEX_API_KEY}  # Optional (free); ten times the daily request budget
+    email: ${OPENALEX_EMAIL}      # Optional contact address
   zenodo:
     # No auth required for public API
 

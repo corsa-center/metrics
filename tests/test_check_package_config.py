@@ -67,6 +67,7 @@ class TestCheck:
         ("repo_branch: 3\n", "repo_branch must be a string"),
         ("doi: not-a-doi\n", "doi must be a DOI"),
         ("mention_context: []\n", "mention_context must be a list of terms"),
+        ("mention_names: TAU\n", "mention_names must be a list of names"),
         ("related_repositories: [nope]\n", "related_repositories must be a list of owner/repo"),
         ("indicators: [{section: Quality, label: x, value: 1}]\n", "indicators[0].section must be a metric path"),
         ("published: maybe\n", "published must be true or false"),

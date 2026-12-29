@@ -11,7 +11,8 @@ Usage:
 Environment Variables:
     GITHUB_TOKEN - GitHub personal access token
     SEMANTIC_SCHOLAR_KEY - Semantic Scholar API key (optional)
-    OPENALEX_EMAIL - Email for OpenAlex polite pool (optional)
+    OPENALEX_API_KEY - OpenAlex API key (optional)
+    OPENALEX_EMAIL - Contact email sent to OpenAlex (optional)
 """
 
 import asyncio
@@ -72,7 +73,8 @@ class CORSACitationGenerator:
                 "semantic_scholar": {
                     "api_key": os.environ.get("SEMANTIC_SCHOLAR_KEY", "")
                 },
-                "openalex": {"email": os.environ.get("OPENALEX_EMAIL", "")},
+                "openalex": {"api_key": os.environ.get("OPENALEX_API_KEY", ""),
+                             "email": os.environ.get("OPENALEX_EMAIL", "")},
                 "zenodo": {},
             },
             "metric_weights": {
