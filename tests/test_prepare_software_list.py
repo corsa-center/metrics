@@ -8,6 +8,7 @@ one per scheduled invocation caps what any single run attempts.
 """
 
 import asyncio
+import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -144,3 +145,75 @@ class TestCatalogFetchFailure:
         orch.catalog.catalog_url = "https://github.com/HDFGroup/hdf5"
         with pytest.raises(RuntimeError, match="software catalog"):
             asyncio.run(orch.prepare_software_list())
+
+
+class TestLeastRecent:
+    """The scheduled collection takes a batch a day, so the order decides
+    which packages are refreshed and which wait."""
+
+    @staticmethod
+    def _collect(data, day, name, **metadata):
+        path = data / day / f"{name}-metrics"
+        path.mkdir(parents=True)
+        (path / "metrics.json").write_text(json.dumps({"metadata": metadata}))
+
+    @staticmethod
+    def _order(orch, catalog, **kwargs):
+        orch.catalog = Catalog()
+        orch.catalog.load = AsyncMock(return_value=catalog)
+        return asyncio.run(orch.prepare_software_list(least_recent=True, **kwargs))[1]
+
+    def test_never_collected_first_then_oldest(self, orch, tmp_path):
+        orch.output_path = tmp_path / "20261229"
+        self._collect(tmp_path, "20261227", "a")
+        self._collect(tmp_path, "20261220", "b")
+        self._collect(tmp_path, "20261228", "b")
+        self._collect(tmp_path, "20261225", "c")
+        assert self._order(orch, _catalog(["a", "b", "c", "new"])) == ["new", "c", "a", "b"]
+        assert self._order(orch, _catalog(["a", "b", "c", "new"]), max_packages=2) == ["new", "c"]
+
+    @pytest.mark.parametrize("before, now", [
+        ({"published": True}, {"published": False}),
+        ({}, {"published": False}),
+        ({"published": False}, {}),
+        ({"published": False}, {"published": False, "preview_key": {"x25519": "k"}}),
+        ({"published": False, "preview_key": {"x25519": "k"}},
+         {"published": False, "preview_key": {"x25519": "new"}}),
+    ])
+    def test_a_changed_publish_setting_goes_first(self, orch, tmp_path, before, now):
+        orch.output_path = tmp_path / "20261229"
+        self._collect(tmp_path, "20261220", "old")
+        self._collect(tmp_path, "20261228", "changed", **before)
+        catalog = _catalog(["old", "changed"])
+        catalog["changed"].update(now)
+        assert self._order(orch, catalog) == ["changed", "old"]
+
+    def test_an_unset_published_is_the_same_as_true(self, orch, tmp_path):
+        orch.output_path = tmp_path / "20261229"
+        self._collect(tmp_path, "20261220", "old")
+        self._collect(tmp_path, "20261228", "same", published=True)
+        assert self._order(orch, _catalog(["old", "same"])) == ["old", "same"]
+
+    @pytest.mark.parametrize("text", ["not json", "[]", '{"metadata": null}'])
+    def test_an_unreadable_file_goes_first(self, orch, tmp_path, text):
+        orch.output_path = tmp_path / "20261229"
+        self._collect(tmp_path, "20261220", "old")
+        self._collect(tmp_path, "20261228", "bad")
+        (tmp_path / "20261228" / "bad-metrics" / "metrics.json").write_text(text)
+        assert self._order(orch, _catalog(["old", "bad"])) == ["bad", "old"]
+
+    def test_without_earlier_days_the_order_is_by_name(self, orch, tmp_path):
+        orch.output_path = tmp_path / "missing" / "20261229"
+        assert self._order(orch, _catalog(["b", "a"])) == ["a", "b"]
+
+    def test_batches_cover_the_catalog_before_repeating(self, orch, tmp_path):
+        catalog = _catalog([f"pkg{i:02}" for i in range(78)])
+        seen = []
+        for day in ("20261229", "20261230", "20261231", "20270101"):
+            orch.output_path = tmp_path / day
+            batch = self._order(orch, catalog, max_packages=20)
+            for name in batch:
+                self._collect(tmp_path, day, name)
+            seen += batch
+        assert set(seen[:78]) == set(catalog)
+        assert seen[78:] == ["pkg00", "pkg01"]

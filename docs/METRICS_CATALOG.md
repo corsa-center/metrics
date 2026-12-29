@@ -168,10 +168,10 @@ moved the score: on a day Semantic Scholar refused, HDF5's Impact fell from 74
 to 68 and was back the next day, with nothing about the project changed
 (#155). So when Formal Citations, Informal Mentions or DOI Resolutions can't
 be collected, the collector takes that input from the most recent of the last
-7 days that collected it (`carry_forward` in `config/orchestrator.yaml`), scaled
+30 days that collected it (`carry_forward` in `config/orchestrator.yaml`), scaled
 and weighted as today, and the row says so: "730 (last collected 2026-12-20;
 unavailable this run)". `metrics.json` marks the input `carried_from` that day.
-A value carried forward isn't carried again, so none is more than 7 days old;
+A value carried forward isn't carried again, so none is more than 30 days old;
 after that the input is left out as above. Dependent Packages isn't carried,
 since its row, Reverse-Dependency Analysis, comes from 4.2.7 and would still
 show the gap. An input that doesn't apply (no Zenodo record, an ambiguous name)

@@ -99,7 +99,7 @@ class MetricsOrchestrator:
                 f"{self.config['score_history']['since']!r}") from None
         # How many days back a citation input this run couldn't collect is
         # taken from (see _earlier_citations); 0 turns carrying off.
-        carry = (self.config.get("carry_forward") or {}).get("max_age_days", 7)
+        carry = (self.config.get("carry_forward") or {}).get("max_age_days", 30)
         if isinstance(carry, bool) or not isinstance(carry, int) or carry < 0:
             raise ValueError(
                 f"carry_forward.max_age_days in {config_path} is not a whole number of days: {carry!r}")
@@ -192,6 +192,7 @@ class MetricsOrchestrator:
         repo: Optional[str] = None,
         repo_type: Optional[str] = None,
         processed_packages: Optional[Dict] = None,
+        least_recent: bool = False,
     ) -> Tuple[Dict, List[str]]:
         """Prepare list of software packages to process. There are a number of ways
         that this list can be generated.
@@ -230,6 +231,8 @@ class MetricsOrchestrator:
             repo_type: Type of repo to scan, must be provided if repo is specified
             processed_packages: Names of packages that have already been processed
                 to use to filter which packages to process.
+            least_recent: Order the packages by when they were last collected,
+                oldest first (see _last_collected), before max_packages.
 
         Returns:
             Software catalog and names of the packages to process
@@ -263,6 +266,10 @@ class MetricsOrchestrator:
             software_list = software_list[group::group_count]
             logger.info(f"Group {group}/{group_count}: {len(software_list)} packages")
 
+        if least_recent:
+            last = self._last_collected(catalog)
+            software_list.sort(key=lambda name: (last.get(name, ""), name))
+
         # `is not None` so --max-packages 0 means none, not "no limit".
         if max_packages is not None and max_packages >= 0:
             software_list = software_list[:max_packages]
@@ -270,6 +277,34 @@ class MetricsOrchestrator:
         logger.info(f"Prepared {len(software_list)} software packages for processing")
         return catalog, software_list
 
+
+    def _last_collected(self, catalog: Dict) -> Dict[str, str]:
+        """The YYYYMMDD each package was last collected, from the
+        data/YYYYMMDD directories beside output_path.
+
+        Left out, so that they are collected first: packages never collected,
+        and those whose `published` or `preview_key` has changed since. The
+        dashboard decides what to hide from the collected copy of those, so
+        a package just made private can't wait for its turn."""
+        if self.output_path is None or not self.output_path.parent.is_dir():
+            return {}
+        days = sorted((d for d in self.output_path.parent.iterdir() if d.is_dir() and is_date_dir(d)),
+                      key=lambda d: d.name, reverse=True)
+        last = {}
+        for name, package in catalog.items():
+            dir_name = f"{self._output_dir_name(name, package)}-metrics"
+            metrics_file = next((f for f in (d / dir_name / "metrics.json" for d in days) if f.is_file()), None)
+            if metrics_file is None:
+                continue
+            try:
+                metadata = json.loads(metrics_file.read_text())["metadata"]
+                changed = (metadata.get("published", True) != package.get("published", True)
+                           or metadata.get("preview_key") != package.get("preview_key"))
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                continue
+            if not changed:
+                last[name] = metrics_file.parent.parent.name
+        return last
 
     def _forge_for_package(self, package: Dict) -> Optional[Forge]:
         """The Forge for a package, chosen by its repo_type (see Forge.for_repo)."""
@@ -810,6 +845,12 @@ async def main():
              "how many packages to process in one run. If no summary file exists, a new one will be created, "
              "otherwise the summary file will be updated with the new packages."
     )
+    parser.add_argument(
+        "--least-recent", action="store_true",
+        help="Process the least recently collected packages first, going by the YYYYMMDD directories beside "
+             "the output path. Packages never collected, or whose published or preview_key setting changed, "
+             "come before those. Use with --max-packages to cover the catalog over several runs."
+    )
 
     parser.add_argument(
         "--spack-request", type=Path, default=None, metavar="FILE",
@@ -866,6 +907,7 @@ async def main():
             repo_type=args.repo_type,
             name=args.name,
             processed_packages=processed,
+            least_recent=args.least_recent,
         )
 
         metrics = await orchestrator.process_all_software(catalog, software_list)

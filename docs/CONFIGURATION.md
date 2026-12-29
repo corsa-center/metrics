@@ -53,7 +53,7 @@ api_credentials:
 | `spack.timeout` | 1800 | Seconds allowed for the one `spack python` run per batch (only when Spack is on `PATH`) |
 | `thresholds` | `{}` | Overrides for values in `config/thresholds.yaml` (below) |
 | `score_history.since` | `0` (none) | First day `report.html`'s score history shows, as `2027-01-15` (below) |
-| `carry_forward.max_age_days` | 7 | Days back a citation input this run couldn't collect is taken from; `0` turns it off (below) |
+| `carry_forward.max_age_days` | 30 | Days back a citation input this run couldn't collect is taken from; `0` turns it off (below) |
 
 These keys are in the shipped config but nothing reads them, so changing them
 has no effect: `filters.*`, `output.*`, `rate_limiting.api_retry_attempts`,
@@ -119,7 +119,7 @@ and `metrics.json` marks the input `carried_from`. See
 
 ```yaml
 carry_forward:
-  max_age_days: 7
+  max_age_days: 30
 ```
 
 The earlier days are read from the `data/YYYYMMDD` directories beside
