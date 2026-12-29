@@ -134,6 +134,19 @@ def package_history(data_dir: Path, repo: str, days: Optional[int] = 365,
     return history
 
 
+def with_day(history: List[Dict], day: str, metrics: Dict, since=None) -> List[Dict]:
+    """history, oldest first, with `day`'s snapshot taken from metrics that
+    aren't written yet, in place of any from an earlier run that day. Like
+    package_history, leaves the day out when it is before `since` or its
+    metrics don't record the version that collected them."""
+    snap = snapshot(day, metrics)
+    earlier = [s for s in history if s["date"] != snap["date"]]
+    start = since_day(since)
+    if not metrics.get("collector_version") or (start and day < start):
+        return earlier
+    return earlier + [snap]
+
+
 def load_history(data_dir: Path, days: Optional[int] = None, since=None) -> Dict[str, List[Dict]]:
     """Every package's snapshots, oldest first, keyed by repository name."""
     history: Dict[str, List[Dict]] = {}

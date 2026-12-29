@@ -45,8 +45,8 @@ from forge.base import (
     RetryingTransport,
 )
 from forge.interface import Forge
-from package_report import render_package_report
-from tools.score_history import is_date_dir, package_history, since_day
+from package_report import build_report, dashboard_extras, render_html
+from tools.score_history import is_date_dir, package_history, since_day, with_day
 
 # Setup logging
 logging.basicConfig(
@@ -679,6 +679,8 @@ class MetricsOrchestrator:
         When output_path is such a data/YYYYMMDD directory, report.html
         also shows the package's scores over the year before, from the
         other days' metrics.json beside it (tools/score_history.py).
+        metrics.json holds those scores too, as `history`, and the report's
+        advice as `improvements`, for the dashboard.
         """
         failed = []
         written: Dict[str, str] = {}
@@ -707,19 +709,46 @@ class MetricsOrchestrator:
                 }
                 if version:
                     dashboard_data["collector_version"] = version
+            except Exception as e:
+                logger.error(f"Could not render dashboard output for {package_name}: {e!r}", exc_info=True)
+                failed.append(package_name)
+                continue
+
+            dir_name = self._output_dir_name(package_name, catalog[package_name])
+
+            # A failure here costs this package its report, and the history
+            # and advice in metrics.json, but not its metrics.
+            report_html = None
+            try:
+                history = None
+                if is_date_dir(output_path):
+                    # Today's metrics.json isn't written yet.
+                    history = with_day(
+                        package_history(output_path.parent, dir_name, until=output_path.name,
+                                        since=self.history_since),
+                        output_path.name, dashboard_data, since=self.history_since)
+                report = build_report(package_name, section_data, metrics, self._metric_weights(),
+                                      overrides, history)
+                report_html = render_html(report)
+                dashboard_data.update(dashboard_extras(report))
+            except Exception as e:
+                logger.error(f"Could not render report.html for {package_name}: {e!r}", exc_info=True)
+                failed.append(package_name)
+
+            try:
                 # Serialized here, before the file is opened, so a value
                 # JSON can't hold fails this package alone and leaves no
                 # half-written file. allow_nan=False: browsers' JSON.parse
                 # rejects the NaN/Infinity json.dumps would otherwise write.
                 dashboard_json = json.dumps(dashboard_data, indent=2, allow_nan=False)
             except Exception as e:
-                logger.error(f"Could not render dashboard output for {package_name}: {e!r}", exc_info=True)
-                failed.append(package_name)
+                logger.error(f"Could not write metrics.json for {package_name}: {e!r}", exc_info=True)
+                if package_name not in failed:
+                    failed.append(package_name)
                 continue
 
             # The dashboard keys files by repository name alone, so two
             # catalog entries for same-named repos overwrite each other.
-            dir_name = self._output_dir_name(package_name, catalog[package_name])
             if dir_name.lower() in written:
                 logger.error(
                     f"{package_name} and {written[dir_name.lower()]} both write "
@@ -734,25 +763,8 @@ class MetricsOrchestrator:
 
             logger.info(f"Dashboard metrics written to {output_file}")
 
-            # Read after metrics.json is written, so it includes today. Like
-            # the rendering above, a failure here fails this package alone.
-            try:
-                history = (package_history(output_path.parent, dir_name, until=output_path.name,
-                                           since=self.history_since)
-                           if is_date_dir(output_path) else None)
-                report_html = render_package_report(
-                    package_name,
-                    section_data,
-                    metrics,
-                    self._metric_weights(),
-                    catalog[package_name].get("overrides", {}),
-                    history=history,
-                )
-            except Exception as e:
-                logger.error(f"Could not render report.html for {package_name}: {e!r}", exc_info=True)
-                failed.append(package_name)
-                continue
-            (metrics_dir / "report.html").write_text(report_html)
+            if report_html is not None:
+                (metrics_dir / "report.html").write_text(report_html)
 
         if failed:
             raise RuntimeError(f"Dashboard output failed for: {', '.join(failed)}")

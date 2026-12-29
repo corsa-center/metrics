@@ -11,7 +11,7 @@ import pytest
 from orchestrator import MetricsOrchestrator, collector_version
 from package_report import render_package_report
 from tests.test_package_report import _metrics
-from tools.score_history import is_date_dir, load_history, package_history, since_day, snapshot
+from tools.score_history import is_date_dir, load_history, package_history, since_day, snapshot, with_day
 
 
 V = "f" * 40
@@ -138,6 +138,14 @@ def orchestrator():
     return MetricsOrchestrator(config_path="config/orchestrator.yaml")
 
 
+class TestWithDay:
+    def test_leaves_out_a_day_that_does_not_count(self):
+        earlier = [{"date": "2026-12-20"}]
+        assert with_day(earlier, "20261221", _metrics_json(version=None)) == earlier
+        assert with_day(earlier, "20261221", _metrics_json(), since="20261222") == earlier
+        assert len(with_day(earlier, "20261221", _metrics_json(), since="20261221")) == 2
+
+
 class TestReport:
     def test_nothing_without_history(self, orchestrator):
         assert "Over time" not in _page(orchestrator, None)
@@ -207,6 +215,24 @@ class TestOrchestrator:
         # The day without a version isn't part of it.
         assert "2026-12-20 to 2026-12-21" in page
 
+    def test_metrics_json_holds_the_history_with_today(self, orchestrator, tmp_path, monkeypatch):
+        monkeypatch.setattr("orchestrator.collector_version", lambda: V)
+        _write(tmp_path, "20261220", "repo", _metrics_json(overall=50))
+        today = tmp_path / "20261221"
+        # A rerun replaces the day's first result instead of adding to it.
+        _write(tmp_path, "20261221", "repo", _metrics_json(overall=1))
+        orchestrator.write_metrics(today, {"repo": {}}, {"repo": _metrics()})
+        data = json.loads((today / "repo-metrics" / "metrics.json").read_text())
+        assert data["history"][0] == {
+            "date": "2026-12-20", "overall": 50, "impact": 50.0, "ecosystem": 80.0, "quality": 75.0}
+        assert [d["date"] for d in data["history"]] == ["2026-12-20", "2026-12-21"]
+        assert data["history"][1]["overall"] == data["metrics"]["overall_score"]
+
+    def test_no_history_outside_a_day_directory(self, orchestrator, tmp_path):
+        orchestrator.write_metrics(tmp_path / "output", {"repo": {}}, {"repo": _metrics()})
+        data = json.loads((tmp_path / "output" / "repo-metrics" / "metrics.json").read_text())
+        assert "history" not in data and isinstance(data["improvements"], list)
+
     def test_the_configured_start_date_restarts_the_history(self, orchestrator, tmp_path, monkeypatch):
         monkeypatch.setattr("orchestrator.collector_version", lambda: V)
         _write(tmp_path, "20261220", "repo", _metrics_json(overall=50))
@@ -232,6 +258,9 @@ class TestOrchestrator:
         assert calls == ["a", "b"]
         assert (today / "b-metrics" / "report.html").exists()
         assert not (today / "a-metrics" / "report.html").exists()
+        # It loses the report and what comes from it, not its metrics.
+        data = json.loads((today / "a-metrics" / "metrics.json").read_text())
+        assert data["metrics"] and "history" not in data and "improvements" not in data
 
     def test_a_start_date_that_is_not_a_date_stops_the_run(self, tmp_path):
         config = Path("config/orchestrator.yaml").read_text()

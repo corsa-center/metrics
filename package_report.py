@@ -979,6 +979,25 @@ def _render_history(report: Dict) -> List[str]:
     return out
 
 
+def dashboard_extras(report: Dict) -> Dict:
+    """What the dashboard shows from the report, for metrics.json: `history`,
+    the scores on each day that has any (left out when earlier days weren't at
+    hand), and `improvements`, the rows not met with their advice, in the
+    report's order. `anchor` is the row's place in report.html."""
+    extras: Dict[str, Any] = {"improvements": [{
+        "section": item["section"]["number"],
+        "path": item["section"]["path"],
+        "label": item["row"]["label"],
+        "anchor": _row_anchor(item["section"]["path"], item["row"]["label"]),
+        **item["row"]["recommendation"],
+    } for item in report["improvements"]]}
+    if report["history"] is not None:
+        days = [{"date": p["date"], **{key: _num(p.get(key)) for key, _ in HISTORY_SERIES}}
+                for p in report["history"]]
+        extras["history"] = [d for d in days if any(d[key] is not None for key, _ in HISTORY_SERIES)]
+    return extras
+
+
 def render_package_report(
     package: str,
     dashboard: Dict,
