@@ -10,7 +10,9 @@ from package_report import (
     RECOMMENDATIONS,
     THRESHOLD_ROW_ALIASES,
     build_report,
+    dashboard_extras,
     load_recommendations,
+    render_html,
     render_package_report,
 )
 from tests.test_package_report import _metrics
@@ -105,6 +107,19 @@ class TestReport:
         assert kinds
         order = ["quick", "ongoing", "context"]
         assert kinds == sorted(kinds, key=order.index)
+
+    def test_the_dashboard_gets_the_same_list(self, orchestrator):
+        metrics = _metrics(sub_results={"governance": {"overall_score": {"max_score": 3}}})
+        dashboard = DashboardFormatter().format(metrics, {})
+        report = build_report("owner/repo", dashboard, metrics, orchestrator._metric_weights())
+        extras = dashboard_extras(report)
+        assert "history" not in extras
+        assert [i["label"] for i in extras["improvements"]] == [
+            i["row"]["label"] for i in report["improvements"]]
+        item = next(i for i in extras["improvements"] if i["label"] == "Enhanced Document Detection")
+        assert (item["section"], item["path"], item["kind"]) == ("4.2.1", "ecosystem/governance", "quick")
+        assert item["text"].startswith("Add at least two of CODE_OF_CONDUCT.md")
+        assert f'id="{item["anchor"]}"' in render_html(report)
 
     def test_page_lists_advice_and_links_to_the_row(self, orchestrator):
         metrics = _metrics(sub_results={"governance": {"overall_score": {"max_score": 3}}})

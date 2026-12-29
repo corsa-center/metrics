@@ -192,6 +192,17 @@ so `ecosystem/licensing` is `formatted["ecosystem"]["licensing"]`, with a
 that isn't in the report) and an HTML `data` string. Files written before corsa-center/metrics#110 have these
 sections at the top level instead, and the dashboard falls back to them.
 
+`improvements` lists the rows not met and their advice, in the order of
+`report.html`'s "What to improve" section: each has its CASS report `section`
+number, metric `path`, row `label`, `kind` (`quick`, `ongoing` or `context`),
+`text`, optional `url` and `guides` links, and `anchor`, the row's place in
+`report.html`.
+
+`history` holds the overall and dimension scores on each day the package was
+collected in the year before, oldest first, for the dashboard's chart. It covers
+the same days as the report's "Over time" section, and is left out when
+`{output_path}` isn't one of metrics_data's `data/YYYYMMDD` directories.
+
 `metrics` holds the measurements the scores and sections were computed
 from:
 
