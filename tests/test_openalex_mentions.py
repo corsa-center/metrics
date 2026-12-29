@@ -43,6 +43,11 @@ class TestFilter:
         assert OpenAlexClient.mention_filter("dakota", ["Sandia", " ", "uncertainty quantification"]) == (
             'title_and_abstract.search.exact:"dakota" AND ("Sandia" OR "uncertainty quantification")' + TYPES)
 
+    def test_any_of_several_names(self):
+        assert OpenAlexClient.mention_filter(["TAU", " ", "Tuning and Analysis Utilities"], ["HPC"]) == (
+            'title_and_abstract.search.exact:("TAU" OR "Tuning and Analysis Utilities") AND ("HPC")' + TYPES)
+        assert OpenAlexClient.mention_filter(["HDF5"]) == OpenAlexClient.mention_filter("HDF5")
+
     def test_characters_that_would_change_the_query_are_dropped(self):
         assert OpenAlexClient.mention_filter('a"b', ['x|y" OR "z']) == (
             'title_and_abstract.search.exact:"a b" AND ("x y OR z")' + TYPES)

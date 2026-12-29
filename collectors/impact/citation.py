@@ -146,7 +146,8 @@ def _institutions_evidence(trace: Dict[str, Any]) -> Dict[str, List[Dict[str, An
 _CONTEXT_NOTE = {"text": "Set mention_context in the package's metrics_packages config to "
                          "words that appear beside the name in papers about the software "
                          "(a lab, a method, a field); only papers that also contain one are "
-                         "then counted."}
+                         "then counted. If papers call the software something else, set "
+                         "mention_names to what they call it."}
 
 
 def _mention_query(mentions: Dict[str, Any]) -> str:
@@ -161,7 +162,7 @@ def _mentions_evidence(mentions: Optional[Dict[str, Any]]) -> Dict[str, List[Dic
     if not mentions:
         return {}
     search = {"path": "OpenAlex", "url": "https://openalex.org/works?filter=" + quote(
-        OpenAlexClient.mention_filter(mentions["query"], mentions.get("context") or []))}
+        OpenAlexClient.mention_filter(mentions.get("names") or mentions["query"], mentions.get("context") or []))}
     if mentions.get("too_common"):
         return {"missing": [{"text": "a count of papers about the software: "
                                      f"{mentions['total']:,} papers contain {mentions['query']}, too many "
@@ -689,21 +690,24 @@ class CitationMetricCollector:
         self, package: Dict[str, Any], trace: Optional[Dict[str, Any]] = None
     ) -> Optional[int]:
         """Papers in OpenAlex whose title or abstract names the
-        software (and, if the package sets `mention_context`, one of those
+        software, by its name or the package's `mention_names` if it sets
+        them (and, if the package sets `mention_context`, one of those
         terms), or None if the search failed or the name is too common or
         too ambiguous to count -- `trace["mentions"]`'s "too_common" and
         "ambiguous" tell those apart."""
-        name = package.get("name")
+        def terms(key: str) -> List[str]:
+            value = package.get(key) or []
+            return [t.strip() for t in ([value] if isinstance(value, str) else value)
+                    if isinstance(t, str) and t.strip()]
 
-        if not name:
+        names = terms("mention_names") or terms("name")
+        if not names:
             return 0
-
-        context = package.get("mention_context") or []
-        if isinstance(context, str):
-            context = [context]
-        context = [t.strip() for t in context if isinstance(t, str) and t.strip()]
+        name = " or ".join(names)
+        query = " or ".join(f'"{n}"' for n in names)
+        context = terms("mention_context")
         try:
-            found = await self.openalex.find_mentions(name, context)
+            found = await self.openalex.find_mentions(names, context)
         except Exception as e:
             self.logger.warning(f"Error fetching informal mentions: {e}")
             found = None
@@ -711,13 +715,13 @@ class CitationMetricCollector:
             return None
         if found.get("too_common"):
             if trace is not None:
-                trace["mentions"] = {"query": f'"{name}"', "context": context, **found,
+                trace["mentions"] = {"query": query, "names": names, "context": context, **found,
                                      "ambiguous": False}
             return None
         ambiguous = (not context and found["count"] >= AMBIGUOUS_MIN_MATCHES
                      and (found["software_share"] or 0) < AMBIGUOUS_SOFTWARE_SHARE)
         if trace is not None:
-            trace["mentions"] = {"query": f'"{name}"', "context": context, **found,
+            trace["mentions"] = {"query": query, "names": names, "context": context, **found,
                                  "ambiguous": ambiguous}
         if ambiguous:
             self.logger.info(

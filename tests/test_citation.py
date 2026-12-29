@@ -584,12 +584,23 @@ class TestAmbiguousNames:
         package = {"name": "dakota", "mention_context": ["Sandia", " ", 7, "uncertainty quantification"]}
         assert asyncio.run(collector._get_informal_mentions(package)) == 38
         collector.openalex.find_mentions.assert_awaited_once_with(
-            "dakota", ["Sandia", "uncertainty quantification"])
+            ["dakota"], ["Sandia", "uncertainty quantification"])
 
     def test_a_single_context_string_is_accepted(self, collector):
         collector.openalex.find_mentions = AsyncMock(return_value=_found(5, 1.0))
         asyncio.run(collector._get_informal_mentions({"name": "legion", "mention_context": "Regent"}))
-        collector.openalex.find_mentions.assert_awaited_once_with("legion", ["Regent"])
+        collector.openalex.find_mentions.assert_awaited_once_with(["legion"], ["Regent"])
+
+    def test_mention_names_replace_the_catalog_name(self, collector):
+        from collectors.impact.citation import _mentions_evidence
+        collector.openalex.find_mentions = AsyncMock(return_value=_found(900, 0.9))
+        trace = {}
+        package = {"name": "ompi", "mention_names": ["Open MPI", " ", "OpenMPI"]}
+        assert asyncio.run(collector._get_informal_mentions(package, trace)) == 900
+        collector.openalex.find_mentions.assert_awaited_once_with(["Open MPI", "OpenMPI"], [])
+        found = _mentions_evidence(trace["mentions"])["found"][0]
+        assert found["text"].endswith('contains "Open MPI" or "OpenMPI"')
+        assert "%28%22Open%20MPI%22%20OR%20%22OpenMPI%22%29" in found["url"]
 
     def test_collect_marks_it_not_measurable_and_leaves_it_out(self, collector):
         result = _collect(collector, mentions=_found(5707, 0.04))

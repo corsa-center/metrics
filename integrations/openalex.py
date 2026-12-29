@@ -7,7 +7,7 @@ Provides access to comprehensive academic metadata from OpenAlex.
 import asyncio
 import logging
 import re
-from typing import Dict, Any, List, Optional, Sequence
+from typing import Dict, Any, List, Optional, Sequence, Union
 import httpx
 from collectors.rate_limit import _MinuteLimiter
 from forge.base import RetryingTransport
@@ -310,20 +310,23 @@ class OpenAlexClient(BaseAPIClient):
     MENTION_EXAMPLES = 5
 
     @staticmethod
-    def mention_filter(name: str, context: Sequence[str] = ()) -> str:
+    def mention_filter(name: Union[str, Sequence[str]], context: Sequence[str] = ()) -> str:
         """The works filter for papers whose title or abstract contains the
-        name, and one of the `context` terms when there are any. "exact" is
+        name (any of them, for a list), and one of the `context` terms when
+        there are any. "exact" is
         the phrase as written in any case, without other forms of its words
         ("visit" isn't "visiting"); a hyphen or underscore matches a space."""
         def clean(text: str) -> str:
             return " ".join(re.sub(r'["|\\]', " ", text).split())
-        query = f'"{clean(name)}"'
+        names = [n for n in map(clean, [name] if isinstance(name, str) else name) if n]
+        query = _any_of(names) if len(names) > 1 else f'"{"".join(names)}"'
         terms = [t for t in map(clean, context) if t]
         if terms:
             query += f" AND {_any_of(terms)}"
         return f"title_and_abstract.search.exact:{query},type:{_PAPER_TYPES}"
 
-    async def find_mentions(self, name: str, context: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
+    async def find_mentions(self, name: Union[str, Sequence[str]],
+                            context: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
         """
         Papers whose title or abstract names the software (see mention_filter).
 
@@ -340,7 +343,7 @@ class OpenAlexClient(BaseAPIClient):
                 MENTION_SHARE_MIN papers)
             examples: the MENTION_EXAMPLES most-cited, as {title, url, year}
         """
-        if not name.replace('"', " ").strip():
+        if not "".join(name).replace('"', " ").strip():
             return {"count": 0, "software_share": None, "examples": []}
         context = [t for t in context if isinstance(t, str) and t.strip()]
         works = self.mention_filter(name, context)
