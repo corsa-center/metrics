@@ -214,7 +214,8 @@ mention_context: ["Sandia", "uncertainty quantification", "optimization toolkit"
 ```
 
 Without it, a name is treated as ambiguous when at least 20 papers name it
-and fewer than 30% of them mention software at all. Informal Mentions
+and fewer than 40% of them mention software at all, or when more than
+10,000 papers name it. Informal Mentions
 then reads "Not measurable" and is left out of the Citation Score, and the
 report's evidence lists the most-cited papers that matched.
 

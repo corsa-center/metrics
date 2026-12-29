@@ -24,6 +24,7 @@ api_credentials:
   semantic_scholar:
     api_key: ${SEMANTIC_SCHOLAR_KEY}
   openalex:
+    api_key: ${OPENALEX_API_KEY}
     email: ${OPENALEX_EMAIL}
   zenodo:                      # no auth needed for the public API
 ```
@@ -33,7 +34,8 @@ api_credentials:
 | `GITHUB_TOKEN` | In practice, yes | The catalog is read from the GitHub API, one request per package file, and every GitHub-hosted package uses it. Unauthenticated requests are limited to 60 an hour. A token for public repositories needs no scopes. |
 | `GITLAB_TOKEN`, `GITLAB_KITWARE_TOKEN` | No | Public GitLab projects work without one, at a lower rate limit, except 4.2.7 Cross-project Reference Detection: GitLab serves issue notes only with a token, so without one that row reads "Unavailable this run". Listing a host here also makes a self-hosted instance count as GitLab for a package with no `repo_type`. |
 | `SEMANTIC_SCHOLAR_KEY` | No | A key raises the client's own pacing from 100 to 5,000 requests per window. |
-| `OPENALEX_EMAIL` | No | Puts requests in OpenAlex's polite pool. |
+| `OPENALEX_API_KEY` | Recommended | OpenAlex meters requests by cost: $0.10 a day without a key, shared by everyone on the same network, or $1 a day with one. A batch of 20 packages uses about $0.07. A key is free from <https://openalex.org/settings/api>. |
+| `OPENALEX_EMAIL` | No | A contact address sent with OpenAlex requests. |
 
 ---
 
@@ -151,7 +153,7 @@ that names no row. When a row's check changes, change its advice with it.
 | GitHub | 60 requests an hour without a token, 5,000 with one. Requests hitting a rate limit (429, or 403 with `Retry-After`) and server errors are retried with backoff. |
 | GitLab | Lower without a token; retried like GitHub. |
 | Semantic Scholar | The client paces itself to 100 requests per window, or 5,000 with a key. A request that is still rate-limited isn't retried, and that row reads "Unavailable this run". |
-| OpenAlex | The client paces itself to 1,000 requests, or 10,000 with `OPENALEX_EMAIL`. |
+| OpenAlex | A daily budget: $0.10 without a key, $1 with `OPENALEX_API_KEY`; a search costs $0.001. Once it is spent, requests fail until midnight UTC. The client also paces mention searches to 50 a minute. |
 | Zenodo | The client paces itself to 1,000 requests. |
 
 A full catalog run at `concurrent_packages: 2` once exhausted the 5,000-an-hour

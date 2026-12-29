@@ -75,7 +75,8 @@ export GITHUB_TOKEN="your_github_token"
 export GITLAB_TOKEN="your_gitlab_com_token"           # Optional -- public repos work without it
 export GITLAB_KITWARE_TOKEN="your_kitware_token"      # Optional, only needed for gitlab.kitware.com repos
 export SEMANTIC_SCHOLAR_KEY="your_ss_key"  # Optional
-export OPENALEX_EMAIL="your@email.com"     # Optional but recommended
+export OPENALEX_API_KEY="your_oa_key"      # Optional but recommended (free)
+export OPENALEX_EMAIL="your@email.com"     # Optional
 ```
 
 ### Supported hosts

@@ -171,7 +171,8 @@ Credentials are read from environment variables through `${VAR}` placeholders in
 | `GITLAB_TOKEN` | gitlab.com token (optional; public projects work without one, at a lower rate limit) |
 | `GITLAB_KITWARE_TOKEN` | gitlab.kitware.com token (optional, as above) |
 | `SEMANTIC_SCHOLAR_KEY` | Semantic Scholar API key (optional; improves rate limits) |
-| `OPENALEX_EMAIL` | Email for OpenAlex's polite pool (optional) |
+| `OPENALEX_API_KEY` | OpenAlex API key (free; recommended, ten times the daily request budget) |
+| `OPENALEX_EMAIL` | Contact email sent to OpenAlex (optional) |
 
 See [CONFIGURATION.md](docs/CONFIGURATION.md) for the rest of the configuration.
 

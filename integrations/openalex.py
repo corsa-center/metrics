@@ -6,11 +6,32 @@ Provides access to comprehensive academic metadata from OpenAlex.
 
 import asyncio
 import logging
-from typing import Dict, Any, List, Optional
+import re
+from typing import Dict, Any, List, Optional, Sequence
 import httpx
+from collectors.rate_limit import _MinuteLimiter
 from forge.base import RetryingTransport
 from integrations.base import BaseAPIClient
-from integrations.semantic_scholar import titled
+from integrations.semantic_scholar import _failure, titled
+
+# The kinds of work Informal Mentions counts: papers, not the datasets and
+# software records OpenAlex also lists.
+_PAPER_TYPES = "article|preprint|book-chapter|dissertation|review|report"
+# Words that say a paper is about software. Used only to judge whether a name
+# is ambiguous (see CitationMetricCollector._get_informal_mentions), not to
+# filter what is counted. OpenAlex also matches their other forms (libraries,
+# parallelism).
+_SOFTWARE_WORDS = (
+    "software", "open source", "library", "toolkit", "framework", "package", "solver", "API",
+    "implementation", "GPU", "CUDA", "parallel", "HPC", "high performance computing", "exascale",
+    "supercomputer", "MPI", "compiler", "codebase",
+)
+# OpenAlex allows one search a second with more than 5 boolean operators.
+_mention_limiter = _MinuteLimiter(50)
+
+
+def _any_of(terms: Sequence[str]) -> str:
+    return "(" + " OR ".join(f'"{t}"' for t in terms) + ")"
 
 
 class OpenAlexClient(BaseAPIClient):
@@ -28,13 +49,18 @@ class OpenAlexClient(BaseAPIClient):
         Initialize OpenAlex client
 
         Args:
-            credentials: Dict with optional 'email' for polite pool (faster rate limits)
+            credentials: Dict with optional 'api_key' (free; ten times the
+                daily request budget of requests without one) and 'email'
         """
         email = credentials.get("email")
-        # Polite pool gets faster rate limits
-        super().__init__(api_key=None, rate_limit=10000 if email else 1000)
+        api_key = credentials.get("api_key")
+        super().__init__(api_key=api_key, rate_limit=10000 if api_key or email else 1000)
 
-        self.headers = {}
+        # In a header, not the api_key parameter, which would put it in the
+        # request URLs httpx logs.
+        self.headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+        if not api_key:
+            self.logger.info("No OpenAlex API key; using the small daily budget shared by this network")
         # The polite pool is chosen by a `mailto` query parameter (or one in
         # the User-Agent); a `mailto` header is ignored.
         self.params: Dict[str, str] = {"mailto": email} if email else {}
@@ -276,30 +302,88 @@ class OpenAlexClient(BaseAPIClient):
             self.logger.error(f"Error fetching citation timeline: {e}")
             return {"total_citations": 0, "by_year": []}
 
-    async def get_software_mentions(self, software_name: str) -> Dict[str, Any]:
+    # Papers a name may match before it is too common to be the software's.
+    MENTION_CAP = 10_000
+    # Papers it must match before the software share is worth a request.
+    MENTION_SHARE_MIN = 20
+    # Most-cited matching papers kept as examples for the report.
+    MENTION_EXAMPLES = 5
+
+    @staticmethod
+    def mention_filter(name: str, context: Sequence[str] = ()) -> str:
+        """The works filter for papers whose title or abstract contains the
+        name, and one of the `context` terms when there are any. "exact" is
+        the phrase as written in any case, without other forms of its words
+        ("visit" isn't "visiting"); a hyphen or underscore matches a space."""
+        def clean(text: str) -> str:
+            return " ".join(re.sub(r'["|\\]', " ", text).split())
+        query = f'"{clean(name)}"'
+        terms = [t for t in map(clean, context) if t]
+        if terms:
+            query += f" AND {_any_of(terms)}"
+        return f"title_and_abstract.search.exact:{query},type:{_PAPER_TYPES}"
+
+    async def find_mentions(self, name: str, context: Sequence[str] = ()) -> Optional[Dict[str, Any]]:
         """
-        Find academic papers that mention a software package
+        Papers whose title or abstract names the software (see mention_filter).
 
-        Args:
-            software_name: Name of the software
+        OpenAlex counts them, so this is one request however many there are,
+        and a second for the software share when that is needed.
 
-        Returns:
-            Dict with mention count and sample works
+        Returns None if a search failed. Without `context`, a name in more
+        than MENTION_CAP papers gives {"count": None, "too_common": True,
+        "total": the papers, "software_share": None, "examples": []}; this
+        happens on every run, so it isn't a gap. Else:
+            count: papers found
+            software_share: share of them that also use one of
+                _SOFTWARE_WORDS (None with `context`, or for fewer than
+                MENTION_SHARE_MIN papers)
+            examples: the MENTION_EXAMPLES most-cited, as {title, url, year}
         """
-        await self._check_rate_limit()
-
+        if not name.replace('"', " ").strip():
+            return {"count": 0, "software_share": None, "examples": []}
+        context = [t for t in context if isinstance(t, str) and t.strip()]
+        works = self.mention_filter(name, context)
         try:
-            # Search for works mentioning the software
-            works = await self.search_works(f'"{software_name}" software', limit=100) or []
+            async with httpx.AsyncClient(timeout=30.0, transport=RetryingTransport()) as client:
+                async def search(filter_: str, **params: Any) -> Optional[Dict[str, Any]]:
+                    await self._check_rate_limit()
+                    await _mention_limiter.acquire()
+                    response = await client.get(f"{self.BASE_URL}/works", headers=self.headers,
+                                                params={**self.params, "filter": filter_, **params})
+                    if response.status_code != 200:
+                        # None, not 0: no answer isn't "no mentions".
+                        self.logger.warning(f"Mention search for '{name}' failed: {_failure(response)}")
+                        return None
+                    return response.json()
 
-            return {
-                "mention_count": len(works),
-                "sample_works": works[:10],  # Return top 10
-            }
-
+                found = await search(works, sort="cited_by_count:desc", select="id,title,publication_year",
+                                     **{"per-page": self.MENTION_EXAMPLES})
+                if found is None:
+                    return None
+                count = found["meta"]["count"]
+                if count > self.MENTION_CAP and not context:
+                    self.logger.info(f"Too many papers mention '{name}' to count; not measurable")
+                    return {"count": None, "too_common": True, "total": count,
+                            "software_share": None, "examples": []}
+                share = None
+                if count >= self.MENTION_SHARE_MIN and not context:
+                    software = await search(
+                        f"{works},title_and_abstract.search:{_any_of(_SOFTWARE_WORDS)}",
+                        select="id", **{"per-page": 1})
+                    if software is None:
+                        return None
+                    share = software["meta"]["count"] / count
         except Exception as e:
-            self.logger.error(f"Error searching for software mentions: {e}")
-            return {"mention_count": 0, "sample_works": []}
+            self.logger.error(f"Error searching for mentions: {e!r}")
+            return None
+        self.logger.info(f"Found {count} papers mentioning '{name}'")
+        return {
+            "count": count,
+            "software_share": share,
+            "examples": [{"title": w.get("title") or "", "year": w.get("publication_year"), "url": w.get("id")}
+                         for w in found.get("results") or []],
+        }
 
 
 # Example usage
@@ -326,8 +410,8 @@ async def main():
 
     # Search for software mentions
     print("\nSearching for NumPy mentions...")
-    mentions = await client.get_software_mentions("NumPy")
-    print(f"Papers mentioning NumPy: {mentions.get('mention_count')}")
+    mentions = await client.find_mentions("NumPy")
+    print(f"Papers mentioning NumPy: {mentions and mentions['count']}")
 
 
 if __name__ == "__main__":
