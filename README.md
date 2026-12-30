@@ -136,7 +136,9 @@ metrics/
 │
 ├── integrations/            # Scholarly API clients
 │   ├── base.py
+│   ├── datacite.py
 │   ├── semantic_scholar.py
+│   ├── software_heritage.py
 │   ├── openalex.py
 │   └── zenodo.py
 │

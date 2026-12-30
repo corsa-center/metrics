@@ -155,6 +155,8 @@ that names no row. When a row's check changes, change its advice with it.
 | Semantic Scholar | The client paces itself to 100 requests per window, or 5,000 with a key. A request that is still rate-limited isn't retried, and that row reads "Unavailable this run". |
 | OpenAlex | A daily budget: $0.10 without a key, $1 with `OPENALEX_API_KEY`; a search costs $0.001. Once it is spent, requests fail until midnight UTC. The client also paces mention searches to 50 a minute. |
 | Zenodo | The client paces itself to 1,000 requests. |
+| Software Heritage | 700 requests an hour; one to three a package. |
+| DataCite | One request for each declared DOI, at most 10 a package. |
 
 A full catalog run at `concurrent_packages: 2` once exhausted the 5,000-an-hour
 GitHub quota partway through, which is why the shipped config uses 1.

@@ -1,6 +1,6 @@
 """Dashboard sections for the Impact dimension (CASS report 4.1)."""
 
-from typing import Optional
+from typing import List, Optional
 
 from formatters.dashboard.common import Context, citation_repo_stats
 
@@ -12,6 +12,28 @@ def _count(sub_metric: dict) -> str:
     if sub_metric.get("carried_from"):
         text += f' (last collected {sub_metric["carried_from"]}; unavailable this run)'
     return text
+
+
+def _doi_tracking_rows(impact_sub: dict) -> List[str]:
+    """Improved DOI Tracking's rows beside DOI Resolutions: the Software
+    Heritage copy and the software's own DOI. Unmarked and unscored. No row
+    for metrics collected before them."""
+    rows = []
+    archive = impact_sub.get("software_heritage")
+    if archive:
+        text = {"archived": f'Archived (latest copy {archive.get("date")})',
+                "not_archived": "Not archived"}.get(archive.get("status"), "Unavailable this run")
+        rows.append(f'<p><strong>Software Heritage Archive:</strong> {text}</p>')
+    software = impact_sub.get("software_doi")
+    if software:
+        text = {"none": "None found"}.get(software.get("status"), "Unavailable this run")
+        if software.get("status") == "found":
+            details = [software.get("publisher"),
+                       f'version {software["version"]}' if software.get("version") else None]
+            details = ", ".join(d for d in details if d)
+            text = software["doi"] + (f" ({details})" if details else "")
+        rows.append(f'<p><strong>Software DOI:</strong> {text}</p>')
+    return rows
 
 
 def format_citation_and_adoption(ctx: Context) -> Optional[str]:
@@ -59,6 +81,7 @@ def format_citation_and_adoption(ctx: Context) -> Optional[str]:
             citation_lines.append(
                 f'<p><strong>DOI Resolutions:</strong> {_count(dois)}</p>'
             )
+        citation_lines.extend(_doi_tracking_rows(impact_sub))
         repo_stats = citation_repo_stats(impact_sub)
         if repo_stats.get("stars", 0) > 0 or repo_stats.get("forks", 0) > 0:
             platform = repo_stats.get("platform") or "GitHub"

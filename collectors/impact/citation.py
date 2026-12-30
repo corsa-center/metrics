@@ -13,8 +13,10 @@ from urllib.parse import quote
 import yaml
 
 from collectors.common import RepoTree
-from integrations.semantic_scholar import SemanticScholarClient, names
+from integrations.datacite import DataCiteClient
 from integrations.openalex import OpenAlexClient
+from integrations.semantic_scholar import SemanticScholarClient, names
+from integrations.software_heritage import SoftwareHeritageClient
 from integrations.zenodo import ZenodoClient
 from forge.base import COLLECTION_GAP, RetryingTransport
 from forge.interface import Forge
@@ -202,6 +204,30 @@ def _zenodo_evidence(zenodo: Optional[Dict[str, Any]]) -> Dict[str, List[Dict[st
     return {}
 
 
+def _archive_evidence(archive: Dict[str, Any]) -> Dict[str, List[Dict[str, Any]]]:
+    """The Software Heritage copy, or how to have one made."""
+    if archive.get("status") == "archived":
+        return {"found": [{"text": f"Latest copy {archive['date']}", "path": "Software Heritage archive",
+                           "url": "https://archive.softwareheritage.org/browse/origin/directory/"
+                                  f"?origin_url={quote(archive['url'], safe='')}"}]}
+    if archive.get("status") == "not_archived":
+        return {"missing": [{"text": "a copy in the Software Heritage archive"}],
+                "notes": [{"text": "Anyone can ask for one at https://archive.softwareheritage.org/save/"}]}
+    return {}
+
+
+def _software_doi_evidence(software: Dict[str, Any], dois: List[str]) -> Dict[str, List[Dict[str, Any]]]:
+    """The software's DOI record, or the declared DOIs that aren't one."""
+    if software.get("status") == "found":
+        return {"found": [{"text": f"Registered as software by {software.get('publisher') or 'its publisher'}",
+                           "path": software["doi"], "url": f"https://doi.org/{software['doi']}"}]}
+    if software.get("status") == "none":
+        return {"missing": [{"text": "a declared DOI that DataCite has registered as software"}],
+                **({"searched": [{"text": "Declared DOIs", "paths": [
+                    {"path": d, "url": f"https://doi.org/{d}"} for d in dois]}]} if dois else {})}
+    return {}
+
+
 def _weighted_score(sub_metrics: Dict[str, Dict[str, Any]]) -> float:
     """The Citation Score: the weighted mean of the inputs that were
     measured, on the scale of the full weights. An input not collected is
@@ -328,6 +354,8 @@ class CitationMetricCollector:
         )
         self.openalex = OpenAlexClient(credentials.get("openalex") or {})
         self.zenodo = ZenodoClient(credentials.get("zenodo") or {})
+        self.datacite = DataCiteClient()
+        self.software_heritage = SoftwareHeritageClient()
 
         # Get metric weights from config
         weights = (
@@ -374,6 +402,9 @@ class CitationMetricCollector:
                 self._get_informal_mentions(package, citation_trace),
                 self._get_doi_resolutions(package, citation_trace),
                 self._get_repo_stats(client, package),
+                self._get_archive(client, package),
+                self.datacite.find_software(
+                    list(dict.fromkeys(d for d in [package["doi"], *package["dois"]] if d))),
                 return_exceptions=True,
             )
 
@@ -384,8 +415,11 @@ class CitationMetricCollector:
         doi_resolutions = results[2] if not isinstance(results[2], Exception) else None
         repo_stats = results[3] if not isinstance(results[3], Exception) else {"stars": 0, "forks": 0}
 
+        archive = results[4] if not isinstance(results[4], Exception) else {"status": "failed"}
+        software_doi = results[5] if not isinstance(results[5], Exception) else {"status": "failed"}
+
         for metric, result in zip(["formal_citations", "informal_mentions", "doi_resolutions",
-                                   "repo_stats"], results):
+                                   "repo_stats", "software_heritage", "software_doi"], results):
             if isinstance(result, Exception):
                 self.logger.error(f"Error collecting {metric}: {result}")
 
@@ -446,11 +480,23 @@ class CitationMetricCollector:
                     "label": "DOI Resolutions",
                     "evidence": _zenodo_evidence(citation_trace.get("zenodo")),
                 },
+                "software_heritage": {
+                    "label": "Software Heritage Archive",
+                    "evidence": _archive_evidence(archive),
+                },
+                "software_doi": {
+                    "label": "Software DOI",
+                    "evidence": _software_doi_evidence(software_doi, package["dois"]),
+                },
                 "institutional_tracking": {
                     "label": "Comprehensive Institutional Tracking",
                     "evidence": _institutions_evidence(citation_trace),
                 },
             },
+            # Unweighted: whether the source is archived, and whether the
+            # software itself has a DOI.
+            "software_heritage": archive,
+            "software_doi": software_doi,
             # 4.1.2 Comprehensive Institutional Tracking: where the works
             # citing the project's papers come from (OpenAlex's
             # citing_institutions; "failed" when a lookup failed), or None
@@ -459,7 +505,8 @@ class CitationMetricCollector:
             "metadata": {
                 "timestamp": asyncio.get_event_loop().time(),
                 "package_name": package.get("name"),
-                "sources_checked": ["semantic_scholar", "openalex", "zenodo", "github"],
+                "sources_checked": ["semantic_scholar", "openalex", "zenodo", "datacite",
+                                    "software_heritage", "github"],
             },
         }
 
@@ -742,6 +789,23 @@ class CitationMetricCollector:
         if not stats or stats is COLLECTION_GAP:
             return {"stars": 0, "forks": 0}
         return {"stars": stats.get("stars", 0), "forks": stats.get("forks", 0)}
+
+    async def _get_archive(self, client: httpx.AsyncClient, package: Dict[str, Any]) -> Dict[str, Any]:
+        """The repository's latest copy in the Software Heritage archive
+        (see SoftwareHeritageClient.latest_archive)."""
+        url = re.sub(r"(\.git)?/*$", "", package.get("repo_url") or "")
+        ref = self.forge.extract_ref(url)
+        if not ref:
+            return {"status": "failed"}
+        # The archive tells apart the capitalizations a forge treats as one:
+        # as the catalog spells it, as the forge does now, and in lower case.
+        urls = [url]
+        info = await self.forge.repo_info(client, ref)
+        name = info.get("full_name") if isinstance(info, dict) else None
+        if name and url.endswith(ref):
+            urls.append(url[:-len(ref)] + name)
+        urls.append(url.lower())
+        return await self.software_heritage.latest_archive(list(dict.fromkeys(urls)))
 
     async def _get_doi_resolutions(
         self, package: Dict[str, Any], trace: Optional[Dict[str, Any]] = None

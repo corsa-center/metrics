@@ -40,6 +40,7 @@ def _citation_metrics():
             "score": 52.0,
             "sub_metrics": {"formal_citations": formal, "informal_mentions": {"raw_value": 12},
                             "doi_resolutions": {"raw_value": 40}},
+            "software_heritage": {"status": "not_archived"}, "software_doi": {"status": "none"},
             "repo_stats": {"stars": 10, "forks": 3, "platform": "GitLab"}}},
         "ecosystem": {"sub_results": {"collaboration": {
             "registries": [{"name": "x", "ecosystem": "spack", "dependent_packages": 5, "dependent_repos": 1}],
@@ -51,7 +52,7 @@ def _citation_metrics():
 def test_every_row_4_1_1_renders_has_one():
     section = DashboardFormatter().format(_citation_metrics(), {})["impact"]["citation_and_adoption"]
     labels = re.findall(r'<p(?! class)[^>]*><strong>(?!Score:)([^<]+):</strong>', section["data"])
-    assert len(labels) == 8
+    assert len(labels) == 10
     assert set(section["explanations"]) == set(labels)
 
 

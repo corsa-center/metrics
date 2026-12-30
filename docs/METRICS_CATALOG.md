@@ -109,13 +109,16 @@ This section renders its own labels rather than the report's five sub-metric
 names, because the underlying sources return directly comparable counts. None
 of these rows are evaluated against a threshold: they're reported as raw
 counts, plus the Citation Score composite, not a pass/fail bar. A count row is
-shown only when it is above zero.
+shown only when it is above zero; the two rows that aren't counts, Software
+Heritage Archive and Software DOI, are always shown.
 
 | Rendered metric | Source | In the Citation Score? |
 |---|---|---|
 | Formal Citations | The larger of two counts: OpenAlex's distinct works citing any of the software's papers, and Semantic Scholar's citation count for the first DOI | Yes, 40% |
 | Informal Mentions | Papers in OpenAlex whose title or abstract names the software (by its catalog name, or the package's `mention_names` when it sets them; blog posts and documentation aren't searched), and one of the package's `mention_context` terms when it sets them. "Not measurable" when over 10,000 papers match the name (a name that common is an ordinary word), or for an ambiguous name, see below. Neither is a failed lookup: each gives the same result every run | Yes, 20% |
 | DOI Resolutions | Zenodo downloads plus views of the software's Zenodo record; no row, and not scored, when it has none | Yes, 10% |
+| Software Heritage Archive | Whether the Software Heritage archive has the repository, and the date of its latest copy. The archive matches an address exactly, so the catalog's spelling, the forge's current one and lower case are tried | No, context only |
+| Software DOI | DataCite: the first of the project's declared DOIs registered as software, with its publisher and version; "None found" when every one is a paper's or there are none. A record the project doesn't declare isn't found, because DataCite's search by repository is too slow to use and missed known records | No, context only |
 | GitHub (or GitLab) Stars | Forge API | No, context only |
 | GitHub (or GitLab) Forks | Forge API | No, context only |
 | Reverse-Dependency Analysis | ecosyste.ms package registries and Spack (from 4.2.7's data): the largest dependent-package count across registries, plus dependent repositories when any were found | The package count is Dependent Packages, 30% |
@@ -874,6 +877,8 @@ package recipes to `spack/spack-packages`).
 | Semantic Scholar | optional key | 4.1.1 citations |
 | OpenAlex | optional key (free; recommended) | 4.1.1 citations and mentions, 4.1.2 institutions |
 | Zenodo | none (optional token) | 4.1.1 DOI resolutions |
+| DataCite | none | 4.1.1 Software DOI |
+| Software Heritage | none | 4.1.1 Software Heritage Archive |
 | OpenSSF Scorecard | none | 4.2.1, and the 4.3.8 context line |
 | OpenSSF Best Practices | none | 4.2.1, 4.3.2, and the 4.3.8 context line |
 | Codecov v2 | none | 4.3.1 test coverage |

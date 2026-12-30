@@ -283,6 +283,7 @@ class GitLabForge(Forge):
             avatar = f"https://{self.host}{avatar}"
         repo_info["owner_avatar_url"] = avatar
         repo_info["parent"] = (data.get("forked_from_project") or {}).get("path_with_namespace")
+        repo_info["full_name"] = data.get("path_with_namespace")
         kind = (data.get("namespace") or {}).get("kind")
         if kind in ("group", "user"):
             repo_info["owner_is_organization"] = kind == "group"

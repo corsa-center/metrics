@@ -203,7 +203,8 @@ class GitHubForge(Forge):
         has_discussions, archived, disabled, language, size_kb, created_at,
         updated_at, pushed_at, default_branch, license ({spdx_id, name,
         key} or None), topics, owner_avatar_url, parent (the upstream's
-        owner/repo for a fork, else None). `has_discussions` is
+        owner/repo for a fork, else None), full_name (owner/repo as the
+        forge spells it now). `has_discussions` is
         GitHub-only -- GitLabForge always returns False for it, a real
         answer (GitLab has no Discussions feature), not a gap.
         """
@@ -237,6 +238,7 @@ class GitHubForge(Forge):
         repo_info["topics"] = data.get("topics") or []
         repo_info["owner_avatar_url"] = (data.get("owner") or {}).get("avatar_url")
         repo_info["parent"] = (data.get("parent") or {}).get("full_name")
+        repo_info["full_name"] = data.get("full_name")
         owner_type = (data.get("owner") or {}).get("type")
         if owner_type in ("Organization", "User"):
             repo_info["owner_is_organization"] = owner_type == "Organization"
