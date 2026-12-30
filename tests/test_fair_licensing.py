@@ -3,6 +3,7 @@
 import asyncio
 import pytest
 from formatters.dashboard import DashboardFormatter
+from datetime import date
 from unittest.mock import AsyncMock, patch
 
 from collectors.common import COLLECTION_GAP, RepoTree
@@ -921,6 +922,15 @@ class TestReviewedCustomLicense:
         for _, entry in _REVIEWED_LICENSES:
             assert {"name", "category", "source", "reviewed_by", "reviewed_on", "text"} <= set(entry)
             assert entry["category"] in ("Permissive", "Copyleft")
+
+    @pytest.mark.parametrize("entry", [e for _, e in _REVIEWED_LICENSES], ids=lambda e: e["name"])
+    def test_a_person_has_reviewed_it(self, entry):
+        """Fails until someone reads the license and records it in
+        config/reviewed_licenses.yaml: don't fill these in to pass the test."""
+        assert str(entry["reviewed_by"] or "").strip(), f"{entry['name']}: reviewed_by is blank"
+        # Unquoted, YAML reads YYYY-MM-DD as a date.
+        assert isinstance(entry["reviewed_on"], date), (
+            f"{entry['name']}: reviewed_on must be a date, YYYY-MM-DD")
 
 
 class TestLicensePointer:
