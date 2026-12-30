@@ -8,8 +8,8 @@
 # A license file matches only if its whole text is the one here, apart from
 # line wrapping, case, copyright years, the software's version number and the
 # placeholders below. Any other change needs a new review. To add one, check
-# that it lets anyone use, modify and redistribute the software, for any purpose
-# and at no charge, then paste the full text.
+# that it conforms to The Open Source Definition (https://opensource.org/osd),
+# then paste the full text.
 #
 #   name:        shown in the report
 #   spdx_id:     its id on the SPDX license list, if it has one
