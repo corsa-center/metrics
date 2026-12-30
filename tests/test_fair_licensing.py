@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, patch
 
 from collectors.common import COLLECTION_GAP, RepoTree
 from collectors.ecosystem.fair_licensing import (
-    FairLicensingCollector, _CITATION_FIELDS, _CODEMETA_PATHS,
+    FairLicensingCollector, _CITATION_FIELDS, _CODEMETA_PATHS, _REVIEWED_LICENSES,
 )
 from tests.fakes import FakeForge
 from forge.github import GitHubForge
@@ -671,6 +671,7 @@ class TestExceptionEvidence:
             "a license name in LICENSE (looked for: BSD-3-Clause, BSD-2-Clause, Apache-2.0, "
             "MIT, LGPL, GPL, MPL-2.0, BSD)",
             "the standard clauses of BSD-3-Clause, BSD-2-Clause, MIT, ISC, HPND or Apache-2.0 in LICENSE",
+            "the full text of a reviewed custom license in LICENSE",
             "an OSI-approved SPDX license id declared in CITATION.cff (there is no CITATION.cff)",
         ]
 
@@ -848,3 +849,82 @@ class TestCollectEvidence:
         assert "<b>Metadata files looked for at the repository root (any capitalization):</b>" in fair
         assert "<b>Not found:</b> version in CITATION.cff" in row("FAIR Metadata Assessment")
         assert "reported NOASSERTION" in row("Enhanced License Detection")
+
+
+REVIEWED = next(e for e in _REVIEWED_LICENSES.values() if e["name"].startswith("UT-Battelle"))
+
+
+class TestReviewedCustomLicense:
+    def _analyze(self, collector, text, **kwargs):
+        return collector._analyze_license_text({"spdx_id": "NOASSERTION", "text": text}, **kwargs)
+
+    def test_reviewed_text_is_identified_but_not_as_an_osi_family(self, collector):
+        out = self._analyze(collector, REVIEWED["text"])
+        assert out["identified"] is True
+        assert out["resolved_via"] == "reviewed"
+        assert out["reviewed_license"] == REVIEWED["name"]
+        assert out["resolved_from_text"] is None
+
+    def test_wrapping_years_and_version_may_differ(self, collector):
+        text = " ".join(REVIEWED["text"].split())
+        text = text.replace("(c) 2023", "(c) 2023-2026").replace("version 1.0", "version 2.1.3")
+        assert self._analyze(collector, text)["identified"] is True
+
+    @pytest.mark.parametrize("change", [
+        lambda t: t + "\nCommercial use requires written permission.\n",
+        lambda t: "For non-commercial use only.\n" + t,
+        lambda t: t.replace("free of charge, ", ""),
+    ])
+    def test_changed_terms_need_a_new_review(self, collector, change):
+        text = change(REVIEWED["text"])
+        assert text != REVIEWED["text"]
+        assert self._analyze(collector, text)["identified"] is False
+
+    def test_citation_declaration_does_not_override_the_text(self, collector):
+        out = self._analyze(collector, REVIEWED["text"], declared="MIT")
+        assert out["resolved_from_text"] is None and out["resolved_via"] == "reviewed"
+
+
+class TestLicensingSection:
+    """The 4.2.2 rows, for licenses the forge only calls "Other"."""
+
+    def _section(self, text, fair=True, gap=False):
+        from collectors.ecosystem.licensing import LicensingCollector
+        from formatters.dashboard.ecosystem import format_licensing
+        from types import SimpleNamespace
+
+        forge = FakeForge(
+            license_data={"file_path": "LICENSE", "html_url": "https://x/LICENSE", "size": 1,
+                          "download_url": "https://raw/LICENSE", "key": "other",
+                          "spdx_id": "NOASSERTION", "name": "Other", "text": text},
+            files={"LICENSE": text})
+        package = {"name": "x", "repo_url": "https://github.com/o/r"}
+        eco = {"licensing": asyncio.run(LicensingCollector(forge).collect(package))}
+        if gap:
+            forge.license = AsyncMock(return_value=COLLECTION_GAP)
+        if fair:
+            eco["fair_licensing"] = asyncio.run(FairLicensingCollector(forge).collect(package))
+        return format_licensing(SimpleNamespace(eco=eco))
+
+    def test_reviewed_license_passes_all_but_osi(self):
+        html = self._section(REVIEWED["text"])
+        assert "Enhanced License Detection:</strong> ✓" in html
+        assert f"License: {REVIEWED['name']}" in html and "Category: Permissive" in html
+        assert "OSI License Validation:</strong> No ✗" in html
+        assert "License Exception Handling:</strong> Reported as" in html
+        assert "Score:</strong> 2/5" in html
+
+    def test_unidentified_license_fails_detection(self):
+        html = self._section("Ask us before using this.")
+        assert "Enhanced License Detection:</strong> ✗" in html
+        assert "Score:</strong> 0/5" in html
+
+    def test_license_named_only_in_its_text_still_passes(self):
+        html = self._section(HDF5_LICENSE)
+        assert "Enhanced License Detection:</strong> ✓" in html
+        assert "License: BSD-3-Clause" in html
+
+    @pytest.mark.parametrize("kwargs", [{"fair": False}, {"gap": True}])
+    def test_unread_text_is_unavailable_not_failed(self, kwargs):
+        html = self._section("Ask us before using this.", **kwargs)
+        assert "Enhanced License Detection:</strong> Unavailable this run" in html

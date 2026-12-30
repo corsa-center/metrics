@@ -198,8 +198,10 @@ def format_licensing(ctx: Context) -> Optional[str]:
         # with extra copyright notices is not recorded as unlicensed.
         fair_lic = eco.get("fair_licensing", {})
         flsub = fair_lic.get("overall_score", {}).get("sub_scores", {})
-        resolved = fair_lic.get("license_exceptions", {}).get("resolved_from_text")
-        license_name = spdx_id or resolved or analysis.get("license_type") or "Unknown"
+        exceptions = fair_lic.get("license_exceptions", {})
+        resolved = exceptions.get("resolved_from_text")
+        reviewed = exceptions.get("reviewed_license")
+        license_name = spdx_id or resolved or reviewed or analysis.get("license_type") or "Unknown"
         # Keep the category consistent with whichever name is being shown;
         # every family the text matcher recognises is permissive or copyleft.
         lic_category = analysis.get("category", "Unknown")
@@ -208,15 +210,23 @@ def format_licensing(ctx: Context) -> Optional[str]:
                 "Copyleft" if resolved.startswith(("GPL", "LGPL", "MPL"))
                 else "Permissive"
             )
+        elif lic_category in ("Unknown", None, "") and reviewed:
+            lic_category = exceptions.get("reviewed_category") or "Unknown"
         lic_pts  = 0
         lic_lines = []
 
-        # 1. Enhanced License Detection — passes if the license is identified
-        identified = license_name not in ("Unknown", "")
-        ld_passing = identified
+        # 1. Enhanced License Detection — passes if the license is identified.
+        # "Other" is the forge saying it found a license it can't name; without
+        # a reading of the text, that settles nothing either way.
+        ld_passing = license_name not in ("Unknown", "Other", "")
+        text_unread = not fair_lic or exceptions.get("not_collected")
+        if license_name == "Other" and text_unread:
+            ld_status = "Unavailable this run"
+        else:
+            ld_status = "✓" if ld_passing else "✗"
         lic_pts += 1 if ld_passing else 0
         lic_lines += [
-            f'<p><strong>Enhanced License Detection:</strong> {"✓" if ld_passing else "✗"}</p>',
+            f'<p><strong>Enhanced License Detection:</strong> {ld_status}</p>',
             f'<p class="sub-detail">License: {license_name}</p>',
             f'<p class="sub-detail">Category: {lic_category}</p>',
         ]
@@ -234,6 +244,8 @@ def format_licensing(ctx: Context) -> Optional[str]:
         if osi is None and resolved:
             # Every family the text matcher can name is OSI-approved.
             osi = True
+        elif osi is None and reviewed:
+            osi = False
         osi_label = "Yes" if osi is True else ("No" if osi is False else "Unknown")
         if osi is True and resolved and not spdx_id:
             via = fair_lic.get("license_exceptions", {}).get("resolved_via")

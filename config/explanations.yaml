@@ -116,7 +116,8 @@ ecosystem/licensing:
   Enhanced License Detection: >-
     The license the forge identifies (on GitLab, by its license key); when
     it can't name one, the license named in the license text, then its
-    standard wording, then the license in CITATION.cff.
+    standard wording, then a custom license reviewed for this check, then
+    the license in CITATION.cff.
   Automated FAIR4RS Assessment: >-
     Four checks, one per FAIR principle: Findable (a DOI in CITATION.cff, or
     a .zenodo.json file), Accessible (a license), Interoperable
@@ -125,7 +126,8 @@ ecosystem/licensing:
   OSI License Validation: >-
     Whether the license is one of the 13 common OSI-approved licenses the
     framework knows (MIT, Apache-2.0, the GPL, LGPL and BSD licenses,
-    MPL-2.0, AGPL-3.0, Unlicense, ISC, HPND).
+    MPL-2.0, AGPL-3.0, Unlicense, ISC, HPND). A reviewed custom license
+    counts for the other rows, not this one.
   License Exception Handling: >-
     Whether a license family could be identified even where the forge
     couldn't name it. Exceptions, extra terms, dual licensing and three or

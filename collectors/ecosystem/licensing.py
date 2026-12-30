@@ -243,6 +243,8 @@ class LicensingCollector:
                 named = spdx or info.get("license_name") or "none"
                 found.append({"text": f"{'License file' if where else 'A license'} "
                                       f"({detection} reported {named})", **where})
+                missing.append({"text": "a license that can be identified "
+                                        "(see License Exception Handling)", "unless_met": True})
             elif analysis.get("matched"):
                 phrases = ", ".join(f"“{p}”" for p in analysis["matched"])
                 found.append({"text": f"{analysis['license_type']} (text matched {phrases})",
