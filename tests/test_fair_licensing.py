@@ -671,7 +671,7 @@ class TestExceptionEvidence:
             "a license name in LICENSE (looked for: BSD-3-Clause, BSD-2-Clause, Apache-2.0, "
             "MIT, LGPL, GPL, MPL-2.0, BSD)",
             "the standard clauses of BSD-3-Clause, BSD-2-Clause, MIT, ISC, HPND or Apache-2.0 in LICENSE",
-            "the full text of a reviewed custom license in LICENSE",
+            "the full text of a reviewed license in LICENSE",
             "an OSI-approved SPDX license id declared in CITATION.cff (there is no CITATION.cff)",
         ]
 
@@ -851,7 +851,16 @@ class TestCollectEvidence:
         assert "reported NOASSERTION" in row("Enhanced License Detection")
 
 
-REVIEWED = next(e for e in _REVIEWED_LICENSES.values() if e["name"].startswith("UT-Battelle"))
+def _reviewed(name):
+    return next(e for _, e in _REVIEWED_LICENSES if e["name"].startswith(name))
+
+
+REVIEWED = _reviewed("UT-Battelle")
+DARSHAN_LICENSE = _reviewed("MPICH2")["text"].format(
+    years="+ 2015", holder="University of Chicago",
+    authors="Mathematics and Computer Science Division\nArgonne National Laboratory, Argonne IL 60439")
+PNETCDF_LICENSE = _reviewed("NetCDF")["text"].format(
+    holder="Northwestern University and Argonne National Laboratory")
 
 
 class TestReviewedCustomLicense:
@@ -883,6 +892,65 @@ class TestReviewedCustomLicense:
     def test_citation_declaration_does_not_override_the_text(self, collector):
         out = self._analyze(collector, REVIEWED["text"], declared="MIT")
         assert out["resolved_from_text"] is None and out["resolved_via"] == "reviewed"
+
+    @pytest.mark.parametrize("text, name", [
+        (DARSHAN_LICENSE, "MPICH2 license"),
+        (DARSHAN_LICENSE.replace("+ 2015 University of Chicago",
+                                 "1998--2020, Argonne National Laboratory"), "MPICH2 license"),
+        (PNETCDF_LICENSE, "NetCDF license"),
+        (PNETCDF_LICENSE.replace("Northwestern University and Argonne National Laboratory",
+                                 "UCAR/Unidata"), "NetCDF license"),
+    ])
+    def test_names_may_differ_where_the_entry_says_so(self, collector, text, name):
+        assert self._analyze(collector, text)["reviewed_license"] == name
+
+    @pytest.mark.parametrize("text", [
+        # One name must be used throughout.
+        PNETCDF_LICENSE.replace("Northwestern", "Another", 1),
+        # A condition where a name belongs.
+        DARSHAN_LICENSE.replace("University of Chicago\n",
+                                "University of Chicago, for academic use only\n", 1),
+        DARSHAN_LICENSE.replace("IL 60439", "IL 60439. Commercial users pay a fee"),
+        PNETCDF_LICENSE.replace("without any fee or", "for a fee or"),
+    ])
+    def test_a_name_cannot_carry_other_changes(self, collector, text):
+        assert text not in (DARSHAN_LICENSE, PNETCDF_LICENSE)
+        assert self._analyze(collector, text)["identified"] is False
+
+    def test_entries_have_every_field(self):
+        for _, entry in _REVIEWED_LICENSES:
+            assert {"name", "category", "source", "reviewed_by", "reviewed_on", "text"} <= set(entry)
+            assert entry["category"] in ("Permissive", "Copyleft")
+
+
+class TestLicensePointer:
+    """A license file that only names the file holding the license."""
+
+    def _get(self, text, **kwargs):
+        forge = FakeForge(license_data={
+            "file_path": "COPYING", "html_url": "https://x/blob/main/COPYING",
+            "spdx_id": "NOASSERTION", "name": "Other", "text": text}, **kwargs)
+        return forge, asyncio.run(FairLicensingCollector(forge)._get_license(None, "o/r"))
+
+    def test_the_named_file_is_read(self):
+        _, (data, gap) = self._get('See file "COPYRIGHT".\n', files={"COPYRIGHT": PNETCDF_LICENSE})
+        assert gap is False and data["text"] == PNETCDF_LICENSE
+        assert data["file_path"] == "COPYRIGHT" and data["url"] == "https://x/blob/main/COPYRIGHT"
+
+    def test_unread_file_is_a_gap(self):
+        _, (_, gap) = self._get('See file "COPYRIGHT".', gap_paths={"COPYRIGHT"})
+        assert gap is True
+
+    def test_missing_file_keeps_the_original(self):
+        _, (data, gap) = self._get("Please see the LICENSE.txt file for license details.")
+        assert gap is False and data["file_path"] == "COPYING"
+
+    @pytest.mark.parametrize("text", [
+        "", HDF5_LICENSE, "See the authors before any commercial use.", "See ../secret/LICENSE"])
+    def test_other_text_is_not_followed(self, text):
+        forge, (data, gap) = self._get(text)
+        assert data["text"] == text and gap is False
+        assert not [c for c in forge.calls if c[0] == "file_content"]
 
 
 class TestLicensingSection:

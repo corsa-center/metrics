@@ -1,24 +1,36 @@
-# Custom open-source licenses a person has read and accepted, for 4.2.2.
+# Licenses a person has read and accepted, for 4.2.2: custom ones, and ones on
+# the SPDX list that aren't OSI-approved and that the forge can't name.
 #
 # A project under one of these has an identified license, so it can meet the
 # FAIR4RS principles that need one. It doesn't meet OSI License Validation:
 # only OSI-approved licenses do.
 #
-# A LICENSE file matches only if its whole text is the one here, apart from
-# line wrapping, copyright years and the software's version number. Any other
-# change needs a new review. To add one, check that it lets anyone use, modify
-# and redistribute the software, for any purpose and at no charge, then paste
-# the full text.
+# A license file matches only if its whole text is the one here, apart from
+# line wrapping, case, copyright years, the software's version number and the
+# placeholders below. Any other change needs a new review. To add one, check
+# that it lets anyone use, modify and redistribute the software, for any purpose
+# and at no charge, then paste the full text.
 #
-#   name:     shown in the report
-#   category: Permissive or Copyleft
-#   source:   where the text was read
-#   text:     the complete LICENSE file
+#   name:        shown in the report
+#   spdx_id:     its id on the SPDX license list, if it has one
+#   category:    Permissive or Copyleft
+#   source:      where the text was read
+#   reviewed_by: GitHub login of the person who read and accepted it
+#   reviewed_on: date of that review, YYYY-MM-DD
+#   text:        the complete license file
+#
+# Placeholders, for names that differ between projects. One used twice must
+# stand for the same words each time:
+#   {holder}   the copyright holder
+#   {authors}  who wrote the software
+#   {years}    copyright years, where the text doesn't say "Copyright <year>"
 
 licenses:
   - name: UT-Battelle/Battelle open source license
     category: Permissive
     source: https://github.com/ORNL/ReSolve/blob/develop/LICENSE
+    reviewed_by:
+    reviewed_on:
     text: |
       Copyright (c) 2023, UT-Battelle, LLC and Battelle Memorial Institute.
       All rights reserved.
@@ -69,3 +81,81 @@ licenses:
       LIABILITIES, PENALTIES, FINES, CLAIMS, CAUSES OF ACTION, AND COSTS AND
       EXPENSES, CAUSED BY, RESULTING FROM OR ARISING OUT OF, IN WHOLE OR IN PART
       THE USE, STORAGE OR DISPOSAL OF THE SOFTWARE.
+
+  - name: MPICH2 license
+    spdx_id: mpich2
+    category: Permissive
+    source: https://github.com/darshan-hpc/darshan/blob/main/LICENSE
+    reviewed_by:
+    reviewed_on:
+    text: |
+      COPYRIGHT
+
+      The following is a notice of limited availability of the code, and disclaimer
+      which must be included in the prologue of the code and in all source listings
+      of the code.
+
+      Copyright Notice
+      {years} {holder}
+
+      Permission is hereby granted to use, reproduce, prepare derivative works, and
+      to redistribute to others.  This software was authored by:
+
+      {authors}
+
+
+      GOVERNMENT LICENSE
+
+      Portions of this material resulted from work developed under a U.S.
+      Government Contract and are subject to the following license: the Government
+      is granted for itself and others acting on its behalf a paid-up, nonexclusive,
+      irrevocable worldwide license in this computer software to reproduce, prepare
+      derivative works, and perform publicly and display publicly.
+
+      DISCLAIMER
+
+      This computer code material was prepared, in part, as an account of work
+      sponsored by an agency of the United States Government.  Neither the United
+      States, nor the University of Chicago, nor any of their employees, makes any
+      warranty express or implied, or assumes any legal liability or responsibility
+      for the accuracy, completeness, or usefulness of any information, apparatus,
+      product, or process disclosed, or represents that its use would not infringe
+      privately owned rights.
+
+  # PnetCDF's wording of it. Unidata's own adds that crediting it isn't an obligation.
+  - name: NetCDF license
+    spdx_id: NetCDF
+    category: Permissive
+    source: https://github.com/Parallel-NetCDF/PnetCDF/blob/master/COPYRIGHT
+    reviewed_by:
+    reviewed_on:
+    text: |
+      Copyright (c) 2003 {holder}
+      All rights reserved.
+
+      Portions of this software were developed by the Unidata Program at the
+      University Corporation for Atmospheric Research.
+
+      Access and use of this software shall impose the following obligations and
+      understandings on the user. The user is granted the right, without any fee or
+      cost, to use, copy, modify, alter, enhance and distribute this software, and
+      any derivative works thereof, and its supporting documentation for any purpose
+      whatsoever, provided that this entire notice appears in all copies of the
+      software, derivative works and supporting documentation. Further, {holder}
+      request that the user credit {holder} in any publications that result from the
+      use of this software or in any product that includes this software. The names
+      {holder}, however, may not be used in any advertising or publicity to endorse
+      or promote any products or commercial entity unless specific written
+      permission is obtained from {holder}. The user also understands that {holder}
+      are not obligated to provide the user with any support, consulting, training
+      or assistance of any kind with regard to the use, operation and performance of
+      this software nor to provide the user with any updates, revisions, new
+      versions or "bug fixes."
+
+      THIS SOFTWARE IS PROVIDED BY {holder} "AS IS" AND ANY EXPRESS OR IMPLIED
+      WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+      MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO
+      EVENT SHALL {holder} BE LIABLE FOR ANY SPECIAL, INDIRECT OR CONSEQUENTIAL
+      DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS,
+      WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING
+      OUT OF OR IN CONNECTION WITH THE ACCESS, USE OR PERFORMANCE OF THIS SOFTWARE.
