@@ -16,6 +16,9 @@ def collector():
     # 4.1.2's lookup follows every OpenAlex count; tests/test_institutions.py covers it.
     c.openalex.citing_institutions = AsyncMock(return_value={
         "institutions": [], "institutions_capped": False, "countries": [], "failed": False})
+    # tests/test_doi_tracking.py covers these two.
+    c.software_heritage.latest_archive = AsyncMock(return_value={"status": "not_archived"})
+    c.datacite.find_software = AsyncMock(return_value={"status": "none"})
     return c
 
 

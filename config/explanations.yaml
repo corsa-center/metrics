@@ -33,6 +33,15 @@ impact/citation_and_adoption:
   DOI Resolutions: >-
     Downloads plus views of the software's Zenodo record. Without a Zenodo
     record there is no row and it isn't scored. 10% of the Citation Score.
+  Software Heritage Archive: >-
+    Whether the Software Heritage archive holds a copy of the repository,
+    and when it was last copied. The archive keeps source code available if
+    the repository moves or disappears. Context only: not part of the
+    Citation Score.
+  Software DOI: >-
+    The first of the project's declared DOIs that DataCite has registered as
+    software (by Zenodo or DOE CODE, say) rather than a paper. A paper's DOI
+    doesn't count. Context only: not part of the Citation Score.
   Stars: >-
     The repository's star count from the forge. Context only: not part of
     the Citation Score.
@@ -59,8 +68,8 @@ impact/citation_and_adoption:
     Measured as Formal Citations and Informal Mentions (OpenAlex and
     Semantic Scholar).
   Improved DOI Tracking: >-
-    Measured as DOI Resolutions (Zenodo). Software Heritage and DataCite
-    aren't checked yet.
+    Measured as DOI Resolutions (Zenodo), Software DOI (DataCite) and
+    Software Heritage Archive.
   Comprehensive Citation Metadata: >-
     The DOIs the project declares (catalog entry, CITATION.cff, citation
     file, README citation section) are what Formal Citations looks up; the
