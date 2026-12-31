@@ -19,6 +19,7 @@ project as unlicensed.
 import asyncio
 import logging
 import re
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -164,6 +165,68 @@ def _flatten(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"(?m)^[ \t]*(?:[*#;]+|//+)", "", text))
 
 
+_REVIEWED_LICENSES_PATH = Path(__file__).resolve().parents[2] / "config" / "reviewed_licenses.yaml"
+
+
+# What a placeholder in a reviewed text may stand for. A name is short and stays
+# within one sentence, so it can't take in an added condition.
+_PLACEHOLDERS = {
+    "years": r"(?:\(c\) |© |\+ )?\d{4}(?: ?[-–,]+ ?\d{4})*,?",
+    "holder": r"[^.;:]{1,200}?",
+    "authors": r"[^.;:]{1,200}?",
+}
+_NOT_A_NAME = re.compile(
+    r"\b(?:use[ds]?|using|only|not?|non|must|may|shall|except|provided|unless|without|"
+    r"permission|permitted|prohibited|commercial|academic|research purposes|fee)\b")
+
+# A license file that only names the file holding the license.
+_LICENSE_POINTER = re.compile(
+    r"(?:please )?(?:see|refer to|read) (?:the )?(?:file )?[\"'`“]?(?P<path>\w[\w.-]*?)[\"'`”]?"
+    r"(?: file)?(?: for (?:the )?(?:license|licensing|copyright)[\w ]*)?\.?", re.IGNORECASE)
+
+
+def _comparable(text: str) -> str:
+    """License text without what may differ between copies of one license:
+    wrapping, case, copyright years and the software's version number."""
+    flat = _flatten(text).strip().lower()
+    flat = re.sub(r"(copyright (?:\(c\) |© )?)\d{4}(?:\s*[-–,]\s*\d{4})*", r"\1<year>", flat)
+    return re.sub(r"\bversion \d+(?:\.\d+)*", "version <number>", flat)
+
+
+def _reviewed_pattern(text: str) -> "re.Pattern":
+    """A pattern for the whole of a reviewed text. A placeholder used more than
+    once must stand for the same words each time."""
+    pattern, seen = "", set()
+    for i, part in enumerate(re.split(r"\{(\w+)\}", _comparable(text))):
+        if i % 2 == 0:
+            pattern += re.escape(part)
+        elif part in seen:
+            pattern += f"(?P={part})"
+        else:
+            seen.add(part)
+            pattern += f"(?P<{part}>{_PLACEHOLDERS[part]})"
+    return re.compile(pattern)
+
+
+def _load_reviewed_licenses(path: Path = _REVIEWED_LICENSES_PATH) -> List[tuple]:
+    """(pattern, entry) for each license in config/reviewed_licenses.yaml."""
+    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    return [(_reviewed_pattern(entry["text"]), entry) for entry in data.get("licenses") or []]
+
+
+_REVIEWED_LICENSES = _load_reviewed_licenses()
+
+
+def _reviewed_license(text: str) -> Optional[Dict[str, Any]]:
+    """The reviewed license `text` is a copy of, or None."""
+    comparable = _comparable(text)
+    for pattern, entry in _REVIEWED_LICENSES:
+        m = pattern.fullmatch(comparable)
+        if m and not any(_NOT_A_NAME.search(name) for name in m.groupdict().values()):
+            return entry
+    return None
+
+
 def _excerpt(text: str, match: Optional["re.Match"]) -> Optional[str]:
     """The text around `match`, or None without one."""
     return excerpt(text, match, None) if match else None
@@ -272,14 +335,27 @@ class FairLicensingCollector:
             return {"spdx_id": None, "text": ""}, True
         if data is None:
             return {"spdx_id": None, "text": ""}, False
-        return {
+        found = {
             "spdx_id": data["spdx_id"],
             "key": data.get("key"),
             "name": data["name"],
             "text": data["text"],
             "file_path": data.get("file_path"),
             "url": data.get("html_url"),
-        }, False
+        }
+        # PnetCDF's COPYING says only: See file "COPYRIGHT".
+        pointer = _LICENSE_POINTER.fullmatch(_flatten(found["text"] or "").strip())
+        if not pointer:
+            return found, False
+        path = pointer["path"]
+        text = await self.forge.file_content(client, ref, path)
+        if text is COLLECTION_GAP:
+            return found, True
+        if text:
+            url = found["url"]
+            found.update(text=text, file_path=path,
+                         url=f"{url.rsplit('/', 1)[0]}/{path}" if url else url)
+        return found, False
 
     async def _get_citation(
         self, client: httpx.AsyncClient, ref: str, tree
@@ -339,13 +415,17 @@ class FairLicensingCollector:
 
         Tried in order of how directly the evidence names the licence: a
         licence named in its own text, then the standard clauses reproduced
-        without a name, then the SPDX id the project declares in CITATION.cff.
+        without a name, then a reviewed license, then the SPDX id the
+        project declares in CITATION.cff.
+
+        A reviewed license is reported as reviewed_license, not
+        resolved_from_text, which the dashboard treats as OSI-approved.
         """
         spdx = license_data.get("spdx_id")
         text = license_data.get("text") or ""
         classified = spdx not in _UNCLASSIFIED
 
-        resolved, resolved_via = None, None
+        resolved, resolved_via, reviewed = None, None, None
         if not classified:
             # GitLab names the licence by key ("bsd-3-clause") and gives no
             # SPDX id; the license row already shows that name, so this row
@@ -358,7 +438,10 @@ class FairLicensingCollector:
             if not resolved and text:
                 resolved = self._license_from_clauses(text)
                 resolved_via = "clauses" if resolved else None
-            if not resolved:
+            if not resolved and text:
+                reviewed = _reviewed_license(text)
+                resolved_via = "reviewed" if reviewed else None
+            if not resolved and not reviewed:
                 resolved = self._license_from_declaration(declared)
                 resolved_via = "citation" if resolved else None
 
@@ -369,12 +452,14 @@ class FairLicensingCollector:
         ]
         if own and len(_COPYRIGHT_LINE.findall(own)) >= _MULTIPLE_HOLDERS:
             markers.append("Multiple copyright holders")
-        identified = classified or bool(resolved)
+        identified = classified or bool(resolved or reviewed)
         result = {
             "api_spdx": spdx,
             "api_classified": classified,
             "resolved_from_text": resolved,
             "resolved_via": resolved_via,
+            "reviewed_license": reviewed["name"] if reviewed else None,
+            "reviewed_category": reviewed["category"] if reviewed else None,
             "exception_markers": markers,
             "identified": identified,
         }
@@ -635,7 +720,9 @@ class FairLicensingCollector:
             found.append({"text": "Zenodo metadata (Findable)", **zenodo_src})
         if exceptions.get("identified"):
             name = (exceptions.get("api_spdx") if exceptions.get("api_classified")
-                    else exceptions.get("resolved_from_text"))
+                    else exceptions.get("resolved_from_text") or exceptions.get("reviewed_license"))
+            # The reviewed name already ends in "license".
+            name = re.sub(r"(?i) license$", "", str(name))
             found.append({"text": f"{name} license (Accessible)", **license_src})
         if metadata.get("exists"):
             found.append({"text": "Citation metadata (Interoperable)", **citation_src})
@@ -700,6 +787,9 @@ class FairLicensingCollector:
             m = re.search(phrase, _flatten(text), re.IGNORECASE)
             found.append({"text": f"The standard {family} clauses", **license_src,
                           "quote": m.group(0) if m else None})
+        elif via == "reviewed":
+            found.append({"text": f"The full text of the {exceptions['reviewed_license']}, "
+                                  "reviewed for this check", **license_src})
         elif via == "citation":
             found.append({"text": "License declaration", **citation_src,
                           "quote": f"license: {declared}"})
@@ -732,6 +822,7 @@ class FairLicensingCollector:
                 missing.append({"text": f"a license name in {path} (looked for: {names})"})
                 missing.append({"text": f"the standard clauses of {', '.join(clauses[:-1])} "
                                         f"or {clauses[-1]} in {path}"})
+                missing.append({"text": f"the full text of a reviewed license in {path}"})
             if not citation_gap:
                 cff = citation_src.get("path", "CITATION.cff")
                 if not citation_src:
@@ -809,6 +900,9 @@ class FairLicensingCollector:
             }.get(exceptions.get("resolved_via"), "text identifies")
             value = (f"Reported as \"{exceptions.get('api_spdx') or 'none'}\"; "
                      f"{source} {exceptions['resolved_from_text']}")
+        elif exceptions.get("reviewed_license"):
+            value = (f"Reported as \"{exceptions.get('api_spdx') or 'none'}\"; reviewed "
+                     f"license: {exceptions['reviewed_license']}")
         else:
             value = "License could not be identified from the API or the text"
         exc_passing = exceptions.get("identified", False)

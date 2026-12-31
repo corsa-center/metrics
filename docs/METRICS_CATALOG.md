@@ -268,9 +268,9 @@ three)
 
 | Sub-metric | Status | Meets threshold when | Source |
 |---|---|---|---|
-| Enhanced License Detection | ✅ | a license is identified, from the API or the text fallback | the forge's license API and SPDX identifier (on GitLab, which gives no SPDX id, its license key). When it returns `NOASSERTION`, "Other" or nothing, falls back to the licence named in the text (a bare "BSD License" refined by its clauses), then the licence's standard clauses reproduced without a name, then the licence declared in CITATION.cff |
+| Enhanced License Detection | ✅ | a license is identified, from the API or the text fallback; a license the forge only calls "Other" isn't | the forge's license API and SPDX identifier (on GitLab, which gives no SPDX id, its license key). When it returns `NOASSERTION`, "Other" or nothing, falls back to the license named in the text (a bare "BSD License" refined by its clauses), then the license's standard clauses reproduced without a name, then a reviewed license (below), then the license declared in CITATION.cff |
 | Automated FAIR4RS Assessment | ✅ | ≥3 of the 4 FAIR4RS principles satisfied: **Findable** (a DOI in CITATION.cff, or `.zenodo.json` / `zenodo.json`), **Accessible** (a license identified), **Interoperable** (a CITATION.cff exists, or `codemeta.json`), **Reusable** (a license identified **and** ≥1 release, or a version tag among the 20 most recent tags) | each principle is an AND/OR of independently-fetched signals; one that couldn't be fully checked (a gap on one signal, with the others not yet enough to decide it either way) is excluded rather than counted against the total |
-| OSI License Validation | ✅ | the license is one of the 13 OSI-approved licenses the framework knows (`KNOWN_LICENSES` in [`licensing.py`](../collectors/ecosystem/licensing.py): MIT, Apache-2.0, GPL-2.0/3.0, LGPL-2.1/3.0, BSD-2/3-Clause, MPL-2.0, AGPL-3.0, Unlicense, ISC, HPND) | any other license reads "Unknown" ✗; a family resolved from the text counts as approved |
+| OSI License Validation | ✅ | the license is one of the 13 OSI-approved licenses the framework knows (`KNOWN_LICENSES` in [`licensing.py`](../collectors/ecosystem/licensing.py): MIT, Apache-2.0, GPL-2.0/3.0, LGPL-2.1/3.0, BSD-2/3-Clause, MPL-2.0, AGPL-3.0, Unlicense, ISC, HPND) | a reviewed license reads "No" ✗, any other license "Unknown" ✗; a family resolved from the text counts as approved |
 | License Exception Handling | ✅ | a license family is identified — from the API, or recovered by the fallbacks above when the API can't name it | plus exception / extra-terms markers surfaced as detail (dual licensing means an explicit "dual-licensed" or "licensed under either …", not the GPL's "either version 3 of the License"). Markers are looked for outside the body of a standard licence the file reproduces (`TERMS AND CONDITIONS` … `END OF TERMS AND CONDITIONS`, MPL's sections), whose own wording says "additional terms"; multiple holders means 3 or more `Copyright <year>/(c)` notices other than the licence's own |
 | FAIR Metadata Assessment | ✅ | ≥4 of 6 citation fields present (title, authors, version, license, repository-code, DOI) | CITATION.cff; without one, BibTeX entries in a root-level citation file (`CITATION.bib`, `CITATIONS.md`, …) or under the README's Citation / How to cite heading. BibTeX fields are scored here only — not in FAIR4RS, since a cited paper's DOI identifies the paper, not the software |
 
@@ -281,6 +281,17 @@ the framework reported HDF5 as licence "Other", category "Unknown", OSI
 "unknown". It now resolves to BSD-3-Clause, Permissive, OSI-approved. (HDF5 is
 also being fixed at source so GitHub classifies it directly; the fallback stays
 for every other project with a modified licence.)
+
+**Other licenses are accepted after review.** FAIR needs a clear license, not
+an OSI-approved one. A license the steps above can't name, such as ReSolve's
+from UT-Battelle and Battelle, counts as identified once its text is in
+[`../config/reviewed_licenses.yaml`](../config/reviewed_licenses.yaml). So do
+Darshan's (SPDX `mpich2`) and PnetCDF's (SPDX `NetCDF`), which are on the SPDX
+list but not OSI-approved. None of these meets OSI License Validation. The whole
+license file must match the reviewed text, apart from line wrapping, copyright
+years, version number and any names the entry marks as variable, so added terms
+need a new review. When the license file only points to another file, as
+PnetCDF's `COPYING` does, that file is read instead.
 
 ### 4.2.3 Active Maintenance
 **Path:** `ecosystem/active_maintenance`
